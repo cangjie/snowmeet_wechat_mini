@@ -112,6 +112,8 @@
       "pages": [
         "workload/workload",
         "workload_items/workload_items",
+        "internal_list/internal_list",
+        "internal_create/internal_create",
         "member_equips/member_equips"
       ]
     },

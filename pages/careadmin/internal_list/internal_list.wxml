@@ -1,0 +1,12 @@
+<view class="page">
+  <button type="primary" bindtap="create">内部养护开单</button>
+  <view class="card"><text>待完成 {{pending}} 件　已完成 {{completed}} 件</text><view class="muted">内部养护单独统计</view></view>
+  <view class="card" wx:if="{{staffStats.length}}"><view class="title">员工工序统计（累计）</view><view wx:for="{{staffStats}}" wx:key="index">{{item.staff || '未记录员工'}} · {{item.task}}：{{item.count}}</view></view>
+  <view class="card" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" data-order="{{item.order_id}}" bindtap="detail">
+    <view class="title">{{item.task_flow_code}} <text class="status">{{item.status}}</text></view>
+    <view>{{item.equipment}} · {{item.brand}} · {{item.scale}} cm</view><view>编号：{{item.serials}}</view><view class="muted">{{item.shop}}</view>
+    <view class="muted"><text wx:for="{{item.tasks}}" wx:for-item="task" wx:key="task_name">{{task.task_name}}：{{task.status}}　</text></view>
+  </view>
+  <view wx:if="{{!loading && !items.length}}" class="empty">暂无内部养护任务</view>
+  <button wx:if="{{items.length < total}}" bindtap="more" loading="{{loading}}">加载更多</button>
+</view>

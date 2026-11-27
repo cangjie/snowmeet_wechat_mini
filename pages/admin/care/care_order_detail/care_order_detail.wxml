@@ -16,7 +16,7 @@
 
   <!-- A 订单信息 -->
   <view class="card">
-    <view class="section-title">订单信息</view>
+    <view class="section-title">{{order.type === '内部养护' ? '内部养护信息' : '订单信息'}}</view>
     <view class="info-grid">
       <view class="info-cell">
         <text class="info-label">订单号</text>
@@ -26,11 +26,11 @@
         <text class="info-label">店铺</text>
         <text class="info-value">{{order.shop}}</text>
       </view>
-      <view class="info-cell">
+      <view wx:if="{{order.type !== '内部养护'}}" class="info-cell">
         <text class="info-label">顾客</text>
         <text class="info-value">{{order.contact_name || '散客'}}</text>
       </view>
-      <view class="info-cell" bindtap="onCall">
+      <view wx:if="{{order.type !== '内部养护'}}" class="info-cell" bindtap="onCall">
         <text class="info-label">电话</text>
         <view style="display: inline-flex; align-items: center;"><text class="info-value info-value--link">{{order.contact_num || '--'}}</text><phone-copy phone="{{order.contact_num}}" /></view>
       </view>
@@ -77,11 +77,11 @@
     <text class="info-label">含卡订单不退款；取消养护返还实际扣减次数</text>
   </view>
 
-  <order-share-editor wx:if="{{order.id}}" order-id="{{order.id}}" />
+  <order-share-editor wx:if="{{order.id && order.type !== '内部养护'}}" order-id="{{order.id}}" />
 
   <!-- B 支付信息 -->
   <!-- 与租赁详情页同款：2×2 摘要格 + 可折叠支付明细表（代付标红 + 脱敏手机号） -->
-  <view class="card">
+  <view wx:if="{{order.type !== '内部养护'}}" class="card">
     <view class="section-title-row">
       <view class="section-title">支付信息</view>
       <view class="btn btn--danger btn--sm {{payment.canRefund ? '' : 'btn--disabled'}}" catchtap="onOpenRefundPopup">退款</view>
@@ -163,7 +163,7 @@
         <view wx:if="{{care._hasBenefit}}" class="benefit-icon" data-cidx="{{cidx}}" catchtap="onBenefitTap">
           <van-icon name="coupon-o" size="16px" color="#006495"/>
         </view>
-        <text class="care-summary">{{care._summaryStr}}</text>
+        <text wx:if="{{order.type !== '内部养护'}}" class="care-summary">{{care._summaryStr}}</text>
       </view>
 
       <view wx:if="{{care._expanded}}" class="care-body">
@@ -313,7 +313,7 @@
         <!-- 打印：放在装备信息之后、养护任务之前 -->
         <view class="panel-btn-row panel-btn-row--split">
           <view class="btn btn--primary btn--print {{care._edgeLabelPending ? 'btn--print-attn' : ''}}" data-cidx="{{cidx}}" catchtap="onPrintLabel">{{care._edgeLabelPending ? '重打标签存根' : '打印标签存根'}}</view>
-          <view class="btn btn--primary btn--print btn--print-receipt" data-cidx="{{cidx}}" catchtap="onPrintInvoice">打印顾客小票</view>
+          <view wx:if="{{order.type !== '内部养护'}}" class="btn btn--primary btn--print btn--print-receipt" data-cidx="{{cidx}}" catchtap="onPrintInvoice">打印顾客小票</view>
         </view>
 
         <!-- 任务时间线 -->
@@ -329,6 +329,8 @@
               <text wx:if="{{task.task_name === '修刃'}}" class="edge-log-link"
                     data-cidx="{{cidx}}" catchtap="onShowEdgeHistory">角度记录</text>
               <text wx:if="{{task.status === '强行中止'}}" class="task-done-flag">中止</text>
+              <view wx:if="{{order.type === '内部养护' && task.status === '强行中止'}}" class="btn btn--sm btn--primary"
+                    data-cidx="{{cidx}}" data-task-id="{{task.id}}" data-task-name="{{task.task_name}}" catchtap="onTaskStart">重新开始</view>
               <text class="task-done-meta">{{task._durationStr ? task._durationStr + ' · ' : ''}}{{task._staffName ? task._staffName + ' · ' : ''}}{{task._endStr}}</text>
             </view>
 

@@ -1,0 +1,1 @@
+.page{padding:24rpx;background:#f4f6f8;min-height:100vh}.card{background:#fff;border-radius:16rpx;padding:24rpx;margin-top:20rpx;line-height:1.8}.title{font-weight:600;font-size:30rpx}.status{float:right;color:#006495;font-size:26rpx}.muted,.empty{color:#777;font-size:24rpx}.empty{text-align:center;margin-top:60rpx}

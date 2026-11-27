@@ -1,0 +1,15 @@
+<view class="page">
+  <view class="card"><shop-selector bindShopSelected="shopSelected" /></view>
+  <view class="card" wx:for="{{items}}" wx:key="index" wx:for-index="i">
+    <view class="title">装备 {{i + 1}} <text class="remove" data-i="{{i}}" bindtap="remove">删除</text></view>
+    <view class="row"><text>装备类型</text><text data-i="{{i}}" data-value="单板" bindtap="equip" class="chip {{item.equipment === '单板' ? 'selected' : ''}}">单板</text><text data-i="{{i}}" data-value="双板" bindtap="equip" class="chip {{item.equipment === '双板' ? 'selected' : ''}}">双板</text></view>
+    <input placeholder="装备编号（必填）" value="{{item.serials}}" data-i="{{i}}" data-key="serials" bindinput="change" />
+    <input placeholder="品牌（必填）" value="{{item.brand}}" data-i="{{i}}" data-key="brand" bindinput="change" />
+    <input placeholder="长度（必填，厘米）" value="{{item.scale}}" data-i="{{i}}" data-key="scale" bindinput="change" />
+    <view class="row"><text>养护项目</text><text class="chip {{item.edge ? 'selected' : ''}}" data-i="{{i}}" data-key="edge" bindtap="toggle">修刃</text><text class="chip {{item.wax ? 'selected' : ''}}" data-i="{{i}}" data-key="wax" bindtap="toggle">热蜡</text><text class="chip {{item.machineWax ? 'selected' : ''}}" data-i="{{i}}" data-key="machineWax" bindtap="toggle">机打蜡</text><text class="chip {{item.maintainBoard ? 'selected' : ''}}" data-i="{{i}}" data-key="maintainBoard" bindtap="toggle">养板</text><text class="chip {{item.unwax ? 'selected' : ''}}" data-i="{{i}}" data-key="unwax" bindtap="toggle">刮蜡</text><text class="chip {{item.repair ? 'selected' : ''}}" data-i="{{i}}" data-key="repair" bindtap="toggle">维修</text></view>
+    <input wx:if="{{item.edge}}" placeholder="修刃角度" value="{{item.edgeDegree}}" data-i="{{i}}" data-key="edgeDegree" bindinput="change" />
+    <input wx:if="{{item.repair}}" placeholder="维修内容（必填）" value="{{item.repairMemo}}" data-i="{{i}}" data-key="repairMemo" bindinput="change" />
+    <view class="row"><image wx:for="{{item.images}}" wx:key="*this" src="{{item}}" mode="aspectFill" class="photo" /><button size="mini" data-i="{{i}}" bindtap="photo" disabled="{{item.uploading}}">{{item.uploading ? '上传中' : '拍照 / 选照片'}}</button></view>
+  </view>
+  <button bindtap="add">添加装备</button><button type="primary" loading="{{saving}}" bindtap="submit">确认开单</button>
+</view>

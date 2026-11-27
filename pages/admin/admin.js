@@ -225,6 +225,9 @@ Page({
       case 'care_daily_workload':
         path = '/pages/careadmin/workload/workload'
         break
+      case 'care_internal':
+        path = '/pages/careadmin/internal_list/internal_list'
+        break
       case 'rent_search_fuzzy':
         path = '/pages/admin/rent/search_fuzzy'
         break

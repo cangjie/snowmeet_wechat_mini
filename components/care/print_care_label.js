@@ -249,6 +249,7 @@ Component({
         that.data.copies = stubCopies(care)
       }
       var summer = care.biz_type == '非雪季养护' ? true: false
+      var internal = that.properties.order && that.properties.order.type === '内部养护'
       var edge = care.need_edge
       var candle = care.need_wax
       var degree = care.edge_degree == null ? '89' : care.edge_degree
@@ -282,7 +283,7 @@ Component({
       command.setGap(4)//设置两个标签之间的间隙，单位mm.具体参数请用尺子量一下
       command.setCls()//清除缓冲区
       command.setText(20, 20, font, 0, 1, 1, labelType + ' ' + (urgent ? '(急)' : '') + orderNum)
-      command.setText(20, 20 + 40, font, 0, 1, 1, maskedName + " " + maskedCell)
+      command.setText(20, 20 + 40, font, 0, 1, 1, internal ? ('装备编号：' + (care.serials || '')) : (maskedName + " " + maskedCell))
       command.setText(20, 20 + 40 + 40, font, 0, 1, 1, type + "：" + brand + " 长度：" + scale)
       if (extras != '') {
         // 含包 / 含杖：标在右上角（订单号、姓名手机号右边的空位，二维码上方），只有一个时放大一倍更醒目
@@ -311,7 +312,10 @@ Component({
       }
       var orderInfoStr = ''
       var priceStr = ''
-      if (care.entertain == true) {
+      if (internal) {
+        orderInfoStr = '内部养护'
+      }
+      else if (care.entertain == true) {
         orderInfoStr = '招待'
       }
       else if (care.warranty == true) {
@@ -323,7 +327,7 @@ Component({
       }
       command.setText(290, 20 + 40 + 40 + 55 + 55 + 55 + 50, "TSS24.BF2", 0, 1, 1, orderInfoStr)
       command.setText(20, 20 + 40 + 40 + 55 + 55 + 55 + 50, font, 0, 1, 1, priceStr)
-      command.setText(20, 350, font, 0, 1, 1, "取板 " + pickDateTitle + " " + pickDateStr)
+      if (!internal) command.setText(20, 350, font, 0, 1, 1, "取板 " + pickDateTitle + " " + pickDateStr)
       command.setText(300, 350, font, 0, 1, 1, "订单日期：" + orderDateStr)
       // 二维码使用短链接 care_order_detail，由公众平台扫码规则映射到新版养护详情页。
       // 小程序页面路径与二维码链接路径分别配置，已打印标签保留原链接。
