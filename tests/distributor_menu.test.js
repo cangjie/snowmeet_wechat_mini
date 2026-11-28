@@ -144,16 +144,16 @@ function payeeEnv(t, handler) {
   return calls
 }
 
-test('收款资料页：只读展示，登录号和姓名用服务端脱敏值，没有任何修改入口', async t => {
+test('收款资料页：只读展示，登录号和姓名完整显示，没有任何修改入口', async t => {
   const calls = payeeEnv(t, () => ({ code: 0, message: '', data: {
     name: '周教练', type: '教练',
     wechat: { filled: true, kind: '个人微信', merchantName: null },
-    alipay: { filled: true, bound: true, loginName: '136****7006', realName: '周**' } } }))
+    alipay: { filled: true, bound: true, loginName: '13691457006', realName: '周小明' } } }))
   const page = loadPage('pages/distributor/payee/payee.js', {})
   await page.onLoad()
   await settle()
   assert.deepEqual(calls, ['Distributor/GetPayee?sessionKey=sk'])
-  assert.equal(page.data.payee.alipay.loginName, '136****7006')
+  assert.equal(page.data.payee.alipay.loginName, '13691457006')
   assert.equal(page.data.loading, false)
   const wxml = read('pages/distributor/payee/payee.wxml')
   assert.doesNotMatch(wxml, /<input|<textarea|bindinput|bindtap="(save|edit|submit)/)

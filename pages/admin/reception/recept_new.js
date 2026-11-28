@@ -11,7 +11,7 @@ const util = require('../../../utils/util.js');
 const rentDatePrice = require('../../../utils/rent_date_price.js');
 const careCardSale = require('./care_card_sale.js');
 
-const BIZ_LABELS = { rent: '租赁', maintain: '养护', retail: '零售' };
+const BIZ_LABELS = { rent: '租赁', maintain: '养护', retail: '零售', restaurant: '餐饮' };
 // 找回中断单时从 order.type 反推 bizType（URL/draft 里的 bizType 可能与单子实际业务不符）
 const TYPE_TO_BIZ = { '租赁': 'rent', '养护': 'maintain', '零售': 'retail' };
 
@@ -23,12 +23,34 @@ function safeDecode(v) {
   try { return decodeURIComponent(s); } catch (e) { return s; }
 }
 
+function newRestaurantRequestId() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+    const n = Math.floor(Math.random() * 16);
+    return (c === 'x' ? n : (n & 3) | 8).toString(16);
+  });
+}
+
+function restaurantMoneyCents(value) {
+  const text = String(value == null ? '' : value).trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return null;
+  const parts = text.split('.');
+  const cents = Number(parts[0]) * 100 + Number(((parts[1] || '') + '00').slice(0, 2));
+  return Number.isSafeInteger(cents) && cents <= 1000000000 ? cents : null;
+}
+
 Page({
   data: {
     ...careCardSale.initialData,
     bizType: '',
     bizLabel: '',
     shop: '',
+    restaurantTables: Array.from({ length: 10 }, (_, i) => '卡' + (i + 1))
+      .concat(Array.from({ length: 10 }, (_, i) => '厅' + (i + 1)), ['自定义']),
+    restaurantTableIndex: -1,
+    restaurantCustomTable: '',
+    restaurantAmount: '',
+    restaurantDiscount: '0',
+    restaurantNetAmount: '0.00',
     customer: {
       memberId: null,
       name: '',
@@ -61,6 +83,10 @@ Page({
     const draft = wx.getStorageSync('reception_draft') || {};
     const bizType = safeDecode(options.bizType) || draft.bizType || 'rent';
     const shop = safeDecode(options.shop) || draft.shopName || '';
+    if (bizType === 'restaurant') {
+      this._restaurantRequestId = draft.restaurantRequestId || newRestaurantRequestId();
+      wx.setStorageSync('reception_draft', Object.assign({}, draft, { restaurantRequestId: this._restaurantRequestId }));
+    }
 
     let customer = { memberId: null, name: '', cell: '', gender: '' };
     let orderId = options.orderId ? safeDecode(options.orderId) : null;
@@ -141,6 +167,81 @@ Page({
 
   onShow() {},
   onUnload() { this._careCardPageUnloaded = true; this._careCardRevision = (this._careCardRevision || 0) + 1; },
+
+  onRestaurantTableTap(e) {
+    const index = Number(e.currentTarget.dataset.index);
+    if (!Number.isInteger(index) || index < 0 || index >= this.data.restaurantTables.length) return;
+    this.setData({ restaurantTableIndex: index });
+  },
+
+  onRestaurantCustomTableInput(e) {
+    this.setData({ restaurantCustomTable: e.detail.value });
+  },
+
+  onRestaurantAmountInput(e) {
+    this.setData({ restaurantAmount: e.detail.value });
+    this._updateRestaurantNetAmount();
+  },
+
+  onRestaurantDiscountInput(e) {
+    this.setData({ restaurantDiscount: e.detail.value });
+    this._updateRestaurantNetAmount();
+  },
+
+  _updateRestaurantNetAmount() {
+    const amount = restaurantMoneyCents(this.data.restaurantAmount);
+    const discount = restaurantMoneyCents(this.data.restaurantDiscount === '' ? '0' : this.data.restaurantDiscount);
+    const result = amount != null && discount != null && discount <= amount ? ((amount - discount) / 100).toFixed(2) : '--';
+    this.setData({ restaurantNetAmount: result });
+  },
+
+  _createRestaurantOrder(body) {
+    const url = app.globalData.requestPrefix + 'RestaurantOrder/Create?sessionKey=' + encodeURIComponent(app.globalData.sessionKey || '');
+    return util.performWebRequest(url, body);
+  },
+
+  async onRestaurantSubmit() {
+    if (this._restaurantSubmitting) return;
+    if (this._restaurantOrderId) {
+      wx.navigateTo({ url: '/pages/payment/settle/index?orderId=' + this._restaurantOrderId });
+      return;
+    }
+    const index = this.data.restaurantTableIndex;
+    const tables = this.data.restaurantTables;
+    const table = index === tables.length - 1 ? this.data.restaurantCustomTable.trim() : tables[index];
+    if (!table) {
+      wx.showToast({ title: '请选择或输入桌号', icon: 'none' });
+      return;
+    }
+    const amount = restaurantMoneyCents(this.data.restaurantAmount);
+    if (amount == null || amount <= 0) {
+      wx.showToast({ title: '请输入正确金额', icon: 'none' });
+      return;
+    }
+    const discount = restaurantMoneyCents(this.data.restaurantDiscount === '' ? '0' : this.data.restaurantDiscount);
+    if (discount == null || discount > amount) {
+      wx.showToast({ title: '请输入正确的减免金额', icon: 'none' });
+      return;
+    }
+    const customer = this.data.customer || {};
+    const payload = { requestId: this._restaurantRequestId, tableNo: table, amount: amount / 100, discount: discount / 100,
+      memberId: customer.memberId || null, customerName: customer.name || '', customerCell: customer.cell || '',
+      gender: customer.gender || '', isTest: !!this._isTest, receptCheckinId: this._receptCheckinId || null };
+    this._restaurantSubmitting = true;
+    wx.showLoading({ title: '下单中…', mask: true });
+    try {
+      const order = await this._createRestaurantOrder(payload);
+      if (!order || !order.id) throw new Error('未返回订单');
+      this._restaurantOrderId = order.id;
+      wx.navigateTo({ url: '/pages/payment/settle/index?orderId=' + order.id });
+    } catch (err) {
+      console.warn('restaurant order failed', err);
+      wx.showToast({ title: typeof err === 'string' && err ? err : '下单失败，请重试', icon: 'none' });
+    } finally {
+      this._restaurantSubmitting = false;
+      wx.hideLoading();
+    }
+  },
 
   // 建单/存草稿请求附带的参数。isTest：顾客信息页勾了「这是测试订单」，订单记为测试单（order.is_test=1）。
   // 接待记录只作为关联凭据；后端按店员、扫码时间和会员状态校验。

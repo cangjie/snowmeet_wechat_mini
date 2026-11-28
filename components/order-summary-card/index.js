@@ -49,6 +49,9 @@ Component({
           order: order,
           isCare: (order.type || '').trim() === '养护',
           isRetail: (order.type || '').trim() === '零售',
+          isRestaurant: (order.type || '').trim() === '餐饮',
+          restaurantGrossStr: util.showAmount(order.total_amount || 0),
+          restaurantDiscountStr: util.showAmount(order.discountAmount || 0),
           retailInfo: retailInfo,
           cardNames: (order.retails || []).filter(r => r.product_id || r.punch_card_id)
             .map(r => (r.punchCard && r.punchCard.card_name) || (r.product && r.product.name) || '养护卡').join('、'),

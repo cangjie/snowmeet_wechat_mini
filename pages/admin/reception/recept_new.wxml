@@ -58,6 +58,46 @@
       shop="{{shop}}"
       memberId="{{customer.memberId}}"
       bind:checkout="onRetailCheckout" />
+
+    <view wx:if="{{bizType === 'restaurant'}}" class="restaurant-form">
+      <view class="restaurant-card">
+        <view class="restaurant-title"><van-icon name="shop-o" size="18px" color="#006495"/><text>餐饮信息</text></view>
+        <view class="restaurant-field">
+          <view class="restaurant-label">桌号</view>
+          <view class="restaurant-table-group">卡座</view>
+          <view class="restaurant-table-grid">
+            <block wx:for="{{restaurantTables}}" wx:key="*this">
+              <view wx:if="{{index < 10}}" class="restaurant-table-btn {{restaurantTableIndex === index ? 'restaurant-table-btn--selected' : ''}}" data-index="{{index}}" bindtap="onRestaurantTableTap">{{item}}</view>
+            </block>
+          </view>
+          <view class="restaurant-table-group">大厅</view>
+          <view class="restaurant-table-grid">
+            <block wx:for="{{restaurantTables}}" wx:key="*this">
+              <view wx:if="{{index >= 10 && index < 20}}" class="restaurant-table-btn {{restaurantTableIndex === index ? 'restaurant-table-btn--selected' : ''}}" data-index="{{index}}" bindtap="onRestaurantTableTap">{{item}}</view>
+            </block>
+          </view>
+          <view class="restaurant-table-custom-btn restaurant-table-btn {{restaurantTableIndex === 20 ? 'restaurant-table-btn--selected' : ''}}" data-index="20" bindtap="onRestaurantTableTap">自定义</view>
+          <input wx:if="{{restaurantTableIndex === 20}}" class="restaurant-input restaurant-custom"
+            placeholder="输入自定义桌号" value="{{restaurantCustomTable}}" maxlength="30"
+            bindinput="onRestaurantCustomTableInput"/>
+        </view>
+        <view class="restaurant-field">
+          <view class="restaurant-label">金额</view>
+          <view class="restaurant-hint">请和美团下单的金额保持一致</view>
+          <view class="restaurant-amount"><text>¥</text><input class="restaurant-amount-input" type="digit"
+            placeholder="请输入金额" value="{{restaurantAmount}}" bindinput="onRestaurantAmountInput"/></view>
+        </view>
+        <view class="restaurant-field">
+          <view class="restaurant-label">减免金额</view>
+          <view class="restaurant-amount"><text>¥</text><input class="restaurant-amount-input" type="digit"
+            placeholder="0" value="{{restaurantDiscount}}" bindinput="onRestaurantDiscountInput"/></view>
+        </view>
+      </view>
+      <view class="restaurant-checkout">
+        <view class="restaurant-total">实收金额 <text>¥{{restaurantNetAmount}}</text></view>
+        <button class="restaurant-submit" bindtap="onRestaurantSubmit">下单</button>
+      </view>
+    </view>
   </view>
 
   <!-- 接待 tabbar -->

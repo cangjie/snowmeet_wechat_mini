@@ -13,7 +13,7 @@ Component({
   properties: {
     /**
      * customer: { memberId, name, cell, gender }
-     * 父页只需要把对象塞进来，组件内部负责手机号脱敏
+     * 父页只需要把对象塞进来，组件内部显示顾客信息
      */
     customer: {
       type: Object,
@@ -62,9 +62,7 @@ Component({
   methods: {
     refreshMask() {
       const cell = (this.properties.customer && this.properties.customer.cell) || '';
-      const masked = cell && cell.length === 11
-        ? cell.slice(0, 3) + '****' + cell.slice(7)
-        : (cell || '');
+      const masked = cell || '';
       const customer = this.properties.customer || {};
       const memberId = customer.memberId;
       const name = (customer.name || '').trim();

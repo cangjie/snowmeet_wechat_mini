@@ -424,7 +424,7 @@ Page({
   /* ---------- 选业务进入开单 ---------- */
   onBizTap(e) {
     const bizType = e.currentTarget.dataset.type;
-    const { shop, sale, rent, care } = this.data;
+    const { shop, sale, rent, care, restuarant } = this.data;
 
     if (this._businessContinuationPending || this._memberUpdatePending) return;
     if (this.data.waitingPhone) {
@@ -449,6 +449,10 @@ Page({
     }
     if (bizType === 'rent' && rent !== 1) {
       wx.showToast({ title: '当前店铺不支持租赁', icon: 'none' });
+      return;
+    }
+    if (bizType === 'restaurant' && restuarant !== 1) {
+      wx.showToast({ title: '当前店铺不支持餐饮', icon: 'none' });
       return;
     }
     const form = this.data.form;

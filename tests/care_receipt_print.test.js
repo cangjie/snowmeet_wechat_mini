@@ -123,3 +123,10 @@ test('打两张是真的发两遍：存根含包时同一份指令通过蓝牙�
   const receiptBag = bytesWritten({ with_bag: true }, '顾客小票');
   assert.equal(receiptBag.total, receiptBag.single);
 });
+
+test('养护存根和客户联完整打印顾客姓名和电话', t => {
+  const { text } = printWith(t, { customerName: '张小明', customerCell: '13800138000' });
+  for (const label of ['【存根】', '【客户联】']) {
+    assert.match(text(label), /张小明 13800138000/);
+  }
+});

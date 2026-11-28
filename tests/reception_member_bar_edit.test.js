@@ -73,7 +73,7 @@ test('会员没填姓名时不显示成散客', () => {
   const member = setup({ memberId: 5, name: '', cell: '13800138000', gender: '' })
   member.bar.refreshMask()
   assert.equal(member.bar.data.displayName, '会员（未填姓名）')
-  assert.equal(member.bar.data.cellMasked, '138****8000')
+  assert.equal(member.bar.data.cellMasked, '13800138000')
   cleanup()
 
   const walkIn = setup({ memberId: null, name: '', cell: '', gender: '' })

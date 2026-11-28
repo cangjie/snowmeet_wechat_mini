@@ -2,6 +2,11 @@
    与开单入口共用 Alpine Operational Minimalist 样式（卡片 / 表单 / 性别分段 / 业务格），这里只补本页特有的 */
 @import "./recept_entry.wxss";
 
+/* 四种业务放在同一行，仅调整顾客信息页。 */
+.biz-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.biz-card { min-width: 0; padding: 12px 4px 22px; gap: 6px; }
+.biz-icon-wrap { width: 36px; height: 36px; }
+
 .member-waiting {
   display: flex;
   flex-direction: column;

@@ -30,6 +30,6 @@
         <text class="py-val">{{payee.alipay.realName}}</text>
       </view>
     </view>
-    <view class="py-note">这里只能查看。收款资料有误或要更换，请联系系统管理员修改。登录号和姓名已做脱敏显示。</view>
+    <view class="py-note">这里只能查看。收款资料有误或要更换，请联系系统管理员修改。</view>
   </block>
 </view>

@@ -446,3 +446,15 @@ test('没选店铺、门店不支持或电话格式不对时不进开单', () =>
   assert.deepEqual(nav, [])
   cleanup(page)
 })
+
+test('餐饮入口按门店能力启用，并进入餐饮开单页面', () => {
+  const env = setup(() => VERIFIED)
+  env.page.shopSelected({ detail: { shop: '万龙体验中心', sale: 1, rent: 1, care: 0, restuarant: 0 } })
+  env.page.onBizTap(tap({ type: 'restaurant' }))
+  assert.equal(env.toasts.pop(), '当前店铺不支持餐饮')
+  env.page.shopSelected({ detail: { shop: '多呆一会儿吧', sale: 0, rent: 0, care: 0, restuarant: 1 } })
+  env.page.onBizTap(tap({ type: 'restaurant' }))
+  assert.equal(env.nav.length, 1)
+  assert.match(env.nav[0], /^\/pages\/admin\/reception\/recept_new\?bizType=restaurant/)
+  cleanup(env.page)
+})

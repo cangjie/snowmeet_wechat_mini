@@ -205,6 +205,10 @@ Page({
     var payAmount = (payment && payment.amount != null) ? payment.amount : (order.paying_amount || 0)
     order.paying_amountStr = util.showAmount(payAmount)
     order.total_amountStr = util.showAmount(payAmount)
+    if (order.type === '餐饮') {
+      order.restaurantGrossStr = util.showAmount(order.total_amount || 0)
+      order.restaurantDiscountStr = util.showAmount(order.discountAmount || 0)
+    }
     order.paidAmountStr = util.showAmount(order.paidAmount)
     order.dataStr = util.formatDate(new Date(order.biz_date))
     order.timeStr = util.formatTimeStr(new Date(order.biz_date))

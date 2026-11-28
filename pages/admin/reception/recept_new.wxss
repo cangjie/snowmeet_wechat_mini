@@ -37,6 +37,30 @@ page {
 /* 业务表单插槽 */
 .form-slot { flex: 1; display: flex; flex-direction: column; }
 
+/* 餐饮开单：与其他业务共用顾客信息条和底部接待导航。 */
+.restaurant-form { padding: 16px 16px calc(145px + env(safe-area-inset-bottom)); }
+.restaurant-card { padding: 16px; border: 1px solid var(--outline-variant); border-radius: 12px; background: #fff; }
+.restaurant-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; color: var(--on-surface); }
+.restaurant-field { margin-top: 18px; }
+.restaurant-label { margin-bottom: 8px; font-size: 14px; font-weight: 600; color: var(--on-surface-variant); }
+.restaurant-hint { margin: -2px 0 8px; color: var(--secondary); font-size: 12px; line-height: 1.4; }
+.restaurant-input, .restaurant-amount { box-sizing: border-box; min-height: 46px; padding: 0 12px; border: 1px solid var(--outline-variant); border-radius: 8px; background: #fff; font-size: 15px; }
+.restaurant-amount { display: flex; align-items: center; gap: 8px; }
+.restaurant-table-group { margin: 12px 0 8px; font-size: 13px; color: var(--secondary); }
+.restaurant-table-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.restaurant-table-btn { display: flex; align-items: center; justify-content: center; min-height: 40px; box-sizing: border-box; border: 1px solid var(--outline-variant); border-radius: 8px; background: #fff; color: var(--on-surface); font-size: 14px; }
+.restaurant-table-btn--selected { border-color: var(--primary); background: #e8f4fb; color: var(--primary); font-weight: 600; }
+.restaurant-table-custom-btn { width: 86px; margin-top: 12px; }
+.restaurant-input { width: 100%; }
+.restaurant-custom { margin-top: 10px; }
+.restaurant-amount { color: var(--on-surface); }
+.restaurant-amount-input { flex: 1; min-width: 0; height: 44px; }
+.restaurant-checkout { position: fixed; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: #fff; border-top: 1px solid #dbe2ed; z-index: 50; }
+.restaurant-total { font-size: 14px; color: var(--on-surface); }
+.restaurant-total text { margin-left: 4px; font-size: 18px; font-weight: 600; color: var(--primary); }
+button.restaurant-submit { display: flex; align-items: center; justify-content: center; width: 112px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: var(--primary); color: #fff; font-size: 16px; line-height: 1.2; }
+button.restaurant-submit::after { border: 0; }
+
 /* 占位（其他业务待迁移） */
 .placeholder {
   margin: 32px 16px;

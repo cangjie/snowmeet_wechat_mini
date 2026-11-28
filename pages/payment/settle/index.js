@@ -56,6 +56,14 @@ Page({
     var payMethod = detail.payMethod || ''
     var orderType = ((detail.order && detail.order.type) || '').trim()
     console.log('settle paid', detail)
+    // 餐饮详情页尚未建设，收款后只提供继续开单，避免跳到租赁详情。
+    if (orderType === '餐饮') {
+      wx.showModal({ title: '收款成功', content: payMethod ? ('已通过「' + payMethod + '」完成收款') : '订单已完成收款',
+        showCancel: false, confirmText: '继续开单', success: function (res) {
+          if (res.confirm) wx.reLaunch({ url: '/pages/admin/reception/recept_scan' })
+        } })
+      return
+    }
     wx.showModal({
       title: '收款成功',
       content: that.data.careOrderId ? '购卡及养护收款完成，卡已发放，本次养护已生效。'

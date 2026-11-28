@@ -99,6 +99,7 @@
       <view class="shop-card-picker">
         <shop-selector
           scene="recept"
+          fallback-shop="多呆一会儿吧"
           bindShopSelected="shopSelected" />
       </view>
       <van-icon name="arrow-down" size="16px" color="#6f7881"/>
@@ -141,6 +142,17 @@
             <van-icon name="gift-o" size="22px" color="#545f73"/>
           </view>
           <text class="biz-label">租赁</text>
+          <view class="biz-arrow"><van-icon name="arrow" size="14px"/></view>
+        </view>
+
+        <view
+          class="biz-card {{shop && restuarant === 1 && !waitingPhone ? '' : 'biz-card--disabled'}}"
+          data-type="restaurant"
+          bindtap="onBizTap">
+          <view class="biz-icon-wrap">
+            <van-icon name="shop-o" size="22px" color="#545f73"/>
+          </view>
+          <text class="biz-label">餐饮</text>
           <view class="biz-arrow"><van-icon name="arrow" size="14px"/></view>
         </view>
       </view>

@@ -237,14 +237,8 @@ Component({
       var orderNum = care.task_flow_code
       var name = care.customerName == null ? '' : care.customerName
       var cell = care.customerCell == null ? '' : care.customerCell
-      var maskedCell = ''
-      if (cell.length == 11) {
-        maskedCell = cell.substring(0, 3) + '****' + cell.substring(7, 11)
-      }
-      var maskedName = ''
-      if (name.length > 0) {
-        maskedName = name.substring(0, 1) //+ care.customerName
-      }
+      var maskedCell = cell
+      var maskedName = name
       if (labelType == '【客户联】' ) {
         maskedName = name
         maskedCell = cell

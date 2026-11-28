@@ -4,6 +4,7 @@
 const app = getApp()
 const util = require('../../utils/util.js')
 const data = require('../../utils/data.js')
+const localQrImage = require('../../utils/local_qr_image.js')
 
 Component({
   properties: {
@@ -46,6 +47,8 @@ Component({
     },
     detached() {
       var that = this
+      that._paymentQrVersion = (that._paymentQrVersion || 0) + 1
+      that._verifyQrVersion = (that._verifyQrVersion || 0) + 1
       that.stopStatusPolling()
       that._stopVerifyPolling()
       that.closeSocket()
@@ -137,7 +140,15 @@ Component({
       // 专用扫码落地路径 order_verify（公众平台已登记 → pages/order/identity_verify）
       var verifyUrl = 'https://mini.snowmeet.top/mapp/order_verify?verifyOrderId=' + order.id
       var qrCodeUrl = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(verifyUrl)
-      that.setData({ _verifyShow: true, _verifyQrUrl: qrCodeUrl, _verifyTip: '请订单会员本人的微信扫码核验身份' })
+      var local = localQrImage.isLocalUrl(qrCodeUrl)
+      var verifyVersion = that._verifyQrVersion = (that._verifyQrVersion || 0) + 1
+      that.setData({ _verifyShow: true, _verifyQrUrl: local ? '' : qrCodeUrl, _verifyTip: '请订单会员本人的微信扫码核验身份' })
+      if (local) localQrImage.load(qrCodeUrl).then(function (image) {
+        if (that._verifyQrVersion === verifyVersion && that.data._verifyShow) that.setData({ _verifyQrUrl: image })
+      }).catch(function () {
+        if (that._verifyQrVersion === verifyVersion && that.data._verifyShow)
+          that.setData({ _verifyTip: '二维码加载失败，请关闭后重试' })
+      })
       that._startVerifyPolling()
     },
     _startVerifyPolling() {
@@ -168,6 +179,7 @@ Component({
     },
     onWechatVerifyCancel() {
       this._stopVerifyPolling()
+      this._verifyQrVersion = (this._verifyQrVersion || 0) + 1
       this.setData({ _verifyShow: false })
     },
 
@@ -175,10 +187,12 @@ Component({
       var that = this
       var method = e.currentTarget.dataset.method
       if (method === that.data.payMethod) return
+      that._paymentQrVersion = (that._paymentQrVersion || 0) + 1
       // 切换方式时清掉旧二维码 + 复位状态
       that.setData({
         payMethod: method,
         qrCodeUrl: '',
+        loadingQr: false,
         paymentId: null,
         subPayMethodIndex: null,
         subPayMethod: '',
@@ -209,17 +223,19 @@ Component({
       var that = this
       var order = that.data.order
       if (!order) return
+      var version = that._paymentQrVersion || 0
       that.setData({ loadingQr: true })
       var payUrl = app.globalData.requestPrefix + 'Order/GetAlipayMiniPayment/' + order.id.toString()
         + '?sessionKey=' + app.globalData.sessionKey
       util.performWebRequest(payUrl, null).then(function (payment) {
+        if ((that._paymentQrVersion || 0) !== version || that.data.payMethod !== 'alipay') return
         // 支付宝小程序唤起 URL（标准 scheme）：appId + page + query
         // 注意 page 和 query 都要 encodeURIComponent 一次（再被 GetQRCode 整体 encode 一次）
         var schemePage = encodeURIComponent('pages/payment_entry/index?paymentId=' + payment.id.toString())
         var schemeUrl = 'alipays://platformapi/startapp?appId=2021006157624571&page=' + schemePage
         var qrCodeUrl = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(schemeUrl)
         console.log('[order-payment] alipay scheme URL:', schemeUrl)
-        that.setData({ paymentId: payment.id, qrCodeUrl: qrCodeUrl, loadingQr: false })
+        that._displayPaymentQr(payment.id, qrCodeUrl, version)
         // 复用现有 LogShowWechatQrCode 记录展示事件（场景文案在后端，跨支付通道复用）
         var logUrl = app.globalData.requestPrefix + 'Order/LogShowWechatQrCode/' + payment.order_id.toString() + '?sessionKey=' + app.globalData.sessionKey
         util.performWebRequest(logUrl, null)
@@ -228,7 +244,7 @@ Component({
         that.startStatusPolling()
       }).catch(function (err) {
         console.warn('[order-payment] GetAlipayMiniPayment 失败', err)
-        that.setData({ loadingQr: false })
+        if ((that._paymentQrVersion || 0) === version) that.setData({ loadingQr: false })
       })
     },
 
@@ -236,18 +252,38 @@ Component({
       var that = this
       var order = that.data.order
       if (!order) return
+      var version = that._paymentQrVersion || 0
       that.setData({ loadingQr: true })
       var payUrl = app.globalData.requestPrefix + 'Order/GetWepayPayment/' + order.id.toString() + '?sessionKey=' + app.globalData.sessionKey
       util.performWebRequest(payUrl, null).then(function (payment) {
+        if ((that._paymentQrVersion || 0) !== version || that.data.payMethod !== 'wechat') return
         var qrText = 'https://mini.snowmeet.top/mapp/order_payment?paymentId=' + payment.id.toString()
         var qrCodeUrl = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(qrText)
-        that.setData({ paymentId: payment.id, qrCodeUrl: qrCodeUrl, loadingQr: false })
+        that._displayPaymentQr(payment.id, qrCodeUrl, version)
         var logUrl = app.globalData.requestPrefix + 'Order/LogShowWechatQrCode/' + payment.order_id.toString() + '?sessionKey=' + app.globalData.sessionKey
         util.performWebRequest(logUrl, null)
         that.initWebSocket()
         that.startStatusPolling()
       }).catch(function () {
-        that.setData({ loadingQr: false })
+        if ((that._paymentQrVersion || 0) === version) that.setData({ loadingQr: false })
+      })
+    },
+
+    _displayPaymentQr(paymentId, url, version) {
+      var that = this
+      if (!localQrImage.isLocalUrl(url)) {
+        that.setData({ paymentId: paymentId, qrCodeUrl: url, loadingQr: false })
+        return
+      }
+      // 开发者工具的图片加载不接受自签名证书；wx.request 可在本地调试设置下读取 PNG。
+      that.setData({ paymentId: paymentId, qrCodeUrl: '', loadingQr: true })
+      localQrImage.load(url).then(function (image) {
+        if ((that._paymentQrVersion || 0) !== version || that.data.paymentId !== paymentId) return
+        that.setData({ qrCodeUrl: image, loadingQr: false })
+      }).catch(function () {
+        if ((that._paymentQrVersion || 0) !== version || that.data.paymentId !== paymentId) return
+        that.setData({ qrCodeUrl: '', loadingQr: false })
+        wx.showToast({ title: '二维码加载失败，请重试', icon: 'none' })
       })
     },
 
@@ -317,6 +353,15 @@ Component({
         return
       }
       wx.showLoading({ title: '准备分享…' })
+      if (qrCodeUrl.indexOf('data:image/png;base64,') === 0) {
+        var path = wx.env.USER_DATA_PATH + '/payment_share_qr.png'
+        wx.getFileSystemManager().writeFile({
+          filePath: path, data: qrCodeUrl.slice('data:image/png;base64,'.length), encoding: 'base64',
+          success: function () { wx.hideLoading(); that._shareQrImage(path) },
+          fail: function () { wx.hideLoading(); wx.showToast({ title: '保存二维码失败', icon: 'none' }) }
+        })
+        return
+      }
       wx.downloadFile({
         url: qrCodeUrl,
         success: function (res) {
@@ -325,29 +370,30 @@ Component({
             wx.showToast({ title: '下载二维码失败', icon: 'none' })
             return
           }
-          if (typeof wx.showShareImageMenu === 'function') {
-            wx.showShareImageMenu({
-              path: res.tempFilePath,
-              fail: function (err) {
-                console.warn('[order-payment] showShareImageMenu fail', err)
-                var msg = (err && err.errMsg) || ''
-                // 用户主动取消分享，不当作错误
-                if (msg.indexOf('cancel') >= 0) return
-                // 开发者工具模拟器不支持该能力，退回图片预览（真机可长按转发）
-                wx.showToast({ title: '当前环境不支持直接分享，已打开预览，可长按图片转发', icon: 'none', duration: 2500 })
-                wx.previewImage({ urls: [res.tempFilePath] })
-              }
-            })
-          } else {
-            // 旧基础库回退：长按图片可保存/转发
-            wx.previewImage({ urls: [res.tempFilePath] })
-          }
+          that._shareQrImage(res.tempFilePath)
         },
         fail: function () {
           wx.hideLoading()
           wx.showToast({ title: '下载二维码失败', icon: 'none' })
         }
       })
+    },
+
+    _shareQrImage(path) {
+      if (typeof wx.showShareImageMenu === 'function') {
+        wx.showShareImageMenu({
+          path: path,
+          fail: function (err) {
+            console.warn('[order-payment] showShareImageMenu fail', err)
+            var msg = (err && err.errMsg) || ''
+            if (msg.indexOf('cancel') >= 0) return
+            wx.showToast({ title: '当前环境不支持直接分享，已打开预览，可长按图片转发', icon: 'none', duration: 2500 })
+            wx.previewImage({ urls: [path] })
+          }
+        })
+      } else {
+        wx.previewImage({ urls: [path] })
+      }
     },
 
     // WebSocket：等待扫码支付完成

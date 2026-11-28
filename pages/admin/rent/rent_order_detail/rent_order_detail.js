@@ -56,15 +56,9 @@ function priceSceneInfo(rental) {
   }
 }
 
-// 手机号脱敏：保留前 3 后 4，中间打码；空值返回 '—'
+// 支付人手机号完整显示；没有号码时显示占位符。
 function maskCell(cell) {
-  if (!cell && cell !== 0) return '—'
-  var s = String(cell).trim()
-  if (!s) return '—'
-  if (/^\d{11}$/.test(s)) return s.substr(0, 3) + '****' + s.substr(7)
-  if (s.length > 7) return s.substr(0, 3) + '****' + s.substr(s.length - 4)
-  if (s.length > 4) return s.substr(0, s.length - 4) + '****'
-  return '****'
+  return cell == null || String(cell).trim() === '' ? '—' : String(cell).trim();
 }
 
 Page({
@@ -600,7 +594,7 @@ Page({
         payment.remainAmount = payment.remainAmount - payment.refundedAmount
       }
       payment.remainAmountStr = util.showAmount(payment.remainAmount)
-      // 他人代付：条目标红 + 显示代付人脱敏手机号（无则 '—'）
+      // 他人代付：条目标红 + 显示代付人手机号（无则 '—'）
       payment._isProxy = payment.is_proxy_pay === true || payment.is_proxy_pay === 1
       payment._proxyCellMasked = payment._isProxy ? maskCell(payment.cell) : ''
       if (payment.status == '支付成功' && payment.pay_method != '储值支付') {

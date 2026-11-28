@@ -28,15 +28,9 @@ function fullUrl(p) {
   return p.indexOf('http') === 0 ? p : IMG_HOST + p;
 }
 
-// 手机号脱敏：保留前 3 后 4，中间打码；空值返回 '—'（与 rent_order_detail 同款）
+// 支付人手机号完整显示；没有号码时显示占位符。
 function maskCell(cell) {
-  if (!cell && cell !== 0) return '—';
-  const s = String(cell).trim();
-  if (!s) return '—';
-  if (/^\d{11}$/.test(s)) return s.substr(0, 3) + '****' + s.substr(7);
-  if (s.length > 7) return s.substr(0, 3) + '****' + s.substr(s.length - 4);
-  if (s.length > 4) return s.substr(0, s.length - 4) + '****';
-  return '****';
+  return cell == null || String(cell).trim() === '' ? '—' : String(cell).trim();
 }
 
 function taskOrderValue(task) {
@@ -187,7 +181,7 @@ Page({
       show: summerTotal > 0,
       desc: parts.length > 0 ? parts.join(' · ') : '本单含非雪季养护装备',
     };
-    // 支付明细（与租赁详情页同款）：成功支付 + 退款两组行，代付标红 + 脱敏手机号
+    // 支付明细（与租赁详情页同款）：成功支付 + 退款两组行，代付标红 + 手机号
     const payRows = (order.availablePayments || []).map((p) => {
       // paid_date 为空时回退 create_date（历史储值支付未写 paid_date，否则显示 1970-01-01）
       const d = new Date(p.paid_date || p.create_date);

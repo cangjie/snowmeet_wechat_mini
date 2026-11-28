@@ -33,6 +33,11 @@
         <text class="kv-value">{{retailInfo.type}}{{retailInfo.entertain ? ' · 招待' : ''}}</text>
       </view>
     </block>
+    <block wx:elif="{{isRestaurant}}">
+      <view class="kv-row"><text class="kv-label">桌号</text><text class="kv-value">{{order.restaurantInfo.table_no || '未登记'}}</text></view>
+      <view class="kv-row"><text class="kv-label">金额</text><text class="kv-value">{{restaurantGrossStr}}</text></view>
+      <view class="kv-row"><text class="kv-label">减免</text><text class="kv-value">{{restaurantDiscountStr}}</text></view>
+    </block>
     <view wx:else class="kv-row kv-row--multiline">
       <text class="kv-label">租赁商品</text>
       <view class="kv-value-list">
@@ -41,7 +46,7 @@
       </view>
     </view>
     <view class="kv-row">
-      <text class="kv-label">应付金额</text>
+      <text class="kv-label">{{isRestaurant ? '实收金额' : '应付金额'}}</text>
       <text class="kv-value kv-value--strong">{{payingAmountStr}}</text>
     </view>
     <linked-care-summary wx:if="{{order.careCardSale.careOrderId}}" orderId="{{order.careCardSale.careOrderId}}" />

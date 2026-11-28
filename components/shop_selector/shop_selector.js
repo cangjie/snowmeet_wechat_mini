@@ -132,6 +132,8 @@ Component({
       type: String,
       value: ''
     },
+    // 指定开单页识别失败时使用的门店；未指定时保留原有手动选店行为。
+    fallbackShop: { type: String, value: '' },
     // 是否显示「区域」行（查询 / 报表页用）；为 true 时组件自己渲染「区域」和「门店」两行
     showArea: {
       type: Boolean,
@@ -395,10 +397,15 @@ Component({
       })
     },
 
-    // 走 fallback：staff.base_shop_id → 列表第一家。开单场景不默认选店，停在「请选择门店」
+    // 只对指定了 fallbackShop 的开单页自动兜底，其余开单页仍手动选择。
     _fallback(shopList) {
       if (this._hasSelection) return   // 已经有选定的门店（手动选 / 页面指定 / 已识别过）：兜底不能再改
       if (this.properties.scene === 'recept') {
+        var fallback = (shopList || []).find(s => s.name === this.properties.fallbackShop)
+        if (fallback) {
+          this._applySelectedShop(fallback, -1)
+          return
+        }
         this._setReceptPlaceholder(RECEPT_PLACEHOLDER)
         return
       }
@@ -516,6 +523,10 @@ Component({
           'startBeaconDiscovery 失败原因': that._diagBeaconStartFail || '(未失败)'
         })
         if (that.properties.scene === 'recept') {
+          if (that.properties.fallbackShop) {
+            that._fallback(shopList)
+            if (that._hasSelection) return
+          }
           // 开单场景：诊断信息只留在 console，给店员一句能照做的提示
           wx.showToast({ title: '没有识别到附近门店，请手动选择门店', icon: 'none', duration: 3000 })
           return
@@ -633,6 +644,7 @@ Component({
               console.warn('[shop_selector] iOS startBeaconDiscovery FAIL', ferr)
               that._diagBeaconStartFail = ferr
               that._stopScan()
+              if (that.properties.fallbackShop) that._fallback(that._scanShopList)
               wx.showToast({
                 title: 'iBeacon 启动失败 errCode=' + (ferr.errCode || '?') + ' 查 iOS 定位权限/精确位置',
                 icon: 'none',
