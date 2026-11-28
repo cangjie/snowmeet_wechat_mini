@@ -64,22 +64,30 @@
         <view class="restaurant-title"><van-icon name="shop-o" size="18px" color="#006495"/><text>餐饮信息</text></view>
         <view class="restaurant-field">
           <view class="restaurant-label">桌号</view>
-          <view class="restaurant-table-group">卡座</view>
-          <view class="restaurant-table-grid">
-            <block wx:for="{{restaurantTables}}" wx:key="*this">
-              <view wx:if="{{index < 10}}" class="restaurant-table-btn {{restaurantTableIndex === index ? 'restaurant-table-btn--selected' : ''}}" data-index="{{index}}" bindtap="onRestaurantTableTap">{{item}}</view>
-            </block>
+          <view class="restaurant-table-group">选择区域</view>
+          <view class="restaurant-area-grid">
+            <view wx:for="{{restaurantAreas}}" wx:key="*this" class="restaurant-table-btn {{restaurantSelectedArea === item ? 'restaurant-table-btn--selected' : ''}}" data-area="{{item}}" bindtap="onRestaurantAreaTap">{{item}}</view>
           </view>
-          <view class="restaurant-table-group">大厅</view>
-          <view class="restaurant-table-grid">
-            <block wx:for="{{restaurantTables}}" wx:key="*this">
-              <view wx:if="{{index >= 10 && index < 20}}" class="restaurant-table-btn {{restaurantTableIndex === index ? 'restaurant-table-btn--selected' : ''}}" data-index="{{index}}" bindtap="onRestaurantTableTap">{{item}}</view>
-            </block>
-          </view>
-          <view class="restaurant-table-custom-btn restaurant-table-btn {{restaurantTableIndex === 20 ? 'restaurant-table-btn--selected' : ''}}" data-index="20" bindtap="onRestaurantTableTap">自定义</view>
-          <input wx:if="{{restaurantTableIndex === 20}}" class="restaurant-input restaurant-custom"
+          <block wx:if="{{restaurantTableNumbers.length}}">
+            <view class="restaurant-table-group">选择号码</view>
+            <view class="restaurant-table-grid">
+              <view wx:for="{{restaurantTableNumbers}}" wx:key="*this" class="restaurant-table-btn {{restaurantSelectedNumber === item ? 'restaurant-table-btn--selected' : ''}}" data-number="{{item}}" bindtap="onRestaurantNumberTap">{{item}}</view>
+            </view>
+          </block>
+          <input wx:if="{{restaurantSelectedArea === '自定义'}}" class="restaurant-input restaurant-custom"
             placeholder="输入自定义桌号" value="{{restaurantCustomTable}}" maxlength="30"
             bindinput="onRestaurantCustomTableInput"/>
+        </view>
+        <view class="restaurant-field">
+          <view class="restaurant-label">结账时间</view>
+          <view class="restaurant-checkout-time">
+            <picker mode="date" value="{{restaurantCheckoutDate}}" bindchange="onRestaurantCheckoutDateChange">
+              <view class="restaurant-time-picker">{{restaurantCheckoutDate}}</view>
+            </picker>
+            <picker mode="time" value="{{restaurantCheckoutTime}}" bindchange="onRestaurantCheckoutTimeChange">
+              <view class="restaurant-time-picker">{{restaurantCheckoutTime}}</view>
+            </picker>
+          </view>
         </view>
         <view class="restaurant-field">
           <view class="restaurant-label">金额</view>

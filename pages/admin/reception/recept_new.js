@@ -12,6 +12,7 @@ const rentDatePrice = require('../../../utils/rent_date_price.js');
 const careCardSale = require('./care_card_sale.js');
 
 const BIZ_LABELS = { rent: '租赁', maintain: '养护', retail: '零售', restaurant: '餐饮' };
+const RESTAURANT_TABLE_COUNTS = { '厅': 8, '卡': 3, '包': 2, '吧': 2, '散': 3, '咖': 3 };
 // 找回中断单时从 order.type 反推 bizType（URL/draft 里的 bizType 可能与单子实际业务不符）
 const TYPE_TO_BIZ = { '租赁': 'rent', '养护': 'maintain', '零售': 'retail' };
 
@@ -44,10 +45,13 @@ Page({
     bizType: '',
     bizLabel: '',
     shop: '',
-    restaurantTables: Array.from({ length: 10 }, (_, i) => '卡' + (i + 1))
-      .concat(Array.from({ length: 10 }, (_, i) => '厅' + (i + 1)), ['自定义']),
-    restaurantTableIndex: -1,
+    restaurantAreas: ['厅', '卡', '包', '吧', '散', '咖', '自定义'],
+    restaurantSelectedArea: '',
+    restaurantTableNumbers: [],
+    restaurantSelectedNumber: null,
     restaurantCustomTable: '',
+    restaurantCheckoutDate: '',
+    restaurantCheckoutTime: '',
     restaurantAmount: '',
     restaurantDiscount: '0',
     restaurantNetAmount: '0.00',
@@ -84,6 +88,10 @@ Page({
     const bizType = safeDecode(options.bizType) || draft.bizType || 'rent';
     const shop = safeDecode(options.shop) || draft.shopName || '';
     if (bizType === 'restaurant') {
+      const now = new Date();
+      const pad = value => String(value).padStart(2, '0');
+      this.setData({ restaurantCheckoutDate: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+        restaurantCheckoutTime: `${pad(now.getHours())}:${pad(now.getMinutes())}` });
       this._restaurantRequestId = draft.restaurantRequestId || newRestaurantRequestId();
       wx.setStorageSync('reception_draft', Object.assign({}, draft, { restaurantRequestId: this._restaurantRequestId }));
     }
@@ -168,14 +176,30 @@ Page({
   onShow() {},
   onUnload() { this._careCardPageUnloaded = true; this._careCardRevision = (this._careCardRevision || 0) + 1; },
 
-  onRestaurantTableTap(e) {
-    const index = Number(e.currentTarget.dataset.index);
-    if (!Number.isInteger(index) || index < 0 || index >= this.data.restaurantTables.length) return;
-    this.setData({ restaurantTableIndex: index });
+  onRestaurantAreaTap(e) {
+    const area = e.currentTarget.dataset.area;
+    if (!this.data.restaurantAreas.includes(area) || area === this.data.restaurantSelectedArea) return;
+    const count = RESTAURANT_TABLE_COUNTS[area] || 0;
+    this.setData({ restaurantSelectedArea: area, restaurantSelectedNumber: null,
+      restaurantTableNumbers: Array.from({ length: count }, (_, i) => i + 1) });
+  },
+
+  onRestaurantNumberTap(e) {
+    const number = Number(e.currentTarget.dataset.number);
+    if (!this.data.restaurantTableNumbers.includes(number)) return;
+    this.setData({ restaurantSelectedNumber: number });
   },
 
   onRestaurantCustomTableInput(e) {
     this.setData({ restaurantCustomTable: e.detail.value });
+  },
+
+  onRestaurantCheckoutDateChange(e) {
+    this.setData({ restaurantCheckoutDate: e.detail.value });
+  },
+
+  onRestaurantCheckoutTimeChange(e) {
+    this.setData({ restaurantCheckoutTime: e.detail.value });
   },
 
   onRestaurantAmountInput(e) {
@@ -206,9 +230,10 @@ Page({
       wx.navigateTo({ url: '/pages/payment/settle/index?orderId=' + this._restaurantOrderId });
       return;
     }
-    const index = this.data.restaurantTableIndex;
-    const tables = this.data.restaurantTables;
-    const table = index === tables.length - 1 ? this.data.restaurantCustomTable.trim() : tables[index];
+    const area = this.data.restaurantSelectedArea;
+    const number = this.data.restaurantSelectedNumber;
+    const table = area === '自定义' ? this.data.restaurantCustomTable.trim()
+      : area && number != null ? area + number : '';
     if (!table) {
       wx.showToast({ title: '请选择或输入桌号', icon: 'none' });
       return;
@@ -225,6 +250,7 @@ Page({
     }
     const customer = this.data.customer || {};
     const payload = { requestId: this._restaurantRequestId, tableNo: table, amount: amount / 100, discount: discount / 100,
+      checkoutTime: this.data.restaurantCheckoutDate + ' ' + this.data.restaurantCheckoutTime,
       memberId: customer.memberId || null, customerName: customer.name || '', customerCell: customer.cell || '',
       gender: customer.gender || '', isTest: !!this._isTest, receptCheckinId: this._receptCheckinId || null };
     this._restaurantSubmitting = true;

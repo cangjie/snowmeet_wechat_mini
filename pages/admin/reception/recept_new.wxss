@@ -47,12 +47,15 @@ page {
 .restaurant-input, .restaurant-amount { box-sizing: border-box; min-height: 46px; padding: 0 12px; border: 1px solid var(--outline-variant); border-radius: 8px; background: #fff; font-size: 15px; }
 .restaurant-amount { display: flex; align-items: center; gap: 8px; }
 .restaurant-table-group { margin: 12px 0 8px; font-size: 13px; color: var(--secondary); }
+.restaurant-area-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .restaurant-table-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .restaurant-table-btn { display: flex; align-items: center; justify-content: center; min-height: 40px; box-sizing: border-box; border: 1px solid var(--outline-variant); border-radius: 8px; background: #fff; color: var(--on-surface); font-size: 14px; }
 .restaurant-table-btn--selected { border-color: var(--primary); background: #e8f4fb; color: var(--primary); font-weight: 600; }
-.restaurant-table-custom-btn { width: 86px; margin-top: 12px; }
 .restaurant-input { width: 100%; }
 .restaurant-custom { margin-top: 10px; }
+.restaurant-checkout-time { display: flex; gap: 8px; }
+.restaurant-checkout-time picker { flex: 1; min-width: 0; }
+.restaurant-time-picker { display: flex; align-items: center; min-height: 46px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--outline-variant); border-radius: 8px; color: var(--on-surface); font-size: 15px; }
 .restaurant-amount { color: var(--on-surface); }
 .restaurant-amount-input { flex: 1; min-width: 0; height: 44px; }
 .restaurant-checkout { position: fixed; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: #fff; border-top: 1px solid #dbe2ed; z-index: 50; }

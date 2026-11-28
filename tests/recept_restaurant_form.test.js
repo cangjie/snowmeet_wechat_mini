@@ -12,19 +12,42 @@ function setup(t) {
   return { page: loadPage('pages/admin/reception/recept_new.js', {}), toasts, nav, storage }
 }
 
-test('餐饮开单沿用顾客与门店，并提供卡、厅和自定义桌号', async t => {
+test('结账时间默认为当前分钟，可修改日期和时间并随订单提交', async t => {
+  const { page } = setup(t)
+  const before = Date.now()
+  await page.onLoad({ bizType: 'restaurant', shop: '多呆一会儿吧' })
+  const initial = new Date(`${page.data.restaurantCheckoutDate}T${page.data.restaurantCheckoutTime}:00`).getTime()
+  assert.ok(initial <= Date.now() && initial >= before - 60000)
+  page.onRestaurantCheckoutDateChange({ detail: { value: '2026-11-27' } })
+  page.onRestaurantCheckoutTimeChange({ detail: { value: '18:35' } })
+  page.onRestaurantAreaTap({ currentTarget: { dataset: { area: '厅' } } })
+  page.onRestaurantNumberTap({ currentTarget: { dataset: { number: 2 } } })
+  page.onRestaurantAmountInput({ detail: { value: '38.50' } })
+  let submitted
+  page._createRestaurantOrder = async body => { submitted = body; return { id: 123 } }
+  await page.onRestaurantSubmit()
+  assert.equal(submitted.checkoutTime, '2026-11-27 18:35')
+})
+
+test('餐饮桌号先选择区域，再单选该区域的号码', async t => {
   const { page } = setup(t)
   await page.onLoad({ bizType: 'restaurant', shop: '多呆一会儿吧', customerName: '张三', memberId: '42' })
   assert.equal(page.data.bizLabel, '餐饮')
   assert.equal(page.data.shop, '多呆一会儿吧')
   assert.equal(page.data.restaurantDiscount, '0')
   assert.equal(page.data.customer.memberId, 42)
-  assert.deepEqual(page.data.restaurantTables, [...Array.from({length: 10}, (_, i) => `卡${i+1}`), ...Array.from({length: 10}, (_, i) => `厅${i+1}`), '自定义'])
-  page.onRestaurantTableTap({ currentTarget: { dataset: { index: 0 } } })
-  assert.equal(page.data.restaurantTableIndex, 0)
-  page.onRestaurantTableTap({ currentTarget: { dataset: { index: 14 } } })
-  assert.equal(page.data.restaurantTableIndex, 14)
-  page.onRestaurantTableTap({ currentTarget: { dataset: { index: 20 } } })
+  assert.deepEqual(page.data.restaurantAreas, ['厅', '卡', '包', '吧', '散', '咖', '自定义'])
+  for (const [area, count] of [['厅', 8], ['卡', 3], ['包', 2], ['吧', 2], ['散', 3], ['咖', 3]]) {
+    page.onRestaurantAreaTap({ currentTarget: { dataset: { area } } })
+    assert.deepEqual(page.data.restaurantTableNumbers, Array.from({length: count}, (_, i) => i + 1))
+    page.onRestaurantNumberTap({ currentTarget: { dataset: { number: count } } })
+    assert.equal(page.data.restaurantSelectedNumber, count)
+  }
+  page.onRestaurantAreaTap({ currentTarget: { dataset: { area: '厅' } } })
+  assert.equal(page.data.restaurantSelectedNumber, null)
+  page.onRestaurantNumberTap({ currentTarget: { dataset: { number: 9 } } })
+  assert.equal(page.data.restaurantSelectedNumber, null)
+  page.onRestaurantAreaTap({ currentTarget: { dataset: { area: '自定义' } } })
   page.onRestaurantCustomTableInput({ detail: { value: '露台2' } })
   assert.equal(page.data.restaurantCustomTable, '露台2')
 })
@@ -34,7 +57,10 @@ test('下单校验桌号及金额，成功后进入通用收款页', async t => 
   await page.onLoad({ bizType: 'restaurant', shop: '多呆一会儿吧' })
   page.onRestaurantSubmit()
   assert.equal(toasts.pop(), '请选择或输入桌号')
-  page.onRestaurantTableTap({ currentTarget: { dataset: { index: 20 } } })
+  page.onRestaurantAreaTap({ currentTarget: { dataset: { area: '厅' } } })
+  await page.onRestaurantSubmit()
+  assert.equal(toasts.pop(), '请选择或输入桌号')
+  page.onRestaurantAreaTap({ currentTarget: { dataset: { area: '自定义' } } })
   page.onRestaurantCustomTableInput({ detail: { value: '  ' } })
   page.onRestaurantSubmit()
   assert.equal(toasts.pop(), '请选择或输入桌号')
@@ -65,7 +91,8 @@ test('下单校验桌号及金额，成功后进入通用收款页', async t => 
 test('重复点击下单不会创建两次', async t => {
   const { page, nav } = setup(t)
   await page.onLoad({ bizType: 'restaurant', shop: '多呆一会儿吧', isTest: '1', receptCheckinId: '7' })
-  page.onRestaurantTableTap({ currentTarget: { dataset: { index: 10 } } })
+  page.onRestaurantAreaTap({ currentTarget: { dataset: { area: '厅' } } })
+  page.onRestaurantNumberTap({ currentTarget: { dataset: { number: 1 } } })
   page.onRestaurantAmountInput({ detail: { value: '15.00' } })
   const requests = []
   let resolveRequest
@@ -87,7 +114,8 @@ test('重复点击下单不会创建两次', async t => {
 test('请求失败后重试沿用原请求号', async t => {
   const { page, nav } = setup(t)
   await page.onLoad({ bizType: 'restaurant', shop: '多呆一会儿吧' })
-  page.onRestaurantTableTap({ currentTarget: { dataset: { index: 0 } } })
+  page.onRestaurantAreaTap({ currentTarget: { dataset: { area: '卡' } } })
+  page.onRestaurantNumberTap({ currentTarget: { dataset: { number: 1 } } })
   page.onRestaurantAmountInput({ detail: { value: '15' } })
   const requests = []
   page._createRestaurantOrder = async body => {
@@ -105,7 +133,8 @@ test('请求失败后重试沿用原请求号', async t => {
 test('减免默认零，允许全额减免并显示零元', async t => {
   const { page, nav } = setup(t)
   await page.onLoad({ bizType: 'restaurant', shop: '多呆一会儿吧' })
-  page.onRestaurantTableTap({ currentTarget: { dataset: { index: 0 } } })
+  page.onRestaurantAreaTap({ currentTarget: { dataset: { area: '卡' } } })
+  page.onRestaurantNumberTap({ currentTarget: { dataset: { number: 1 } } })
   page.onRestaurantAmountInput({ detail: { value: '10.00' } })
   assert.equal(page.data.restaurantNetAmount, '10.00')
   page.onRestaurantDiscountInput({ detail: { value: '10' } })
