@@ -159,6 +159,8 @@
 }
 .order-memo-text--empty { color: #9aa3ac; }
 .edit-link--memo { padding-bottom: 0; }
+.memo-title-left { display: flex; flex-direction: row; align-items: center; }
+.memo-title-left .edge-log-link { margin-left: 12rpx; }
 
 /* chip */
 .chip {
@@ -217,7 +219,9 @@
   color: #006495;
 }
 .care-body { margin-top: 16rpx; border-top: 1rpx solid #eef1f5; padding-top: 16rpx; }
-.care-memo { font-size: 26rpx; color: #6f7881; margin-top: 8rpx; }
+.care-memo-row { display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 16rpx; margin-top: 8rpx; }
+.care-memo { font-size: 26rpx; color: #6f7881; flex: 1; min-width: 0; word-break: break-all; }
+.care-memo-row .edge-log-link { margin-left: 0; padding-top: 2rpx; }
 
 /* 照片 */
 .photo-row {
@@ -376,6 +380,10 @@
 .edge-log-row-detail { font-size: 28rpx; color: #006495; font-weight: 600; }
 .edge-log-row--print .edge-log-row-detail { color: #b45309; }
 .edge-log-meta { margin-top: 6rpx; font-size: 22rpx; color: #9aa3ac; }
+.memo-log-row { padding-right: 20rpx; }
+.memo-log-change { display: flex; flex-direction: column; gap: 6rpx; }
+.memo-log-from { font-size: 24rpx; color: #6f7881; word-break: break-all; }
+.memo-log-to { font-size: 28rpx; color: #1f2a33; font-weight: 600; word-break: break-all; }
 
 /* 发板核销 */
 .deal-method-row, .veri-row {

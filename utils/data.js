@@ -1056,6 +1056,16 @@ const getCareEdgeHistoryPromise = function (careId, sessionKey) {
   var url = app.globalData.requestPrefix + 'Care/GetEdgeHistory?careId=' + careId + '&sessionKey=' + sessionKey
   return util.performWebRequest(url, undefined)
 }
+// 养护装备单项备注（care.memo）的修改历史
+const getCareMemoHistoryPromise = function (careId, sessionKey) {
+  var url = app.globalData.requestPrefix + 'Care/GetCareMemoHistory?careId=' + careId + '&sessionKey=' + sessionKey
+  return util.performWebRequest(url, undefined)
+}
+// 养护订单备注（order.memo）的修改历史
+const getOrderMemoHistoryPromise = function (orderId, sessionKey) {
+  var url = app.globalData.requestPrefix + 'Care/GetOrderMemoHistory?orderId=' + orderId + '&sessionKey=' + sessionKey
+  return util.performWebRequest(url, undefined)
+}
 /* ---------- 养护详情页：发板核销 / 品牌 / 扫码取板（2026-07-12 从旧页内联接口收口） ---------- */
 // 发送取板码（公众号模板消息发给会员）
 const createCareVerifyCodePromise = function (careId, sessionKey) {
@@ -2254,6 +2264,8 @@ module.exports = {
   setCareEdgeDegreePromise,
   markCareEdgeLabelPrintedPromise,
   getCareEdgeHistoryPromise,
+  getCareMemoHistoryPromise,
+  getOrderMemoHistoryPromise,
   createCareVerifyCodePromise,
   veriCareFinishCodePromise,
   setCarePickImagePromise,

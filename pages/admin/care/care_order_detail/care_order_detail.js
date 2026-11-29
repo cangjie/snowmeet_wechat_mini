@@ -69,6 +69,8 @@ Page({
     cancelModal: { show: false, cidx: -1 },
     // 修刃角度的修改历史弹窗（用户 2026-11-25 要求）
     edgeHistory: { show: false, loading: false, failed: false, careTitle: '', current: '', pendingNote: '', rows: [] },
+    // 备注的修改历史弹窗（订单备注 + 装备单项备注共用）
+    memoHistory: { show: false, loading: false, failed: false, title: '', subTitle: '', rows: [] },
     skiBrandList: [],
     boardBrandList: [],
     printShow: false,
@@ -198,14 +200,18 @@ Page({
     // 退款记录无 paid_date，用 create_date 作日期/时间；方式取原支付方式
     const refundRows = (order.availableRefunds || []).map((r) => {
       const d = new Date(r.create_date);
+      const pending = r.card_refund_batch_id != null && r.state != 1;
       return {
         ...r,
         paid_dateDateStr: util.formatDate(d),
         paid_dateTimeStr: util.formatTimeStr(d),
         amountStr: util.showAmount(r.amount || 0),
-        pay_method: r.pay_method || (r.payment && r.payment.pay_method) || '',
+        pay_method: (r.pay_method || (r.payment && r.payment.pay_method) || '') + (pending ? '（处理中）' : ''),
       };
     });
+    const confirmedRefundAmount = order.careCardSale
+      ? refundRows.filter(r => r.card_refund_batch_id == null || r.state == 1).reduce((sum, r) => sum + Number(r.amount || 0), 0)
+      : (order.refundAmount || 0);
     // 收款入口（与零售详情页同口径）：有效、未生效、未关闭、没有成功收过款的单，跳通用结算页。
     // 养护 0 元又未生效的单一定用了券/卡/储值抵扣（纯质保/招待 0 元单下单即生效），结算页走核销
     const paid = Math.round((order.paidAmount || 0) * 100) / 100;
@@ -237,8 +243,10 @@ Page({
       payment: {
         ...this.data.payment,
         paidStr: util.showAmount(order.paidAmount || 0),
-        refundStr: util.showAmount(order.refundAmount || 0),
-        canRefund: !order.careCardSale && Math.round(((order.paidAmount || 0) - (order.refundAmount || 0)) * 100) / 100 > 0,
+        refundStr: util.showAmount(confirmedRefundAmount),
+        canRefund: order.careCardSale
+          ? (!!order.careCardSale.canRetryRefund || (!!order.careCardSale.canRefund && paid > 0))
+          : Math.round(((order.paidAmount || 0) - (order.refundAmount || 0)) * 100) / 100 > 0,
         payRows,
         refundRows,
         showGoPay: unpaid || cardProcessing,
@@ -635,24 +643,23 @@ Page({
   },
 
   onOpenRefundPopup() {
-    if (this.data.order && this.data.order.careCardSale) {
-      wx.showToast({ title: '含卡订单不允许退款', icon: 'none' });
-      return;
-    }
     // 防御性守卫：可退金额为 0 时不开窗（与 wxml 按钮置灰一致）
     if (!this.data.payment.canRefund) {
-      wx.showToast({ title: '无可退款金额', icon: 'none' });
+      const sale = this.data.order && this.data.order.careCardSale;
+      wx.showToast({ title: sale && sale.refundMessage || '无可退款金额', icon: 'none' });
       return;
     }
     const cares = this.data.cares || [];
+    const order = this.data.order;
     const cancelledCare = cares.find((c) => c.is_cancel);
     const defaultMemo = (cancelledCare && cancelledCare.cancel_reason) || '';
     this.setData({
       refundPopup: {
         show: true,
-        amount: '',
+        amount: order.careCardSale ? String(Math.round((order.paidAmount || 0) * 100) / 100) : '',
         memo: defaultMemo,
         refunding: false,
+        offlineConfirmed: false,
       },
     });
   },
@@ -711,31 +718,59 @@ Page({
       wx.showToast({ title: '请填写退款备注', icon: 'none' });
       return;
     }
+    const hasOfflinePayment = order.careCardSale && order.careCardSale.refundStatus !== 'processing'
+      && (order.availablePayments || []).some(p => p.status === '支付成功'
+        && ['现金', 'POS机刷卡', '京东收银'].includes((p.pay_method || '').trim()));
+    if (hasOfflinePayment && !this.data.refundPopup.offlineConfirmed) {
+      wx.showModal({
+        title: '确认线下退款',
+        content: '订单包含线下收款。请先完成对应的线下退款，再确认登记；其他渠道将按原路发起退款。',
+        confirmText: '已线下退款',
+        success(res) {
+          if (res.confirm) that.setData({ 'refundPopup.offlineConfirmed': true }, () => that.onConfirmRefund());
+        },
+      });
+      return;
+    }
     const remain = Math.round(((order.paidAmount || 0) - (order.refundAmount || 0)) * 100) / 100;
-    if (refundAmount > remain) {
+    if (!order.careCardSale && refundAmount > remain) {
       wx.showToast({ title: '超额退款', icon: 'none' });
       return;
     }
-    const refunds = this._buildRefundPayload(order, refundAmount, memo);
+    if (order.careCardSale && Math.round(refundAmount * 100) !== Math.round((order.paidAmount || 0) * 100)) {
+      wx.showToast({ title: '含卡订单只允许整单退款', icon: 'none' });
+      return;
+    }
+    const refunds = order.careCardSale
+      ? (order.availablePayments || []).filter(p => p.status === '支付成功' && p.is_debt != 1)
+        .map(p => ({ id: 0, payment_id: p.id, amount: Math.round(p.amount * 100) / 100, reason: memo }))
+      : this._buildRefundPayload(order, refundAmount, memo);
     if (!refunds || refunds.length === 0) {
       wx.showToast({ title: '无可退款支付记录', icon: 'none' });
       return;
     }
     this.setData({ 'refundPopup.refunding': true });
     data.refundPromise(order.id, refunds, app.globalData.sessionKey)
-      .then(() => {
+      .then((updated) => {
         that.setData({
           'refundPopup.refunding': false,
           'refundPopup.show': false,
           'refundPopup.amount': '',
           'refundPopup.memo': '',
         });
-        wx.showToast({ title: '退款成功', icon: 'success' });
+        const pending = order.careCardSale && (!updated || !updated.careCardSale || updated.careCardSale.refundStatus !== 'succeeded');
+        wx.showToast({ title: pending ? '退款处理中' : '退款成功', icon: pending ? 'none' : 'success' });
         that.loadOrder();
       })
       .catch(() => {
         that.setData({ 'refundPopup.refunding': false });
       });
+  },
+
+  onMemberDetail() {
+    const memberId = Number(this.data.order && this.data.order.member_id);
+    if (!Number.isSafeInteger(memberId) || memberId <= 0) return;
+    wx.navigateTo({ url: '/pages/admin/member/member_detail?id=' + memberId });
   },
 
   onCall() {
@@ -1135,6 +1170,62 @@ Page({
     this.setData({ 'edgeHistory.show': false });
   },
 
+  /* ---------- 备注修改历史（顶部订单备注 + 装备单项备注共用） ---------- */
+  onShowOrderMemoHistory() {
+    const order = this.data.order;
+    if (!order || !order.id) return;
+    this._openMemoHistory('订单备注修改记录', order.code || ('订单 #' + order.id),
+      () => data.getOrderMemoHistoryPromise(order.id, app.globalData.sessionKey));
+  },
+
+  onShowCareMemoHistory(e) {
+    const care = this.data.cares[this._careIdx(e)];
+    if (!care) return;
+    this._openMemoHistory('装备备注修改记录', care._title || '',
+      () => data.getCareMemoHistoryPromise(care.id, app.globalData.sessionKey));
+  },
+
+  _openMemoHistory(title, subTitle, fetchFn) {
+    const that = this;
+    const seq = (this._memoHistorySeq || 0) + 1;
+    this._memoHistorySeq = seq;
+    this.setData({
+      memoHistory: {
+        show: true,
+        loading: true,
+        failed: false,
+        title: title,
+        subTitle: subTitle || '',
+        rows: [],
+      },
+    });
+    fetchFn()
+      .then((list) => {
+        if (that._memoHistorySeq !== seq) return;
+        const rows = (Array.isArray(list) ? list : []).map((item) => {
+          const when = item && item.time ? new Date(item.time) : null;
+          const fromRaw = item && item.from != null ? String(item.from).trim() : '';
+          const toRaw = item && item.to != null ? String(item.to).trim() : '';
+          return {
+            fromText: fromRaw || '（无）',
+            toText: toRaw || '（已清空）',
+            staffName: (item && item.staffName) || '未记录',
+            timeStr: when && !isNaN(when.valueOf()) ? util.formatDate(when) + ' ' + that._timeStr(when) : '',
+          };
+        });
+        that.setData({ 'memoHistory.loading': false, 'memoHistory.failed': false, 'memoHistory.rows': rows });
+      })
+      .catch(() => {
+        if (that._memoHistorySeq !== seq) return;
+        that.setData({ 'memoHistory.loading': false, 'memoHistory.failed': true });
+      });
+  },
+
+  onCloseMemoHistory() {
+    this._memoHistorySeq = (this._memoHistorySeq || 0) + 1;
+    this.setData({ 'memoHistory.show': false });
+  },
+
   onTaskEnd(e) {
     const that = this;
     const cidx = this._careIdx(e);
@@ -1472,11 +1563,10 @@ Page({
     if (!care || !finishTask || finishTask.status !== '未开始') this._closeScan();
   },
 
-  /* ---------- 装备基础信息编辑 ---------- */
+  /* ---------- 装备基础信息编辑（仅允许修改品牌、长度、序列号、备注） ---------- */
   onEditTap(e) {
     const cidx = this._careIdx(e);
     const care = this.data.cares[cidx];
-    const raw = (this._rawCares || [])[cidx] || {};
     // 品牌选中下标预派生（WXML 不能 indexOf）
     const list = care.equipment === '双板' ? this.data.skiBrandList : this.data.boardBrandList;
     let brandIndex = -1;
@@ -1486,24 +1576,12 @@ Page({
     const serials = care.serials || '';
     const diff = serials.indexOf('|') >= 0;
     const arr = serials.split('|');
-    // 编辑照片列表（van-uploader file-list 格式，image_id 对齐服务端）
-    const photoFiles = repairMedia.groupCareImages(raw.careImages, IMG_HOST).equipment.map((im) => {
-      const img = im.image || {};
-      return {
-        id: im.id,
-        image_id: im.image_id || img.id || 0,
-        url: fullUrl(img.file_path_name),
-        thumb: fullUrl(img.thumbUrl || img.file_path_name),
-        status: 'success',
-      };
-    });
     this.setData({
       ['cares[' + cidx + ']._editing']: true,
       ['cares[' + cidx + ']._brandIndex']: brandIndex,
       ['cares[' + cidx + ']._diffSerial']: diff,
       ['cares[' + cidx + ']._leftSerial']: diff ? arr[0] : '',
       ['cares[' + cidx + ']._rightSerial']: diff && arr.length > 1 ? arr[1] : '',
-      ['cares[' + cidx + ']._photoFiles']: photoFiles,
     });
   },
 
@@ -1512,9 +1590,17 @@ Page({
     this.loadOrder();
   },
 
+  onEditFieldInput(e) {
+    const cidx = this._careIdx(e);
+    const field = e.currentTarget.dataset.field; // scale/serials/_leftSerial/_rightSerial/memo
+    if (this.data.cares[cidx]) {
+      this.data.cares[cidx][field] = e.detail.value;
+    }
+  },
+
   onEditFieldBlur(e) {
     const cidx = this._careIdx(e);
-    const field = e.currentTarget.dataset.field; // scale/boot_length/serials/_leftSerial/_rightSerial/others_associates/memo
+    const field = e.currentTarget.dataset.field; // scale/serials/_leftSerial/_rightSerial/memo
     this.setData({ ['cares[' + cidx + '].' + field]: e.detail.value });
   },
 
@@ -1536,12 +1622,6 @@ Page({
     });
   },
 
-  onBoardFrontTap(e) {
-    const cidx = this._careIdx(e);
-    const v = e.currentTarget.dataset.value; // 左 / 右
-    this.setData({ ['cares[' + cidx + '].board_front']: v });
-  },
-
   onSerialDiffTap(e) {
     const cidx = this._careIdx(e);
     const next = !this.data.cares[cidx]._diffSerial;
@@ -1553,121 +1633,33 @@ Page({
     });
   },
 
-  // 雪包 / 雪杖二选一：点一个勾上时另一个自动取消，再点取消，也可以都不选（不可能既含包又含杖）；单板没有雪杖
-  onWithBagTap(e) {
-    const cidx = this._careIdx(e);
-    const on = !this.data.cares[cidx].with_bag;
-    const patch = { ['cares[' + cidx + '].with_bag']: on };
-    if (on) patch['cares[' + cidx + '].with_pole'] = false;
-    this.setData(patch);
-  },
-
-  onWithPoleTap(e) {
-    const cidx = this._careIdx(e);
-    const care = this.data.cares[cidx];
-    if (care.equipment === '单板') {
-      wx.showToast({ title: '单板没有雪杖', icon: 'none' });
-      return;
-    }
-    const on = !care.with_pole;
-    const patch = { ['cares[' + cidx + '].with_pole']: on };
-    if (on) patch['cares[' + cidx + '].with_bag'] = false;
-    this.setData(patch);
-  },
-
-  onEditPhotoRead(e) {
-    const that = this;
-    const cidx = this._careIdx(e);
-    const uploadFile = e.detail.file;
-    const pending = {
-      id: 0, image_id: 0,
-      url: uploadFile.tempFilePath,
-      thumb: uploadFile.thumb || uploadFile.tempFilePath,
-      status: 'uploading', message: '上传中',
-    };
-    const files = (this.data.cares[cidx]._photoFiles || []).concat([pending]);
-    this.setData({ ['cares[' + cidx + ']._photoFiles']: files });
-    data.uploadFilePromise(null, uploadFile.tempFilePath, '养护开单', uploadFile.type, app.globalData.sessionKey)
-      .then((uploaded) => data.uploadFilePromise(uploaded.id, uploadFile.thumb || uploadFile.tempFilePath,
-        null, null, app.globalData.sessionKey))
-      .then((withThumb) => {
-        const cur = (that.data.cares[cidx]._photoFiles || []).slice();
-        const i = cur.findIndex((f) => f.status === 'uploading');
-        if (i >= 0) {
-          cur[i] = {
-            id: 0,
-            image_id: withThumb.id,
-            url: fullUrl(withThumb.file_path_name),
-            thumb: fullUrl(withThumb.thumbUrl || withThumb.file_path_name),
-            status: 'success',
-          };
-        }
-        that.setData({ ['cares[' + cidx + ']._photoFiles']: cur });
-      })
-      .catch(() => {
-        wx.showToast({ title: '照片上传失败', icon: 'none' });
-        const cur = (that.data.cares[cidx]._photoFiles || []).filter((f) => f.status !== 'uploading');
-        that.setData({ ['cares[' + cidx + ']._photoFiles']: cur });
-      });
-  },
-
-  onEditPhotoDelete(e) {
-    const cidx = this._careIdx(e);
-    const index = e.detail.index;
-    const cur = (this.data.cares[cidx]._photoFiles || []).filter((f, i) => i !== index);
-    this.setData({ ['cares[' + cidx + ']._photoFiles']: cur });
-  },
-
   onEditSave(e) {
     const that = this;
     const cidx = this._careIdx(e);
     const care = this.data.cares[cidx];
     const raw = (this._rawCares || [])[cidx];
     if (!raw) return;
-    // 以原始 care 为基底合成 payload（保存别整体覆盖本地状态的反向应用：提交时以服务端原对象为基底）
+    // 以原始 care 为基底合成 payload：编辑面板只允许改品牌、长度、序列号、备注；其余（含照片/附件/鞋长）原样保留
     const payload = { ...raw };
     payload.brand = care.brand || null;
     payload.scale = care.scale || null;
-    payload.boot_length = care.boot_length || null;
-    payload.board_front = care.board_front || null;
-    payload.others_associates = care.others_associates || null;
-    payload.memo = care.memo || null;
+    payload.memo = care.memo != null && String(care.memo).trim() !== '' ? String(care.memo).trim() : null;
     payload.serials = care._diffSerial
       ? ((care._leftSerial || '') + '|' + (care._rightSerial || ''))
       : (care.serials || '');
     // bool 字段 coerce，不发 null（后端非可空 bool，null 反序列化 400）
-    // 雪包 / 雪杖二选一、单板没有雪杖：提交前再收一次，不管页面上怎么点的，存下去的不会既含包又含杖
-    payload.with_bag = !!care.with_bag;
-    payload.with_pole = !!care.with_pole && care.equipment !== '单板' && !payload.with_bag;
-    payload.entertain = !!care.entertain;
-    payload.warranty = !!care.warranty;
+    payload.with_bag = !!raw.with_bag;
+    payload.with_pole = !!raw.with_pole && raw.equipment !== '单板' && !payload.with_bag;
+    payload.entertain = !!raw.entertain;
+    payload.warranty = !!raw.warranty;
     payload.use_card = !!raw.use_card;
-    // careImages：以编辑面板照片为准；既有行保留原对象标量（去导航），新照片 id=0 插入，删掉的行后端按 id diff 物理删
-    payload.careImages = [];
-    (care._photoFiles || []).forEach((f) => {
-      if (f.status !== 'success' || !f.image_id) return;
-      if (f.id > 0) {
-        const ori = (raw.careImages || []).find((im) => im.id === f.id);
-        if (ori) {
-          const keep = { ...ori };
-          delete keep.image;
-          delete keep.care;
-          keep.image_id = f.image_id;
-          keep.care_id = raw.id;
-          payload.careImages.push(keep);
-          return;
-        }
-      }
-      payload.careImages.push({ id: 0, care_id: raw.id, image_id: f.image_id, valid: true });
-    });
-    // 维修前 / 维修后的留证不在编辑面板里，原样带上，否则会被后端当成删掉的照片物理删除
-    (raw.careImages || []).forEach((im) => {
-      if (!repairMedia.isRepairStage(im.title)) return;
+    // 照片不能直接编辑，所有既有 careImages（含普通装备照片与维修留证）去导航后原样带回，防止被后端差集删除
+    payload.careImages = (raw.careImages || []).map((im) => {
       const keep = { ...im };
       delete keep.image;
       delete keep.care;
       keep.care_id = raw.id;
-      payload.careImages.push(keep);
+      return keep;
     });
     payload.tasks = raw.tasks;
     data.updateCarePromise(payload, '养护订单详情页修改装备信息', app.globalData.sessionKey).then(() => {

@@ -23,8 +23,8 @@
     <block wx:else>
       <view class="equip-card" wx:for="{{filteredItems}}" wx:key="id">
         <view class="equip-main">
-          <image wx:if="{{item._photoUrl}}" class="equip-photo" mode="aspectFill" src="{{item._photoUrl}}"
-                 data-url="{{item._photoFullUrl}}" catchtap="onPreviewPhoto" />
+          <image wx:if="{{item._coverPhotoUrl}}" class="equip-photo" mode="aspectFill" src="{{item._coverPhotoUrl}}"
+                 data-url="{{item._coverPhotoFullUrl}}" catchtap="onPreviewPhoto" />
           <view wx:else class="equip-photo equip-photo--empty">
             <van-icon name="photo-o" size="24px" color="#9ca3af" />
           </view>

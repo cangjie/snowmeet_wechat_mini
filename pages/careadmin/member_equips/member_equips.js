@@ -107,12 +107,16 @@ Page({
         const rows = (list || []).map((it) => {
           const photoUrl = toFullUrl(it.photoUrl);
           const photoFullUrl = toFullUrl(it.photoFullUrl || it.photoUrl);
+          const coverPhotoUrl = toFullUrl(it.seasonPhotoUrl) || photoUrl;
+          const coverPhotoFullUrl = toFullUrl(it.seasonPhotoFullUrl || it.seasonPhotoUrl) || photoFullUrl;
           const lastCareStr = it.last_care_date ? String(it.last_care_date).slice(0, 10) : '';
           const createStr = it.create_date ? String(it.create_date).slice(0, 10) : '';
           return {
             ...it,
             _photoUrl: photoUrl,
             _photoFullUrl: photoFullUrl,
+            _coverPhotoUrl: coverPhotoUrl,
+            _coverPhotoFullUrl: coverPhotoFullUrl,
             _brandText: it.brand || '未填品牌',
             _serialText: equipDiff.formatSerialsDisplay(it.serials),
             _dateLine: lastCareStr ? ('最近养护 ' + lastCareStr) : ('建档日期 ' + createStr),

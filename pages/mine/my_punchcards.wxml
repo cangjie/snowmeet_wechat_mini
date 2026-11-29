@@ -3,7 +3,7 @@
     <view class="section-title">我的次卡</view>
     <view wx:if="{{!loading && cards.length == 0}}" class="empty-tip">暂无次卡</view>
     <!-- 整行可点，进这张卡的核销记录 -->
-    <view class="pcard-row {{item.isRefund ? 'pcard-row--refunded' : ''}}" wx:for="{{cards}}" wx:key="id" data-id="{{item.id}}" bindtap="onCardTap">
+    <view class="pcard-row {{item.isRefund || item.isRefundPending ? 'pcard-row--refunded' : ''}}" wx:for="{{cards}}" wx:key="id" data-id="{{item.id}}" bindtap="onCardTap">
       <view class="pcard-main">
         <view class="pcard-name">
           <text wx:if="{{item.biz_type}}" class="pcard-biz pcard-biz--{{item.biz_type == '养护' ? 'care' : 'rent'}}">{{item.biz_type}}</text>
@@ -13,6 +13,7 @@
       </view>
       <view class="pcard-right">
         <text wx:if="{{item.isRefund}}" class="pcard-refunded">已退款</text>
+        <text wx:elif="{{item.isRefundPending}}" class="pcard-refunded">退款处理中</text>
         <text wx:else class="pcard-remain">{{item.remainingStr}}</text>
         <text class="pcard-arrow">›</text>
       </view>

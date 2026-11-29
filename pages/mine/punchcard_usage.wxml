@@ -2,13 +2,14 @@
 
   <!-- 卡片摘要：卡名 + 业务角标 + 剩余，和「我的次卡」列表口径一致。
        已退款的卡整卡置灰、右上角换成「已退款」标记，一眼看出这张卡不能用了 -->
-  <view wx:if="{{card}}" class="card {{card.isRefund ? 'card--refunded' : ''}}">
+  <view wx:if="{{card}}" class="card {{card.isRefund || card.isRefundPending ? 'card--refunded' : ''}}">
     <view class="head">
       <view class="head-name">
         <text class="biz biz--{{card.biz_type == '养护' ? 'care' : 'rent'}}">{{card.biz_type}}</text>
         <text>{{card.card_name}}</text>
       </view>
       <view wx:if="{{card.isRefund}}" class="head-refunded">已退款</view>
+      <view wx:elif="{{card.isRefundPending}}" class="head-refunded">退款处理中</view>
       <view wx:else class="head-remain">{{card.remainingStr}}</view>
     </view>
     <view class="head-sub">

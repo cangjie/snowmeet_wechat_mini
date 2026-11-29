@@ -386,13 +386,12 @@ test('维修做完之后不能再删（没有确认弹窗、没有请求）', ()
   done()
 })
 
-test('保存装备信息：编辑面板里只有普通装备照片，维修前后的留证原样带上，不会被后端当成删掉的照片', () => {
+test('保存装备信息：编辑面板不能删改照片，普通装备照片与维修前后留证都原样带上，不会被后端当成删掉的照片', () => {
   const images = [img(1, null, '/upload/e.jpg'), img(2, '维修前', '/upload/b.jpg'), img(3, '维修后', '/upload/a.mp4')]
   const { page, calls, done } = detail()
   const care = withRendered(page, renderedCare(page, images, standardTasks('未开始')))
   page._rawCares = [JSON.parse(JSON.stringify({ id: 7, order_id: 11, careImages: images, tasks: standardTasks('未开始') }))]
   page.onEditTap(tap({ cidx: 0 }))
-  assert.deepEqual(page.data.cares[0]._photoFiles.map(f => f.id), [1], '编辑面板只显示普通装备照片')
   void care
   page.onEditSave(tap({ cidx: 0 }))
   // updateCarePromise 在假数据里被调用一次

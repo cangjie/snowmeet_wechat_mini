@@ -28,7 +28,7 @@
       </view>
       <view wx:if="{{order.type !== '内部养护'}}" class="info-cell">
         <text class="info-label">顾客</text>
-        <text class="info-value">{{order.contact_name || '散客'}}</text>
+        <text class="info-value {{order.member_id > 0 ? 'info-value--link' : ''}}" bindtap="onMemberDetail">{{order.contact_name || '散客'}}</text>
       </view>
       <view wx:if="{{order.type !== '内部养护'}}" class="info-cell" bindtap="onCall">
         <text class="info-label">电话</text>
@@ -43,10 +43,13 @@
         <text class="info-value">{{cares.length}}</text>
       </view>
     </view>
-    <!-- 订单备注：只读 / 编辑二态（同装备信息） -->
+    <!-- 订单备注：只读 / 编辑二态 + 修改历史 -->
     <view class="order-memo-block">
       <view class="sub-title-row">
-        <text class="info-label">订单备注</text>
+        <view class="memo-title-left">
+          <text class="info-label">订单备注</text>
+          <text class="edge-log-link" catchtap="onShowOrderMemoHistory">修改记录</text>
+        </view>
         <view wx:if="{{!orderMemoEditing && !order.careCardSale}}" class="edit-link edit-link--memo" catchtap="onOrderMemoEditTap">
           <van-icon name="edit" size="14px" color="#006495"/>
           <text>编辑</text>
@@ -74,7 +77,7 @@
       <view class="info-cell"><text class="info-label">养护费用</text><text class="info-value">{{careAmountStr}}</text></view>
       <view class="info-cell"><text class="info-label">订单合计</text><text class="info-value">{{orderTotalStr}}</text></view>
     </view>
-    <text class="info-label">含卡订单不退款；取消养护返还实际扣减次数</text>
+    <text class="info-label">{{order.careCardSale.refundMessage || '卡无有效使用记录时可整单退款'}}</text>
   </view>
 
   <order-share-editor wx:if="{{order.id && order.type !== '内部养护'}}" order-id="{{order.id}}" />
@@ -84,7 +87,7 @@
   <view wx:if="{{order.type !== '内部养护'}}" class="card">
     <view class="section-title-row">
       <view class="section-title">支付信息</view>
-      <view class="btn btn--danger btn--sm {{payment.canRefund ? '' : 'btn--disabled'}}" catchtap="onOpenRefundPopup">退款</view>
+      <view class="btn btn--danger btn--sm {{payment.canRefund ? '' : 'btn--disabled'}}" catchtap="onOpenRefundPopup">{{order.careCardSale && order.careCardSale.refundStatus === 'processing' && order.careCardSale.canRetryRefund ? '继续退款' : '退款'}}</view>
     </view>
 
     <view class="pay-summary-grid">
@@ -217,7 +220,10 @@
         </view>
 
         <block wx:if="{{!care._editing}}">
-          <view wx:if="{{care.memo}}" class="care-memo">备注：{{care.memo}}</view>
+          <view class="care-memo-row">
+            <text class="care-memo {{care.memo ? '' : 'order-memo-text--empty'}}">备注：{{care.memo || '暂无备注'}}</text>
+            <text class="edge-log-link" data-cidx="{{cidx}}" catchtap="onShowCareMemoHistory">修改记录</text>
+          </view>
 
           <!-- 照片 -->
           <view wx:if="{{care._photos.length > 0}}" class="photo-row">
@@ -227,7 +233,7 @@
           </view>
         </block>
 
-        <!-- 编辑面板 -->
+        <!-- 编辑面板：仅允许修改品牌、长度、序列号、备注 -->
         <view wx:else class="edit-panel">
           <view class="kv-grid">
             <view class="kv-item">
@@ -240,21 +246,7 @@
             <view class="kv-item">
               <text class="info-label">长度(cm)</text>
               <input class="panel-input" type="digit" value="{{care.scale || ''}}"
-                     data-cidx="{{cidx}}" data-field="scale" bindblur="onEditFieldBlur"/>
-            </view>
-            <view wx:if="{{care.equipment === '双板'}}" class="kv-item">
-              <text class="info-label">鞋长(mm)</text>
-              <input class="panel-input" type="digit" value="{{care.boot_length || ''}}"
-                     data-cidx="{{cidx}}" data-field="boot_length" bindblur="onEditFieldBlur"/>
-            </view>
-            <view wx:else class="kv-item">
-              <text class="info-label">前脚</text>
-              <view class="seg-row">
-                <view class="btn btn--sm {{care.board_front === '左' ? 'btn--primary' : 'btn--plain'}}"
-                      data-cidx="{{cidx}}" data-value="左" catchtap="onBoardFrontTap">左</view>
-                <view class="btn btn--sm {{care.board_front === '右' ? 'btn--primary' : 'btn--plain'}}"
-                      data-cidx="{{cidx}}" data-value="右" catchtap="onBoardFrontTap">右</view>
-              </view>
+                     data-cidx="{{cidx}}" data-field="scale" bindinput="onEditFieldInput" bindblur="onEditFieldBlur"/>
             </view>
           </view>
 
@@ -267,41 +259,21 @@
             </view>
             <block wx:if="{{care._diffSerial}}">
               <input class="panel-input" placeholder="左板序列号" value="{{care._leftSerial}}"
-                     data-cidx="{{cidx}}" data-field="_leftSerial" bindblur="onEditFieldBlur"/>
+                     data-cidx="{{cidx}}" data-field="_leftSerial" bindinput="onEditFieldInput" bindblur="onEditFieldBlur"/>
               <input class="panel-input" placeholder="右板序列号" value="{{care._rightSerial}}"
-                     data-cidx="{{cidx}}" data-field="_rightSerial" bindblur="onEditFieldBlur"/>
+                     data-cidx="{{cidx}}" data-field="_rightSerial" bindinput="onEditFieldInput" bindblur="onEditFieldBlur"/>
             </block>
             <input wx:else class="panel-input" placeholder="序列号" value="{{care.serials || ''}}"
-                   data-cidx="{{cidx}}" data-field="serials" bindblur="onEditFieldBlur"/>
+                   data-cidx="{{cidx}}" data-field="serials" bindinput="onEditFieldInput" bindblur="onEditFieldBlur"/>
           </view>
 
           <view class="edit-block">
             <view class="edit-block-head">
-              <text class="info-label">附件</text>
-              <!-- 雪包 / 雪杖二选一（点一个，另一个自动取消）；单板没有雪杖，不显示雪杖按钮 -->
-              <view class="edit-extra-btns">
-                <view class="btn btn--sm {{care.with_bag ? 'btn--primary' : 'btn--plain'}}"
-                      data-cidx="{{cidx}}" catchtap="onWithBagTap">雪包</view>
-                <view wx:if="{{care.equipment === '双板'}}"
-                      class="btn btn--sm {{care.with_pole ? 'btn--primary' : 'btn--plain'}}"
-                      data-cidx="{{cidx}}" catchtap="onWithPoleTap">雪杖</view>
-              </view>
+              <text class="info-label">备注</text>
+              <text class="edge-log-link" data-cidx="{{cidx}}" catchtap="onShowCareMemoHistory">修改记录</text>
             </view>
-            <input class="panel-input" placeholder="其他附件" value="{{care.others_associates || ''}}"
-                   data-cidx="{{cidx}}" data-field="others_associates" bindblur="onEditFieldBlur"/>
-          </view>
-
-          <view class="edit-block">
-            <view class="edit-block-head"><text class="info-label">备注</text></view>
             <input class="panel-input" placeholder="备注" value="{{care.memo || ''}}"
-                   data-cidx="{{cidx}}" data-field="memo" bindblur="onEditFieldBlur"/>
-          </view>
-
-          <view class="edit-block">
-            <view class="edit-block-head"><text class="info-label">装备照片</text></view>
-            <van-uploader file-list="{{care._photoFiles}}" max-count="9" deletable
-                          data-cidx="{{cidx}}"
-                          bind:after-read="onEditPhotoRead" bind:delete="onEditPhotoDelete"/>
+                   data-cidx="{{cidx}}" data-field="memo" bindinput="onEditFieldInput" bindblur="onEditFieldBlur"/>
           </view>
 
           <view class="panel-btn-row">
@@ -585,6 +557,26 @@
     </view>
   </van-popup>
 
+  <!-- 备注修改历史（订单备注 & 装备单项备注共用） -->
+  <van-popup show="{{memoHistory.show}}" position="bottom" round custom-style="max-height: 80%;" bind:close="onCloseMemoHistory" closeable>
+    <view class="edge-log-modal">
+      <view class="edge-log-title">{{memoHistory.title}}</view>
+      <view wx:if="{{memoHistory.subTitle}}" class="edge-log-sub">{{memoHistory.subTitle}}</view>
+      <view wx:if="{{memoHistory.loading}}" class="edge-log-empty">加载中...</view>
+      <view wx:elif="{{memoHistory.failed}}" class="edge-log-empty">记录加载失败，请关掉重新打开</view>
+      <view wx:elif="{{memoHistory.rows.length === 0}}" class="edge-log-empty">还没有修改记录</view>
+      <scroll-view wx:else scroll-y class="edge-log-list">
+        <view wx:for="{{memoHistory.rows}}" wx:for-item="row" wx:key="index" class="edge-log-row memo-log-row">
+          <view class="memo-log-change">
+            <text class="memo-log-from">改前：{{row.fromText}}</text>
+            <text class="memo-log-to">改后：{{row.toText}}</text>
+          </view>
+          <view class="edge-log-meta">{{row.staffName}} · {{row.timeStr}}</view>
+        </view>
+      </scroll-view>
+    </view>
+  </van-popup>
+
   <!-- 新增品牌 -->
   <van-popup show="{{addBrand.show}}" position="center" round custom-style="width: 560rpx;" bind:close="onAddBrandCancel">
     <view class="brand-modal">
@@ -607,10 +599,10 @@
       <view class="refund-modal-title">订单退款</view>
       <view class="refund-modal-body">
         <text class="info-label">退款金额</text>
-        <input class="panel-input" type="digit" placeholder="请输入退款金额"
+        <input class="panel-input" type="digit" placeholder="请输入退款金额" disabled="{{order.careCardSale ? true : false}}"
                value="{{refundPopup.amount}}" bindinput="onRefundAmountInput"/>
         <text class="info-label">退款备注</text>
-        <textarea class="order-memo-input" maxlength="100" placeholder="请填写退款备注"
+        <textarea class="order-memo-input" maxlength="{{order.careCardSale ? 40 : 100}}" placeholder="请填写退款备注"
                   value="{{refundPopup.memo}}" bindinput="onRefundMemoInput"/>
       </view>
       <view class="refund-modal-actions">

@@ -1,7 +1,4 @@
-// 养护订单详情页：含包 / 含杖的表示和修改。
-//   · 装备卡的服务 chip 行里有带小图标的「含包」或「含杖」；附件一行写「雪包」「雪杖」；
-//   · 修改装备信息里的雪包 / 雪杖二选一（不可能既含包又含杖），单板没有雪杖（不显示雪杖按钮）；
-//   · 保存时再收一次：不管页面怎么点的，存下去的不会既含包又含杖，单板不会含杖。
+// 养护订单详情页：含包 / 含杖的展示与非编辑字段在保存时的保留，以及装备信息编辑面板仅保留「品牌 / 长度 / 序列号 / 备注」。
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -46,62 +43,38 @@ test('装备卡的服务 chip：含包有「含包」带包图标，含杖有「
   done()
 })
 
-function withCare(page, care) { page.setData({ cares: [care] }); return care }
-
-test('修改装备信息：雪包 / 雪杖二选一，点一个另一个自动取消，再点取消，也可以都不选', () => {
-  const { page, done } = detail()
-  withCare(page, rendered(page))
-  const flags = () => [!!page.data.cares[0].with_bag, !!page.data.cares[0].with_pole]
-  page.onWithBagTap(tap({ cidx: 0 }))
-  assert.deepEqual(flags(), [true, false])
-  page.onWithPoleTap(tap({ cidx: 0 }))
-  assert.deepEqual(flags(), [false, true])
-  page.onWithBagTap(tap({ cidx: 0 }))
-  assert.deepEqual(flags(), [true, false])
-  page.onWithBagTap(tap({ cidx: 0 }))
-  assert.deepEqual(flags(), [false, false])
-  for (const s of ['pole', 'bag', 'bag', 'pole', 'pole', 'bag']) {
-    s === 'bag' ? page.onWithBagTap(tap({ cidx: 0 })) : page.onWithPoleTap(tap({ cidx: 0 }))
-    assert.equal(flags()[0] && flags()[1], false)
-  }
-  done()
-})
-
-test('单板没有雪杖：点雪杖没用并提示；单板可以含雪包', () => {
-  const { page, calls, done } = detail()
-  withCare(page, rendered(page, { equipment: '单板' }))
-  page.onWithPoleTap(tap({ cidx: 0 }))
-  assert.equal(!!page.data.cares[0].with_pole, false)
-  assert.deepEqual(calls.toasts, ['单板没有雪杖'])
-  page.onWithBagTap(tap({ cidx: 0 }))
-  assert.equal(page.data.cares[0].with_bag, true)
-  done()
-})
-
 function saved(page, calls, raw, patch) {
-  const care = withCare(page, rendered(page, Object.assign({}, raw, patch)))
+  const care = rendered(page, Object.assign({}, raw, patch))
+  page.setData({ cares: [care] })
   page._rawCares = [JSON.parse(JSON.stringify(Object.assign({ id: 7, order_id: 11, careImages: [], tasks: tasks() }, raw)))]
   page.onEditSave(tap({ cidx: 0 }))
-  void care
   return calls.update.at(-1).payload
 }
 
-test('保存：含包存成 with_bag，含杖存成 with_pole，二选一；都不选存成两个 false', () => {
+test('保存装备信息：仅提交品牌、长度、序列号、备注的修改；原有的含包/含杖/鞋长/前脚/其他附件原样保留', () => {
   const { page, calls, done } = detail()
-  const bag = saved(page, calls, { equipment: '双板' }, { with_bag: true, with_pole: false })
+  const bag = saved(page, calls, {
+    equipment: '双板',
+    brand: 'APO',
+    scale: '170',
+    boot_length: '295',
+    with_bag: true,
+    with_pole: false,
+    others_associates: '护具'
+  }, { brand: 'Atomic', scale: '175', serials: 'S-9', memo: '轻磨刃' })
+  assert.equal(bag.brand, 'Atomic')
+  assert.equal(bag.scale, '175')
+  assert.equal(bag.serials, 'S-9')
+  assert.equal(bag.memo, '轻磨刃')
+  assert.equal(bag.boot_length, '295')
+  assert.equal(bag.others_associates, '护具')
   assert.deepEqual([bag.with_bag, bag.with_pole], [true, false])
-  const pole = saved(page, calls, { equipment: '双板' }, { with_bag: false, with_pole: true })
-  assert.deepEqual([pole.with_bag, pole.with_pole], [false, true])
-  const neither = saved(page, calls, { equipment: '双板' }, { with_bag: null, with_pole: null })
-  assert.deepEqual([neither.with_bag, neither.with_pole], [false, false])
-  done()
-})
 
-test('保存时再收一次：万一页面数据既含包又含杖，只留含包；单板不会存成含杖', () => {
-  const { page, calls, done } = detail()
-  const both = saved(page, calls, { equipment: '双板' }, { with_bag: true, with_pole: true })
+  const both = saved(page, calls, { equipment: '双板', with_bag: true, with_pole: true }, {})
   assert.deepEqual([both.with_bag, both.with_pole], [true, false])
-  const board = saved(page, calls, { equipment: '单板' }, { with_pole: true })
+
+  const board = saved(page, calls, { equipment: '单板', board_front: '左', with_pole: true }, {})
+  assert.equal(board.board_front, '左')
   assert.deepEqual([board.with_bag, board.with_pole], [false, false])
   done()
 })
@@ -109,12 +82,14 @@ test('保存时再收一次：万一页面数据既含包又含杖，只留含�
 // ---------------- 页面结构 ----------------
 const wxml = fs.readFileSync(path.join(__dirname, '..', 'pages/admin/care/care_order_detail/care_order_detail.wxml'), 'utf8')
 
-test('模板：chip 带小图标；附件一行用 _extrasText；编辑里有雪包按钮，雪杖按钮只在双板时显示', () => {
+test('模板：chip 带小图标；附件一行用 _extrasText；编辑面板只保留品牌/长度/序列号/备注四项', () => {
   assert.match(wxml, /<view wx:for="\{\{care\._chips\}\}"[^>]*class="chip \{\{chip\.cls\}\}"><image wx:if="\{\{chip\.icon\}\}" class="chip-icon" src="\{\{chip\.icon\}\}"/)
   assert.match(wxml, /care\._extrasText/)
   assert.doesNotMatch(wxml, /care\.with_pole \? '雪杖 '/)
-  const edit = wxml.slice(wxml.indexOf('class="edit-extra-btns"'), wxml.indexOf('placeholder="其他附件"'))
-  assert.match(edit, /catchtap="onWithBagTap">雪包</)
-  assert.match(edit, /wx:if="\{\{care\.equipment === '双板'\}\}"[\s\S]*catchtap="onWithPoleTap">雪杖</)
-  assert.ok(edit.indexOf('onWithBagTap') < edit.indexOf('onWithPoleTap'))
+  const panel = wxml.slice(wxml.indexOf('class="edit-panel"'), wxml.indexOf('<!-- 打印：'))
+  assert.match(panel, /品牌/)
+  assert.match(panel, /长度\(cm\)/)
+  assert.match(panel, /序列号/)
+  assert.match(panel, /备注/)
+  assert.doesNotMatch(panel, /鞋长|前脚|onBoardFrontTap|雪包|雪杖|onWithBagTap|onWithPoleTap|其他附件|装备照片|onEditPhotoRead|onEditPhotoDelete/)
 })

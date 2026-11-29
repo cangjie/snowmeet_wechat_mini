@@ -404,7 +404,7 @@ test('改为新装备或切换会员：解除已有装备关联，避免误改�
 test('会员装备管理页：加载分类计数、新增/编辑/删除装备及查看修改历史', async (t) => {
   const oldApp = global.getApp, oldWx = global.wx
   let store = [
-    { id: 1, member_id: 301, equipment: '双板', brand: 'Atomic/阿托米克', scale: '165', serials: 'SN-1', image_id: 10, photoUrl: '/upload/a.jpg', create_date: '2026-11-01T10:00:00' },
+    { id: 1, member_id: 301, equipment: '双板', brand: 'Atomic/阿托米克', scale: '165', serials: 'SN-1', image_id: 10, photoUrl: '/upload/a.jpg', seasonPhotoUrl: '/upload/season_t.jpg', seasonPhotoFullUrl: '/upload/season.jpg', create_date: '2026-11-01T10:00:00' },
     { id: 2, member_id: 301, equipment: '单板', brand: 'Burton/伯顿', scale: '156', serials: null, image_id: null, photoUrl: null, last_care_date: '2026-11-25T10:00:00' }
   ]
   global.getApp = () => ({ globalData: { sessionKey: 'staff-sk', requestPrefix: 'https://api.test/' }, loginPromiseNew: Promise.resolve() })
@@ -446,6 +446,14 @@ test('会员装备管理页：加载分类计数、新增/编辑/删除装备及
   await settle()
   assert.deepEqual(page.data.counts, { all: 2, ski: 1, board: 1 })
   assert.equal(page.data.memberName, '张三')
+  assert.equal(page.data.items[0]._coverPhotoUrl, 'https://img.test/upload/season_t.jpg')
+  assert.equal(page.data.items[0]._coverPhotoFullUrl, 'https://img.test/upload/season.jpg')
+  page.onOpenEdit(tap({ idx: 0 }))
+  assert.equal(page.data.editor.imageId, 10)
+  assert.equal(page.data.editor.photoUrl, 'https://img.test/upload/a.jpg')
+  page.onCloseEditor()
+  const markup = fs.readFileSync(path.join(__dirname, '..', 'pages/careadmin/member_equips/member_equips.wxml'), 'utf8')
+  assert.match(markup, /src="\{\{item\._coverPhotoUrl\}\}"/)
 
   // 筛选单板
   page.onTabTap(tap({ tab: '单板' }))

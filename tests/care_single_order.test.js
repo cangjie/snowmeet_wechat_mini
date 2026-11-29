@@ -63,10 +63,11 @@ test('同一订单收取两分钱，使用付款流程而非零元核销', async
   assert.deepEqual(component.events, []);
 });
 
-test('养护详情直接展示本单卡销售与合计，含卡订单禁止打开退款', t => {
+test('养护详情展示本单卡销售与合计，有使用记录时禁止退款', t => {
   const { navigations, toasts } = setup(t);
   const page = loadPage('pages/admin/care/care_order_detail/care_order_detail.js', {});
   const detail = order(); detail.paidAmount = 0.02;
+  detail.careCardSale.refundMessage = '订单中的卡仍有使用记录，请先取消并返还次数';
   page.renderOrder(detail);
   assert.equal(page.data.payment.showGoPay, true);
   assert.equal(page.data.payment.goPayLabel, '继续发卡核销');
@@ -79,7 +80,33 @@ test('养护详情直接展示本单卡销售与合计，含卡订单禁止打�
   assert.equal(page.data.orderTotalStr, '¥0.02');
   assert.equal(page.data.payment.canRefund, false);
   page.onOpenRefundPopup();
-  assert.deepEqual(toasts, ['含卡订单不允许退款']);
+  assert.deepEqual(toasts, ['订单中的卡仍有使用记录，请先取消并返还次数']);
   page.onGoPay();
   assert.equal(navigations[0], '/pages/payment/settle/index?orderId=20&careOrderId=20');
+});
+
+test('可退的含卡订单按所有收款整单提交，处理中不显示退款成功', async t => {
+  const { toasts } = setup(t);
+  const calls = [];
+  const page = loadPage('pages/admin/care/care_order_detail/care_order_detail.js', {
+    refundPromise: async (...args) => { calls.push(args); return { careCardSale: { refundStatus: 'processing' } }; }
+  });
+  const detail = order(); detail.dealed = 1; detail.paidAmount = 3400;
+  detail.careCardSale.canRefund = true;
+  detail.availablePayments = [
+    { id: 41, status: '支付成功', pay_method: '微信支付', amount: 2000, create_date: '2026-11-27' },
+    { id: 42, status: '支付成功', pay_method: '支付宝', amount: 1400, create_date: '2026-11-27' }
+  ];
+  page.renderOrder(detail);
+  assert.equal(page.data.payment.canRefund, true);
+  page.onOpenRefundPopup();
+  assert.equal(page.data.refundPopup.show, true);
+  assert.equal(page.data.refundPopup.amount, '3400');
+  page.setData({ 'refundPopup.memo': '顾客申请退款' });
+  page.loadOrder = () => {};
+  page.onConfirmRefund(); await settle();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 20);
+  assert.deepEqual(calls[0][1].map(r => [r.payment_id, r.amount]), [[41, 2000], [42, 1400]]);
+  assert.deepEqual(toasts, ['退款处理中']);
 });
