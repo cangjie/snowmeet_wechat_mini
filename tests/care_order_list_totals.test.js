@@ -2,25 +2,106 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { loadPage, settle } = require('./reception_harness.js')
 
-test('分页摘要使用服务器返回的全部筛选结果合计，并保留本页收款', async () => {
+const careItem = (id, charge, discount) => ({ id, equipment: '双板', displayCharge: charge, displayDiscount: discount, tasks: [] })
+const orderItem = (id, cares, earn, cardAmount, orderStatus = '支付成功') => ({
+  id, biz_date: '2026-11-28', orderStatus,
+  careProperties: { orderStatus: '正常订单' },
+  availablePayments: [], cares, totalEarnAmount: earn,
+  careCardAmount: cardAmount
+})
+
+test('多页查询时，第 1 页和第 2 页汇总都显示整个结果集（所有页面）的应收 / 卡类零售 / 减免 / 共计收款', async () => {
   global.getApp = () => ({ globalData: { sessionKey: 'test' } })
   global.wx = {}
-  const page = loadPage('pages/admin/care/care_order_list.js', {
-    IMAGE_HOST: '',
-    getRentOrdersByStaffPagedPromise: () => Promise.resolve({
-      items: [{ id: 1, biz_date: '2026-11-03', totalEarnAmount: 50, careProperties: {}, availablePayments: [], cares: [] }],
-      total: 101, totalEarnAmount: 230.5
+  const responses = {
+    1: {
+      items: [orderItem(1, [careItem(11, 10151, 1060)], 10921, 1800)],
+      total: 60,
+      totalChargeAmount: 11041,
+      totalCardAmount: 3600,
+      totalDiscountAmount: 1080,
+      totalEarnAmount: 13591
+    },
+    2: {
+      items: [orderItem(2, [careItem(21, 890, 20)], 2670, 1800)],
+      total: 60,
+      totalChargeAmount: 11041,
+      totalCardAmount: 3600,
+      totalDiscountAmount: 1080,
+      totalEarnAmount: 13591
+    }
+  }
+  try {
+    const page = loadPage('pages/admin/care/care_order_list.js', {
+      IMAGE_HOST: '',
+      getRentOrdersByStaffPagedPromise: (...args) => Promise.resolve(responses[args[25]])
     })
-  })
-  page.getData(2, 50)
-  await settle()
-  assert.equal(page.data.totalEarnStr, '¥50.00')
-  assert.equal(page.data.allEarnStr, '¥230.50')
-  assert.equal(page.data.totalPages, 3)
-  page.renderOrders([], 0, 1, 50, 0)
-  assert.equal(page.data.allEarnStr, '¥0.00')
-  page.renderOrders([], 0, 1, 50)
-  assert.equal(page.data.allEarnStr, '暂不可用')
-  delete global.getApp
-  delete global.wx
+
+    page.getData(1, 50)
+    await settle()
+    assert.equal(page.data.totalPages, 2)
+    assert.equal(page.data.allChargeStr, '¥11041.00')
+    assert.equal(page.data.allCardStr, '¥3600.00')
+    assert.equal(page.data.allDiscountStr, '¥1080.00')
+    assert.equal(page.data.allEarnStr, '¥13591.00')
+    assert.equal(page.data.pageChargeStr, '¥10151.00')
+    assert.equal(page.data.totalEarnStr, '¥10921.00')
+
+    page.getData(2, 50)
+    await settle()
+    assert.equal(page.data.allChargeStr, '¥11041.00')
+    assert.equal(page.data.allCardStr, '¥3600.00')
+    assert.equal(page.data.allDiscountStr, '¥1080.00')
+    assert.equal(page.data.allEarnStr, '¥13591.00')
+    assert.equal(page.data.pageChargeStr, '¥890.00')
+    assert.equal(page.data.totalEarnStr, '¥2670.00')
+  } finally {
+    delete global.getApp
+    delete global.wx
+  }
+})
+
+test('多页老后端未返回全结果集汇总字段时显示「暂不可用」；单页与空结果兜底，全额退款卡款不计入', async () => {
+  global.getApp = () => ({ globalData: { sessionKey: 'test' } })
+  global.wx = {}
+  try {
+    const page = loadPage('pages/admin/care/care_order_list.js', {
+      IMAGE_HOST: '',
+      getRentOrdersByStaffPagedPromise: () => Promise.resolve({
+        items: [{ id: 1, biz_date: '2026-11-03', totalEarnAmount: 50, careProperties: {}, availablePayments: [], cares: [] }],
+        total: 101, totalEarnAmount: 230.5
+      })
+    })
+    page.getData(2, 50)
+    await settle()
+    assert.equal(page.data.totalEarnStr, '¥50.00')
+    assert.equal(page.data.allEarnStr, '¥230.50')
+    assert.equal(page.data.totalPages, 3)
+    assert.equal(page.data.allChargeStr, '暂不可用')
+    assert.equal(page.data.allCardStr, '暂不可用')
+    assert.equal(page.data.allDiscountStr, '暂不可用')
+
+    // 单页未传服务器 totals 时退回本页（单页即全部结果），全额退款单的卡款也跳过
+    page.renderOrders([
+      orderItem(1, [careItem(11, 230, 30)], 200, null),
+      orderItem(2, [careItem(21, 0, 0)], 1800, 1800),
+      orderItem(3, [careItem(31, 0, 0)], 0, 1200, '全额退款')
+    ], 3, 1, 50, 2000)
+    assert.equal(page.data.allChargeStr, '¥230.00')
+    assert.equal(page.data.allCardStr, '¥1800.00')
+    assert.equal(page.data.allDiscountStr, '¥30.00')
+    assert.equal(page.data.allEarnStr, '¥2000.00')
+
+    page.renderOrders([], 0, 1, 50, 0)
+    assert.equal(page.data.allEarnStr, '¥0.00')
+    assert.equal(page.data.allChargeStr, '¥0.00')
+    assert.equal(page.data.allCardStr, '¥0.00')
+    assert.equal(page.data.allDiscountStr, '¥0.00')
+
+    page.renderOrders([], 0, 1, 50)
+    assert.equal(page.data.allEarnStr, '暂不可用')
+  } finally {
+    delete global.getApp
+    delete global.wx
+  }
 })

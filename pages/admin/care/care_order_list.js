@@ -48,6 +48,10 @@ Page({
     pageDiscountStr: '',
     // 本页养护购卡单里卖出的卡款（后端 Order.careCardAmount；买卡的钱不在任何装备的金额里，单列一项，才对得上收款）
     pageCardStr: '',
+    // 全部筛选结果（所有页面）的应收 / 减免 / 卡类零售合计；单页时可退回本页合计，多页且老后端未下发时显示「暂不可用」
+    allChargeStr: '暂不可用',
+    allDiscountStr: '暂不可用',
+    allCardStr: '暂不可用',
     querying: false,
     aiQueryConditions: ''
   },
@@ -164,7 +168,11 @@ Page({
         total = Math.max(0, total - (items.length - kept.length))
         items = kept
       }
-      that.renderOrders(items, total, page, pageSize, result.totalEarnAmount)
+      that.renderOrders(items, total, page, pageSize, result.totalEarnAmount, {
+        totalChargeAmount: result.totalChargeAmount,
+        totalCardAmount: result.totalCardAmount,
+        totalDiscountAmount: result.totalDiscountAmount
+      })
       that.setData({ querying: false })
     }).catch(function (exp) {
       console.log('error', exp)
@@ -181,7 +189,7 @@ Page({
     return STATUS_CLASS[s] || 'unknown'
   },
 
-  renderOrders(orders, total, page, pageSize, allEarn) {
+  renderOrders(orders, total, page, pageSize, allEarn, totals) {
     var totalEarn = 0
     var pageCharge = 0
     var pageDiscount = 0
@@ -254,10 +262,18 @@ Page({
         if (care.use_card) order.useCard = true
       }
       order.haveTicket = haveTicket
-      pageCard += order.careCardAmount || 0
+      if (!skipOrderAmounts) pageCard += order.careCardAmount || 0
       totalEarn += order.totalEarnAmount || 0
     }
+    var moneyStr = function (v) { return util.showAmount(Math.round(v * 100) / 100) }
+    var pageChargeStr = moneyStr(pageCharge)
+    var pageDiscountStr = moneyStr(pageDiscount)
+    var pageCardStr = moneyStr(pageCard)
     var totalPages = Math.max(1, Math.ceil(total / pageSize))
+    var allTotalStr = function (serverVal, pageStr) {
+      if (totals && serverVal != null) return moneyStr(serverVal)
+      return totalPages <= 1 ? pageStr : '暂不可用'
+    }
     this.setData({
       orders,
       total,
@@ -266,9 +282,12 @@ Page({
       totalPages,
       totalEarnStr: util.showAmount(totalEarn),
       allEarnStr: allEarn == null ? '暂不可用' : util.showAmount(allEarn),
-      pageChargeStr: util.showAmount(Math.round(pageCharge * 100) / 100),
-      pageDiscountStr: util.showAmount(Math.round(pageDiscount * 100) / 100),
-      pageCardStr: util.showAmount(Math.round(pageCard * 100) / 100)
+      pageChargeStr: pageChargeStr,
+      pageDiscountStr: pageDiscountStr,
+      pageCardStr: pageCardStr,
+      allChargeStr: allTotalStr(totals && totals.totalChargeAmount, pageChargeStr),
+      allDiscountStr: allTotalStr(totals && totals.totalDiscountAmount, pageDiscountStr),
+      allCardStr: allTotalStr(totals && totals.totalCardAmount, pageCardStr)
     })
   },
 

@@ -1206,24 +1206,24 @@ test('今日实际场景复现：00004 全额退款 + 00005 购卡单，汇总�
   // 公式验证：450 + 1200 - 0 = 1650 ✅
 })
 
-test('汇总行：只有一页时写「应收 · 卡类零售 · 减免 · 共计收款」；多页时标明「本页」，第二行只显示总单数和页数', () => {
+test('汇总行：统一显示全部筛选结果的「应收 · 卡类零售 · 减免 · 共计收款」，不再按页数退回「本页」，第二行显示总单数和页数', () => {
   const bar = wxml.slice(wxml.indexOf('<!-- 统计行 + 分页 -->'), wxml.indexOf('<!-- 订单列表 -->'))
-  const single = bar.match(/<view wx:if="\{\{totalPages <= 1\}\}" class="summary-bar">[\s\S]*?<\/view>/)[0]
-  assert.match(single, /应收 \{\{pageChargeStr\}\}/)
-  assert.match(single, /减免 \{\{pageDiscountStr\}\}/)
-  assert.match(single, /卡类零售 \{\{pageCardStr\}\}/)
-  assert.match(single, /共计收款 \{\{allEarnStr\}\}/)
-  assert.ok(single.indexOf('应收') < single.indexOf('卡类零售') && single.indexOf('卡类零售') < single.indexOf('减免') && single.indexOf('减免') < single.indexOf('共计收款'))
-  assert.doesNotMatch(single, /本页/)
-  const multi = bar.match(/<view wx:else class="summary-bar">[\s\S]*?<\/view>/)[0]
-  assert.match(multi, /本页 应收 \{\{pageChargeStr\}\}/)
-  assert.match(multi, /减免 \{\{pageDiscountStr\}\}/)
-  assert.match(multi, /卡类零售 \{\{pageCardStr\}\}/)
-  assert.match(multi, /收款 \{\{totalEarnStr\}\}/)
-  assert.ok(multi.indexOf('应收') < multi.indexOf('卡类零售') && multi.indexOf('卡类零售') < multi.indexOf('减免') && multi.indexOf('减免') < multi.indexOf('收款 {{totalEarnStr}}'))
-  const count = bar.slice(bar.indexOf('<view class="summary-bar">'), bar.indexOf('<list-pager'))
+  const bars = [...bar.matchAll(/<view class="summary-bar">[\s\S]*?<\/view>/g)].map(m => m[0])
+  assert.equal(bars.length, 2)
+  assert.doesNotMatch(bar, /本页|pageChargeStr|pageCardStr|pageDiscountStr|totalEarnStr/)
+  assert.doesNotMatch(bar, /totalPages\s*<=\s*1/)
+  const amountsBar = bars[0]
+  assert.match(amountsBar, /应收 \{\{allChargeStr\}\}/)
+  assert.match(amountsBar, /卡类零售 \{\{allCardStr\}\}/)
+  assert.match(amountsBar, /减免 \{\{allDiscountStr\}\}/)
+  assert.match(amountsBar, /共计收款 \{\{allEarnStr\}\}/)
+  assert.ok(
+    amountsBar.indexOf('应收') < amountsBar.indexOf('卡类零售')
+    && amountsBar.indexOf('卡类零售') < amountsBar.indexOf('减免')
+    && amountsBar.indexOf('减免') < amountsBar.indexOf('共计收款')
+  )
+  const count = bars[1]
   assert.match(count, /共 \{\{total\}\} 单，\{\{totalPages\}\} 页/)
-  // 多页时第二行不再显示共计收款
   assert.doesNotMatch(count, /共计收款/)
 })
 
