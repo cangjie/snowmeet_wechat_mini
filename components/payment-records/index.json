@@ -1,0 +1,4 @@
+{
+  "component": true,
+  "usingComponents": { "phone-copy": "/components/phone_copy/phone_copy" }
+}

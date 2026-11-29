@@ -8,10 +8,11 @@
 <view class="page-root">
 
   <!-- 顶栏：标题 = 业务名 + 开单。必须用 safe-nav-bar，自己画的顶栏会和手机状态栏重叠、返回键点不动 -->
-  <safe-nav-bar title="{{bizLabel}}开单" homeUrl="/pages/admin/reception/recept_scan" />
+  <safe-nav-bar title="{{restaurantEditing ? '修改餐饮明细' : (restaurantAppending ? '餐饮追加' : bizLabel + '开单')}}" homeUrl="/pages/admin/reception/recept_scan" />
 
   <!-- 顾客信息条（所有 bizType 共用，组件化） -->
   <reception-member-bar
+    wx:if="{{!restaurantAppending}}"
     customer="{{customer}}"
     shop="{{shop}}"
     bizLabel="{{bizLabel}}"
@@ -62,6 +63,7 @@
     <view wx:if="{{bizType === 'restaurant'}}" class="restaurant-form">
       <view class="restaurant-card">
         <view class="restaurant-title"><van-icon name="shop-o" size="18px" color="#006495"/><text>餐饮信息</text></view>
+        <view class="restaurant-field"><checkbox-group bindchange="onRestaurantEntertainChange"><label class="restaurant-entertain"><checkbox value="entertain" checked="{{restaurantEntertain}}" color="#006495"/>招待（无需支付）</label></checkbox-group></view>
         <view class="restaurant-field">
           <view class="restaurant-label">桌号</view>
           <view class="restaurant-table-group">选择区域</view>
@@ -100,10 +102,15 @@
           <view class="restaurant-amount"><text>¥</text><input class="restaurant-amount-input" type="digit"
             placeholder="0" value="{{restaurantDiscount}}" bindinput="onRestaurantDiscountInput"/></view>
         </view>
+        <view class="restaurant-field">
+          <view class="restaurant-label">备注</view>
+          <textarea class="restaurant-input restaurant-memo" placeholder="填写备注（选填）" maxlength="200"
+            value="{{restaurantMemo}}" bindinput="onRestaurantMemoInput" cursor-spacing="80" />
+        </view>
       </view>
       <view class="restaurant-checkout">
-        <view class="restaurant-total">实收金额 <text>¥{{restaurantNetAmount}}</text></view>
-        <button class="restaurant-submit" bindtap="onRestaurantSubmit">下单</button>
+        <view class="restaurant-total"><block wx:if="{{restaurantEntertain}}">减免后 ¥{{restaurantNetAmount}} · 实收金额 <text>¥0.00</text></block><block wx:else>实收金额 <text>¥{{restaurantNetAmount}}</text></block></view>
+        <button class="restaurant-submit" bindtap="onRestaurantSubmit">{{restaurantEditing ? '保存修改' : (restaurantAppending ? '确认追加' : '下单')}}</button>
       </view>
     </view>
   </view>

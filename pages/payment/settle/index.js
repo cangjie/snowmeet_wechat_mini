@@ -6,10 +6,13 @@ Page({
   data: {
     orderId: 0,
     careOrderId: 0,
+    isRestaurant: false,
     cardPreview: null,
     cardCompletionBusy: false,
     cardCompletionError: ''
   },
+  onOrderLoaded(e) { this.setData({ isRestaurant: (e.detail && e.detail.type) === '餐饮' }) },
+  onRestaurantAppend() { if (this.data.isRestaurant && this.data.orderId) wx.redirectTo({ url: '/pages/restaurant/order_detail/index?id=' + this.data.orderId }) },
   onLoad(query) {
     var orderId = parseInt(query && query.orderId, 10) || 0
     var careOrderId = parseInt(query && query.careOrderId, 10) || 0
@@ -56,14 +59,6 @@ Page({
     var payMethod = detail.payMethod || ''
     var orderType = ((detail.order && detail.order.type) || '').trim()
     console.log('settle paid', detail)
-    // 餐饮详情页尚未建设，收款后只提供继续开单，避免跳到租赁详情。
-    if (orderType === '餐饮') {
-      wx.showModal({ title: '收款成功', content: payMethod ? ('已通过「' + payMethod + '」完成收款') : '订单已完成收款',
-        showCancel: false, confirmText: '继续开单', success: function (res) {
-          if (res.confirm) wx.reLaunch({ url: '/pages/admin/reception/recept_scan' })
-        } })
-      return
-    }
     wx.showModal({
       title: '收款成功',
       content: that.data.careOrderId ? '购卡及养护收款完成，卡已发放，本次养护已生效。'
@@ -78,6 +73,8 @@ Page({
             detailUrl = '/pages/admin/care/care_order_detail/care_order_detail?id=' + orderId
           } else if (orderType === '零售') {
             detailUrl = '/pages/admin/retail/retail_order_detail?id=' + orderId
+          } else if (orderType === '餐饮') {
+            detailUrl = '/pages/restaurant/order_detail/index?id=' + orderId
           }
           wx.redirectTo({ url: detailUrl })
         } else if (res.cancel) {

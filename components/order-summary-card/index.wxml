@@ -34,9 +34,10 @@
       </view>
     </block>
     <block wx:elif="{{isRestaurant}}">
-      <view class="kv-row"><text class="kv-label">桌号</text><text class="kv-value">{{order.restaurantInfo.table_no || '未登记'}}</text></view>
+      <view class="kv-row"><text class="kv-label">桌号</text><text class="kv-value">{{restaurantTablesStr}}</text></view>
       <view class="kv-row"><text class="kv-label">金额</text><text class="kv-value">{{restaurantGrossStr}}</text></view>
       <view class="kv-row"><text class="kv-label">减免</text><text class="kv-value">{{restaurantDiscountStr}}</text></view>
+      <view wx:if="{{order.restaurantEntertainAmount > 0}}" class="kv-row"><text class="kv-label">招待</text><text class="kv-value">{{restaurantEntertainStr}}</text></view>
     </block>
     <view wx:else class="kv-row kv-row--multiline">
       <text class="kv-label">租赁商品</text>

@@ -290,6 +290,9 @@ Page({
       case 'supplement':
         path = '/pages/admin/sale/supplement'
         break
+      case 'restaurant_order_list':
+        path = '/pages/restaurant/order_list/index'
+        break
       case 'mat_expire':
         path = '/pages/fnbinv/stock/stock'
         break

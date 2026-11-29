@@ -1,0 +1,83 @@
+<view class="page-root">
+  <view wx:if="{{order}}" class="card">
+    <view class="card-heading"><text>订单信息</text></view>
+    <view class="row"><text class="label">订单号</text><text class="value">{{order.code || ('#' + order.id)}}</text></view>
+    <view class="payment-date-time">
+      <view class="date-time-item"><text class="date-time-label">支付日期</text><text>{{order.paidDateStr}}</text></view>
+      <view class="date-time-item"><text class="date-time-label">支付时间</text><text>{{order.paidTimeStr}}</text></view>
+    </view>
+  </view>
+  <view wx:if="{{order}}" class="card payment-card">
+    <view class="payment-heading"><text>支付信息</text><button wx:if="{{order.refundableBalance > 0 && !order.refundHasUnconfirmed}}" class="refund-button" bindtap="onOpenRefund">退款</button></view>
+    <view class="pay-summary-grid">
+      <view class="pay-summary-cell"><view class="pay-summary-label">支付总金额</view><view class="pay-summary-value pay-summary-value--blue">{{order.paidAmountStr}}</view></view>
+      <view class="pay-summary-cell"><view class="pay-summary-label">退款总金额</view><view class="pay-summary-value pay-summary-value--red">{{order.refundAmountStr}}</view></view>
+      <view class="pay-summary-cell"><view class="pay-summary-label">支付笔数</view><view class="pay-summary-value">{{order.paymentRecords.length}}</view></view>
+      <view class="pay-summary-cell"><view class="pay-summary-label">退款笔数</view><view class="pay-summary-value">{{order.refundRecords.length}}</view></view>
+    </view>
+    <view class="net-paid">结余金额 <text>{{order.surplusAmountStr}}</text></view>
+    <view wx:if="{{order.refundHasUnconfirmed}}" class="excess-note">退款结果尚未确认，请先核查</view>
+    <view wx:if="{{order.excessAmount > 0}}" class="excess-note">多收 {{order.excessAmountStr}}，可点击退款</view>
+    <view class="payment-divider"></view>
+    <view class="payment-detail-toggle" bindtap="onTogglePayment"><text>支付明细</text><van-icon name="{{paymentExpanded ? 'arrow-up' : 'arrow-down'}}" size="18px" color="#999" /></view>
+    <payment-records wx:if="{{paymentExpanded}}" pay-rows="{{order.paymentRecords}}" refund-rows="{{order.refundRecords}}" show-refund-reason="{{true}}" />
+  </view>
+  <view wx:if="{{order}}" class="card detail-card">
+    <view wx:if="{{linesLoaded}}" class="restaurant-lines">
+      <view class="record-heading">餐饮明细（{{restaurantLines.length}}）</view>
+      <view wx:if="{{restaurantLines.length}}" class="swipe-hint">未支付明细向右滑动可删除</view>
+      <view wx:for="{{lineGroups}}" wx:for-item="group" wx:key="key" class="line-group">
+        <view class="line-group-title">{{group.title}}（{{group.lines.length}}）</view>
+        <view wx:if="{{!group.lines.length}}" class="line-group-empty">暂无</view>
+        <view wx:for="{{group.lines}}" wx:for-item="line" wx:key="id" class="line-swipe"
+          data-id="{{line.id}}" bindtouchstart="onLineTouchStart" bindtouchmove="onLineTouchMove"
+          bindtouchend="onLineTouchEnd" bindtouchcancel="onLineTouchCancel">
+          <view wx:if="{{line.can_delete}}" class="line-swipe-action">
+            <button class="delete-line-button" data-id="{{line.id}}" catchtap="onDeleteLine">删除</button>
+          </view>
+          <view class="restaurant-line" style="transform: translateX({{swipeLineId === line.id ? swipeOffset : 0}}px); transition: {{swipeDragging ? 'none' : 'transform 0.2s ease'}};">
+            <view class="line-heading">
+              <view class="line-title">{{line.is_original ? '原单' : '追加'}} · {{line.table_no}} <text wx:if="{{line.entertain}}" class="line-entertain">招待</text></view>
+              <view class="line-actions"><button class="edit-line-button" data-id="{{line.id}}" catchtap="onEditLine">修改</button><button wx:if="{{line.can_delete}}" class="delete-inline-button" data-id="{{line.id}}" catchtap="onDeleteLine">删除</button></view>
+            </view>
+            <view wx:if="{{line.payment_state === '部分支付'}}">部分支付 {{line.allocatedPaidStr}}</view>
+            <view>金额 {{line.amountStr}}　减免 {{line.discountStr}}</view>
+            <view>结账时间 {{line.checkoutStr}}</view><view wx:if="{{line.memo}}">备注 {{line.memo}}</view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{lineSummary}}" class="line-summary">
+        <view>子单应收 <text>{{lineSummary.dueStr}}</text>　整单实收 <text>{{lineSummary.receivedStr}}</text></view>
+        <view wx:if="{{lineSummary.notice}}" class="line-summary-notice">{{lineSummary.notice}}</view>
+      </view>
+      <button class="append-button" bindtap="onAppend">＋ 追加餐饮</button>
+      <button wx:if="{{order.pendingPaymentId}}" class="append-button" bindtap="onCancelPendingPayment" loading="{{cancelPaymentBusy}}" disabled="{{cancelPaymentBusy}}">取消未完成收款</button>
+      <button wx:if="{{order.paying_amount > 0 && !order.refundHasUnconfirmed}}" class="pay-button" bindtap="onGoPay">去支付 {{order.remainingPayStr}}</button>
+    </view>
+    <view class="row"><text class="label">备注</text><text class="value">{{order.memo || '暂无备注'}}</text><text class="memo-link" bindtap="onStartMemoEdit">修改</text></view>
+    <view wx:if="{{memoEditing}}" class="memo-editor">
+      <textarea class="modal-input modal-reason" maxlength="200" placeholder="填写备注（选填）" value="{{memoDraft}}" bindinput="onMemoInput" cursor-spacing="80" />
+      <view class="modal-actions"><button bindtap="onCancelMemoEdit" disabled="{{memoSaving}}">取消</button><button class="memo-save" bindtap="onSaveMemo" loading="{{memoSaving}}" disabled="{{memoSaving}}">保存备注</button></view>
+    </view>
+    <view class="memo-history-toggle" bindtap="onToggleMemoHistory">{{memoHistoryVisible ? '收起修改历史' : '查看修改历史'}}</view>
+    <view wx:if="{{memoHistoryVisible}}" class="memo-history">
+      <view wx:if="{{memoHistoryLoading}}" class="history-empty">加载中…</view>
+      <view wx:elif="{{!memoHistory.length}}" class="history-empty">暂无修改记录</view>
+      <view wx:for="{{memoHistory}}" wx:key="id" class="history-item">
+        <view class="history-meta">{{item.timeStr}}　{{item.staffName}}</view>
+        <view>修改前：{{item.previous || '空'}}</view><view>修改后：{{item.current || '空'}}</view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{!order && !loading}}" class="empty">订单未加载</view>
+  <van-popup show="{{refundPopup.show}}" position="center" round bind:close="onCloseRefund" close-on-click-overlay="{{!refundPopup.refunding}}">
+    <view class="refund-modal">
+      <view class="modal-title">订单退款</view>
+      <view class="modal-label">退款金额</view>
+      <input class="modal-input" type="digit" placeholder="请输入退款金额" value="{{refundPopup.amount}}" bindinput="onRefundAmount" />
+      <view class="modal-label">退款备注</view>
+      <textarea class="modal-input modal-reason" maxlength="100" placeholder="请填写退款备注" value="{{refundPopup.reason}}" bindinput="onRefundReason" />
+      <view class="modal-actions"><button bindtap="onCloseRefund" disabled="{{refundPopup.refunding}}">取消</button><button class="confirm" bindtap="onConfirmRefund" loading="{{refundPopup.refunding}}" disabled="{{refundPopup.refunding}}">确认退款</button></view>
+    </view>
+  </van-popup>
+</view>

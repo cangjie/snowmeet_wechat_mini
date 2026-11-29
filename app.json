@@ -107,6 +107,11 @@
   },
   "subPackages": [
     {
+      "root": "pages/restaurant",
+      "name": "restaurant",
+      "pages": ["order_list/index", "order_detail/index"]
+    },
+    {
       "root": "pages/careadmin",
       "name": "careadmin",
       "pages": [

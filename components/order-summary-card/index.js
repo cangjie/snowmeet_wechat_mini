@@ -51,7 +51,9 @@ Component({
           isRetail: (order.type || '').trim() === '零售',
           isRestaurant: (order.type || '').trim() === '餐饮',
           restaurantGrossStr: util.showAmount(order.total_amount || 0),
-          restaurantDiscountStr: util.showAmount(order.discountAmount || 0),
+          restaurantDiscountStr: util.showAmount(order.restaurantManualDiscountAmount == null ? (order.discountAmount || 0) : order.restaurantManualDiscountAmount),
+          restaurantEntertainStr: util.showAmount(order.restaurantEntertainAmount || 0),
+          restaurantTablesStr: (order.restaurantLines || []).map(line => line.table_no).filter(Boolean).join('、') || (order.restaurantInfo && order.restaurantInfo.table_no) || '未登记',
           retailInfo: retailInfo,
           cardNames: (order.retails || []).filter(r => r.product_id || r.punch_card_id)
             .map(r => (r.punchCard && r.punchCard.card_name) || (r.product && r.product.name) || '养护卡').join('、'),
@@ -61,6 +63,7 @@ Component({
           rentals: order.rentals || [],
           payingAmountStr: util.showAmount(order.paying_amount)
         })
+        that.triggerEvent('loaded', { type: order.type })
         that.hydrateRentalNames()
       })
     },

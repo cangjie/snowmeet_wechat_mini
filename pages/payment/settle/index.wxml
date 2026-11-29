@@ -11,7 +11,8 @@
       <view wx:if="{{cardCompletionError}}" class="card-sale-processing-error">{{cardCompletionError}}</view>
       <button wx:if="{{cardCompletionError}}" bindtap="onCardCompletionRetry" loading="{{cardCompletionBusy}}">重试处理</button>
     </view>
-    <order-summary-card wx:if="{{orderId}}" orderId="{{orderId}}"/>
+    <order-summary-card wx:if="{{orderId}}" orderId="{{orderId}}" bind:loaded="onOrderLoaded"/>
+    <button wx:if="{{isRestaurant}}" class="restaurant-append" bindtap="onRestaurantAppend">查看订单并追加餐饮</button>
     <order-payment wx:if="{{orderId}}" orderId="{{orderId}}" bind:paid="onPaid"/>
   </view>
   <reception-tabbar active="open"/>

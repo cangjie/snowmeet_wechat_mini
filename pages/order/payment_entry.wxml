@@ -10,6 +10,11 @@
     <view class="row"><text class="label">时间</text><text class="value">{{order.timeStr}}</text></view>
   </view>
 
+  <view class="card" wx:if="{{order.type=='餐饮' && order.restaurantLines.length > 1}}">
+    <view class="section-title">餐饮明细</view>
+    <view wx:for="{{order.restaurantLines}}" wx:key="id" class="row"><text class="label">{{item.table_no}}{{item.entertain ? '（招待）' : ''}}</text><text class="value">{{item.amountStr}}　减免 {{item.discountStr}}</text></view>
+  </view>
+
   <view class="card" wx:if="{{order.type=='租赁' && order.rentals && order.rentals.length}}">
     <view class="section-title">租赁内容</view>
 
@@ -58,6 +63,7 @@
     <block wx:if="{{order.type=='餐饮'}}">
       <view class="row"><text class="label">订单金额</text><text class="value value--amount">{{order.restaurantGrossStr}}</text></view>
       <view class="row"><text class="label">减免金额</text><text class="value value--amount">{{order.restaurantDiscountStr}}</text></view>
+      <view wx:if="{{order.restaurantEntertainAmount > 0}}" class="row"><text class="label">招待金额</text><text class="value value--amount">{{order.restaurantEntertainStr}}</text></view>
     </block>
     <view wx:else class="row"><text class="label">总计</text><text class="value value--amount">{{order.total_amountStr}}</text></view>
     <view class="row" wx:if="{{order.payStatus != '支付成功'}}">

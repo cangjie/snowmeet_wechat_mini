@@ -1,0 +1,4 @@
+{
+  "navigationBarTitleText": "餐饮订单详情",
+  "usingComponents": { "van-popup": "@vant/weapp/popup/index", "van-icon": "@vant/weapp/icon/index", "payment-records": "/components/payment-records/index" }
+}

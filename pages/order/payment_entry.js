@@ -207,7 +207,9 @@ Page({
     order.total_amountStr = util.showAmount(payAmount)
     if (order.type === '餐饮') {
       order.restaurantGrossStr = util.showAmount(order.total_amount || 0)
-      order.restaurantDiscountStr = util.showAmount(order.discountAmount || 0)
+      order.restaurantDiscountStr = util.showAmount(order.restaurantManualDiscountAmount == null ? (order.discountAmount || 0) : order.restaurantManualDiscountAmount)
+      order.restaurantEntertainStr = util.showAmount(order.restaurantEntertainAmount || 0)
+      order.restaurantLines = (order.restaurantLines || []).map(line => Object.assign({}, line, { amountStr: util.showAmount(line.amount || 0), discountStr: util.showAmount(line.discount_amount || 0) }))
     }
     order.paidAmountStr = util.showAmount(order.paidAmount)
     order.dataStr = util.formatDate(new Date(order.biz_date))

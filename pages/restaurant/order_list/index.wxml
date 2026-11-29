@@ -1,0 +1,46 @@
+<view wx:if="{{staff && staff.title_level >= 100}}" class="page-root">
+  <view class="filter-card">
+    <view class="filter-row filter-row--date"><text class="filter-label">开单日期</text>
+      <date-range-picker startDate="{{startDate}}" endDate="{{endDate}}" bind:change="onDateRangeChange" />
+    </view>
+    <view class="filter-row"><text class="filter-label">测试</text>
+      <radio-group class="radio-group" bindchange="onTestChange">
+        <label><radio value="false" checked="{{isTest === false}}"/>营业</label>
+        <label><radio value="true" checked="{{isTest === true}}"/>测试</label>
+        <label><radio value="all" checked="{{isTest === null}}"/>全部</label>
+      </radio-group>
+    </view>
+    <view class="filter-row"><text class="filter-label">招待</text>
+      <radio-group class="radio-group" bindchange="onEntertainChange">
+        <label><radio value="all" checked="{{isEntertain === null}}"/>全部</label>
+        <label><radio value="true" checked="{{isEntertain === true}}"/>招待</label>
+        <label><radio value="false" checked="{{isEntertain === false}}"/>非招待</label>
+      </radio-group>
+    </view>
+    <view class="filter-actions"><van-button type="primary" bind:click="query" loading="{{querying}}" disabled="{{querying}}">查 询</van-button></view>
+  </view>
+  <view wx:if="{{total > 0}}" class="summary-section">
+    <view class="summary-bar">共 {{total}} 单</view>
+    <view class="summary-totals">
+      <text>应收 {{summary.charge}}</text><text>减免 {{summary.discount}}</text>
+      <text>招待 {{summary.entertain}}</text><text>实收 {{summary.earned}}</text>
+      <text>退款 {{summary.refunded}}</text><text>结余 {{summary.balance}}</text>
+    </view>
+    <list-pager page="{{page}}" total-pages="{{totalPages}}" page-size="{{pageSize}}" disabled="{{querying}}" bind:change="onPagerChange" />
+  </view>
+  <view wx:for="{{orders}}" wx:key="id" class="order-card" data-id="{{item.id}}" bindtap="gotoDetail">
+    <view class="order-header"><view class="order-identity"><text class="order-code">{{item.code || ('#' + item.id)}}</text><text class="order-seat">座位 {{item.tableNoStr}}</text></view><text class="status-chip">{{item.orderStatus || '--'}}</text></view>
+    <view class="order-body">
+      <view class="icon-column"><text wx:if="{{item.is_test == 1}}" class="test-tag">测</text><text wx:if="{{item.haveEntertain}}" class="entertain-tag">招</text><text wx:if="{{item.hasRefund}}" class="refund-tag">退</text></view>
+      <view class="order-rows">
+        <view class="order-row"><text class="row-label">支付日期</text><text class="row-value">{{item.paidDateStr}}</text></view>
+        <view class="order-row"><text class="row-label">支付时间</text><text class="row-value">{{item.paidTimeStr}}</text></view>
+        <view class="order-row"><text class="row-label">支付金额</text><text class="row-value">{{item.paidAmountStr}}</text></view>
+        <view class="order-row"><text class="row-label">退款金额</text><text class="row-value">{{item.refundAmountStr}}</text></view>
+        <view class="order-row"><text class="row-label">结余金额</text><text class="row-value row-value--strong">{{item.surplusAmountStr}}</text></view>
+        <view wx:if="{{item.refundHasPending}}" class="pending-note">退款金额含处理中</view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{!querying && total === 0}}" class="empty">暂无餐饮订单</view>
+</view>

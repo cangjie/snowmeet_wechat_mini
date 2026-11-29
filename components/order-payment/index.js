@@ -53,7 +53,7 @@ Component({
       that._stopVerifyPolling()
       that.closeSocket()
       if (that.data.order && that.data.paymentId && that.data.paymentStatus !== 'paid') {
-        data.cancelPayingPromise(that.data.order.id, app.globalData.sessionKey).catch(function () {})
+        data.cancelPayingPromise(that.data.order.id, app.globalData.sessionKey, that.data.order.type === '餐饮' ? that.data.paymentId : null).catch(function () {})
       }
     }
   },
@@ -399,18 +399,19 @@ Component({
     // WebSocket：等待扫码支付完成
     initWebSocket() {
       var that = this
+      var watchedPaymentId = that.data.paymentId
       var socket = wx.connectSocket({
         url: 'wss://' + app.globalData.domainName + '/ws',
         header: { 'content-type': 'application/json' }
       })
       socket.onOpen(function () {
-        var cmd = JSON.stringify({ command: 'paymentpaid', id: that.data.paymentId })
+        var cmd = JSON.stringify({ command: 'paymentpaid', id: watchedPaymentId })
         socket.send({ data: cmd })
       })
       socket.onMessage(function (res) {
         try {
           var ret = JSON.parse(res.data)
-          if (ret.code === 0) {
+          if (ret.code === 0 && watchedPaymentId === that.data.paymentId) {
             that.markPaid(ret.data)
           }
         } catch (e) {}

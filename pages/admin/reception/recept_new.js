@@ -44,6 +44,8 @@ Page({
     ...careCardSale.initialData,
     bizType: '',
     bizLabel: '',
+    restaurantAppending: false,
+    restaurantEditing: false,
     shop: '',
     restaurantAreas: ['厅', '卡', '包', '吧', '散', '咖', '自定义'],
     restaurantSelectedArea: '',
@@ -53,7 +55,9 @@ Page({
     restaurantCheckoutDate: '',
     restaurantCheckoutTime: '',
     restaurantAmount: '',
-    restaurantDiscount: '0',
+    restaurantDiscount: '',
+    restaurantMemo: '',
+    restaurantEntertain: false,
     restaurantNetAmount: '0.00',
     customer: {
       memberId: null,
@@ -82,6 +86,58 @@ Page({
     // 等待 app 登录流程把测试/生产域名切换到位（开发/体验版从 domain.txt 读测试域名）
     // 否则直接进入本页时 globalData.requestPrefix 还是默认 mini.snowmeet.top，会打到生产域名
     await app.loginPromiseNew;
+
+    const editOrderId = Number(options.editOrderId), editLineId = Number(options.editLineId);
+    if (Number.isSafeInteger(editOrderId) && editOrderId > 0 && Number.isSafeInteger(editLineId) && editLineId > 0) {
+      this._restaurantEditFailed = true;
+      this.setData({ bizType: 'restaurant', bizLabel: '餐饮', restaurantAppending: true, restaurantEditing: true, shop: '多呆一会儿吧' });
+      try {
+        const lines = await this._getRestaurantLines(editOrderId);
+        const line = (lines || []).find(item => item.id === editLineId);
+        if (!line) throw new Error('明细不存在');
+        const matched = /^([厅卡包吧散咖])(\d+)$/.exec(line.table_no || '');
+        const number = matched ? Number(matched[2]) : 0;
+        const area = matched && number >= 1 && number <= RESTAURANT_TABLE_COUNTS[matched[1]] ? matched[1] : '自定义';
+        const dateTime = line.checkout_time ? String(line.checkout_time).replace('T', ' ').slice(0, 16) : '';
+        this._restaurantEditExpected = { tableNo: line.table_no, amount: line.amount, discount: line.discount_amount || 0,
+          entertain: !!line.entertain, checkoutTime: dateTime || null, memo: line.memo || '' };
+        this._restaurantEditOrderId = editOrderId;
+        this._restaurantEditLineId = editLineId;
+        this.setData({ restaurantSelectedArea: area, restaurantSelectedNumber: area === '自定义' ? null : number,
+          restaurantTableNumbers: Array.from({ length: RESTAURANT_TABLE_COUNTS[area] || 0 }, (_, i) => i + 1),
+          restaurantCustomTable: area === '自定义' ? line.table_no : '', restaurantAmount: String(line.amount),
+          restaurantDiscount: String(line.discount_amount || 0), restaurantEntertain: !!line.entertain,
+          restaurantCheckoutDate: dateTime.slice(0, 10), restaurantCheckoutTime: dateTime.slice(11, 16),
+          restaurantMemo: line.memo || '' });
+        this._updateRestaurantNetAmount();
+        this._restaurantEditFailed = false;
+      } catch (e) { wx.showToast({ title: '明细加载失败，请返回重试', icon: 'none' }); }
+      return;
+    }
+
+    const appendOrderId = Number(options.appendOrderId);
+    if (Number.isSafeInteger(appendOrderId) && appendOrderId > 0) {
+      this._restaurantAppendId = appendOrderId;
+      this._restaurantAppendStorageKey = 'restaurant_append_request_' + appendOrderId;
+      const saved = wx.getStorageSync(this._restaurantAppendStorageKey);
+      this._restaurantRequestId = typeof saved === 'string' && saved ? saved : newRestaurantRequestId();
+      if (typeof saved === 'string' && saved) {
+        try {
+          const data = require('../../../utils/data.js');
+          if (data.getRestaurantLinesPromise) {
+            const lines = await data.getRestaurantLinesPromise(appendOrderId, app.globalData.sessionKey);
+            if ((lines || []).some(line => line.request_id === saved)) this._restaurantRequestId = newRestaurantRequestId();
+          }
+        } catch (e) { /* 无法核查时继续使用原请求号，避免重复追加。 */ }
+      }
+      wx.setStorageSync(this._restaurantAppendStorageKey, this._restaurantRequestId);
+      const now = new Date();
+      const pad = value => String(value).padStart(2, '0');
+      this.setData({ bizType: 'restaurant', bizLabel: '餐饮', restaurantAppending: true, shop: '多呆一会儿吧',
+        restaurantCheckoutDate: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+        restaurantCheckoutTime: `${pad(now.getHours())}:${pad(now.getMinutes())}` });
+      return;
+    }
 
     // 优先从订单id获取顾客信息，如果订单id为空或者从订单获取到的用户信息为空，则需要从参数获取顾客信息。
     const draft = wx.getStorageSync('reception_draft') || {};
@@ -212,6 +268,14 @@ Page({
     this._updateRestaurantNetAmount();
   },
 
+  onRestaurantMemoInput(e) {
+    this.setData({ restaurantMemo: e.detail.value });
+  },
+
+  onRestaurantEntertainChange(e) {
+    this.setData({ restaurantEntertain: e.detail.value.includes('entertain') });
+  },
+
   _updateRestaurantNetAmount() {
     const amount = restaurantMoneyCents(this.data.restaurantAmount);
     const discount = restaurantMoneyCents(this.data.restaurantDiscount === '' ? '0' : this.data.restaurantDiscount);
@@ -224,10 +288,28 @@ Page({
     return util.performWebRequest(url, body);
   },
 
+  _appendRestaurantOrder(orderId, body) {
+    const url = app.globalData.requestPrefix + 'RestaurantOrder/Append/' + orderId + '?sessionKey=' + encodeURIComponent(app.globalData.sessionKey || '');
+    return util.performWebRequest(url, body);
+  },
+  _getRestaurantLines(orderId) {
+    const data = require('../../../utils/data.js');
+    return data.getRestaurantLinesPromise(orderId, app.globalData.sessionKey);
+  },
+  _updateRestaurantLine(orderId, lineId, body) {
+    const url = app.globalData.requestPrefix + 'RestaurantOrder/UpdateLine/' + orderId + '/' + lineId + '?sessionKey=' + encodeURIComponent(app.globalData.sessionKey || '');
+    return util.performWebRequest(url, body);
+  },
+
   async onRestaurantSubmit() {
     if (this._restaurantSubmitting) return;
+    if (this._restaurantEditFailed) { wx.showToast({ title: '明细未加载，请返回重试', icon: 'none' }); return; }
+    if (this._restaurantEntertainUnconfirmed) {
+      wx.showToast({ title: '后端未确认招待，请核查订单', icon: 'none' });
+      return;
+    }
     if (this._restaurantOrderId) {
-      wx.navigateTo({ url: '/pages/payment/settle/index?orderId=' + this._restaurantOrderId });
+      wx.navigateTo({ url: this._restaurantOrderIsEntertain ? '/pages/restaurant/order_detail/index?id=' + this._restaurantOrderId : '/pages/payment/settle/index?orderId=' + this._restaurantOrderId });
       return;
     }
     const area = this.data.restaurantSelectedArea;
@@ -251,15 +333,37 @@ Page({
     const customer = this.data.customer || {};
     const payload = { requestId: this._restaurantRequestId, tableNo: table, amount: amount / 100, discount: discount / 100,
       checkoutTime: this.data.restaurantCheckoutDate + ' ' + this.data.restaurantCheckoutTime,
+      memo: this.data.restaurantMemo,
+      entertain: this.data.restaurantEntertain,
       memberId: customer.memberId || null, customerName: customer.name || '', customerCell: customer.cell || '',
       gender: customer.gender || '', isTest: !!this._isTest, receptCheckinId: this._receptCheckinId || null };
     this._restaurantSubmitting = true;
     wx.showLoading({ title: '下单中…', mask: true });
     try {
+      if (this._restaurantEditLineId) {
+        payload.expected = this._restaurantEditExpected;
+        const order = await this._updateRestaurantLine(this._restaurantEditOrderId, this._restaurantEditLineId, payload);
+        if (!order || !order.id) throw new Error('未返回订单');
+        wx.navigateBack({ delta: 1 });
+        return;
+      }
+      if (this._restaurantAppendId) {
+        const order = await this._appendRestaurantOrder(this._restaurantAppendId, payload);
+        if (!order || !order.id) throw new Error('未返回订单');
+        wx.removeStorageSync(this._restaurantAppendStorageKey);
+        wx.navigateBack({ delta: 1 });
+        return;
+      }
       const order = await this._createRestaurantOrder(payload);
       if (!order || !order.id) throw new Error('未返回订单');
       this._restaurantOrderId = order.id;
-      wx.navigateTo({ url: '/pages/payment/settle/index?orderId=' + order.id });
+      if (payload.entertain && order.entertain !== 1) {
+        this._restaurantEntertainUnconfirmed = true;
+        wx.showToast({ title: '后端未确认招待，请核查订单', icon: 'none' });
+        return;
+      }
+      this._restaurantOrderIsEntertain = order.entertain === 1;
+      wx.navigateTo({ url: this._restaurantOrderIsEntertain ? '/pages/restaurant/order_detail/index?id=' + order.id : '/pages/payment/settle/index?orderId=' + order.id });
     } catch (err) {
       console.warn('restaurant order failed', err);
       wx.showToast({ title: typeof err === 'string' && err ? err : '下单失败，请重试', icon: 'none' });

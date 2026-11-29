@@ -662,20 +662,10 @@ const updateOrderPromise = function (updatedOrder, scene, sessionKey) {
     })
   })
 }
-const cancelPayingPromise = function (orderId, sessionKey) {
-  return new Promise(function (resolve, reject) {
-    var cancelUrl = app.globalData.requestPrefix + 'Order/CancelPaying/' + orderId.toString() + '?sessionKey=' + sessionKey
-    util.performWebRequest(cancelUrl, null).then(function (resovle) {
-      if (resolve == null) {
-        reject()
-      }
-      else {
-        resolve(resolve)
-      }
-    }).catch(function (reject) {
-      reject(reject)
-    })
-  })
+const cancelPayingPromise = function (orderId, sessionKey, paymentId) {
+  var cancelUrl = app.globalData.requestPrefix + 'Order/CancelPaying/' + orderId.toString() + '?sessionKey=' + sessionKey
+  if (paymentId != null) cancelUrl += '&paymentId=' + encodeURIComponent(paymentId)
+  return util.performWebRequest(cancelUrl, null)
 }
 const getOrderFromPaymentByCustomer = function (paymentId, sessionKey) {
   var getUrl = app.globalData.requestPrefix + 'Order/GetOrderFromPaymentByCustomer/' + paymentId.toString() + '?sessionKey=' + sessionKey
@@ -973,6 +963,22 @@ const refundPromise = function (orderId, refunds, sessionKey) {
       reject(exp)
     })
   })
+}
+const updateRestaurantMemoPromise = function (orderId, memo, expectedMemo, sessionKey) {
+  const url = app.globalData.requestPrefix + 'RestaurantOrder/UpdateMemo/' + orderId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
+  return util.performWebRequest(url, { memo, expectedMemo })
+}
+const getRestaurantMemoHistoryPromise = function (orderId, sessionKey) {
+  const url = app.globalData.requestPrefix + 'RestaurantOrder/GetMemoHistory/' + orderId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
+  return util.performWebRequest(url)
+}
+const getRestaurantLinesPromise = function (orderId, sessionKey) {
+  const url = app.globalData.requestPrefix + 'RestaurantOrder/GetLines/' + orderId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
+  return util.performWebRequest(url)
+}
+const deleteRestaurantLinePromise = function (orderId, lineId, sessionKey, expected) {
+  const url = app.globalData.requestPrefix + 'RestaurantOrder/DeleteLine/' + orderId + '/' + lineId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
+  return util.performWebRequest(url, expected)
 }
 const updateRentItemPromise = function(rentItem, scene, sessionKey){
   var updateUrl = app.globalData.requestPrefix + 'Rent/UpdateRentItemByStaff?scene=' + encodeURIComponent(scene) + '&sessionKey=' + sessionKey
@@ -2257,6 +2263,10 @@ module.exports = {
   updateRentalDayChargesPromise,
   setRentalEntertainPromise,
   refundPromise,
+  updateRestaurantMemoPromise,
+  getRestaurantMemoHistoryPromise,
+  getRestaurantLinesPromise,
+  deleteRestaurantLinePromise,
   updateRentalPromise,
   updateRentalGuarantyPromise,
   updateCarePromise,
