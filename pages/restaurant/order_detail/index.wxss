@@ -65,3 +65,11 @@
 .modal-actions .confirm { color: #fff; background: #c63333; }
 .modal-actions .memo-save { color: #fff; background: #006495; }
 .empty { text-align: center; padding: 80rpx; color: #7e8a9b; }
+
+.refund-items--scroll { height: 360rpx; }
+.refund-item { padding: 14rpx 0; border-bottom: 1rpx solid #edf0f5; }
+.refund-item-heading { display: flex; align-items: center; justify-content: space-between; font-size: 26rpx; color: #15243b; }
+.refund-item-meta, .refund-item-unavailable { margin-top: 8rpx; font-size: 22rpx; color: #65738a; }
+.refund-item-input { margin-top: 12rpx; }
+.refund-suggestion, .refund-total { margin-top: 14rpx; font-size: 25rpx; color: #53627b; }
+.refund-total { font-weight: 600; color: #15243b; }

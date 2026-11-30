@@ -73,10 +73,25 @@
   <van-popup show="{{refundPopup.show}}" position="center" round bind:close="onCloseRefund" close-on-click-overlay="{{!refundPopup.refunding}}">
     <view class="refund-modal">
       <view class="modal-title">订单退款</view>
-      <view class="modal-label">退款金额</view>
-      <input class="modal-input" type="digit" placeholder="请输入退款金额" value="{{refundPopup.amount}}" bindinput="onRefundAmount" />
+      <view wx:if="{{refundPopup.suggestedStr}}" class="refund-suggestion">当前多收 {{refundPopup.suggestedStr}}</view>
+      <block wx:if="{{refundPopup.multi}}">
+        <view class="modal-label">请选择支付记录并填写退款金额</view>
+        <scroll-view scroll-y class="refund-items {{refundPopup.items.length > 3 ? 'refund-items--scroll' : ''}}">
+          <view wx:for="{{refundPopup.items}}" wx:key="paymentId" class="refund-item">
+            <view class="refund-item-heading"><text>{{item.method}}</text><text>可退 {{item.remainStr}}</text></view>
+            <view class="refund-item-meta">{{item.timeStr}} · 支付 {{item.paidStr}} · 记录 {{item.paymentId}}</view>
+            <input wx:if="{{item.available}}" class="modal-input refund-item-input" type="digit" placeholder="不退款请留空" value="{{item.input}}" data-index="{{index}}" bindinput="onRefundItemInput" disabled="{{refundPopup.refunding}}" />
+            <view wx:else class="refund-item-unavailable">{{item.supported ? '已无可退金额' : '该支付方式暂不支持退款'}}</view>
+          </view>
+        </scroll-view>
+        <view class="refund-total">退款合计 {{refundPopup.totalStr}}</view>
+      </block>
+      <block wx:elif="{{refundPopup.items.length}}">
+        <view class="modal-label">{{refundPopup.items[0].method}} · 可退 {{refundPopup.items[0].remainStr}}</view>
+        <input class="modal-input" type="digit" placeholder="请输入退款金额" value="{{refundPopup.amount}}" bindinput="onRefundAmount" disabled="{{refundPopup.refunding}}" />
+      </block>
       <view class="modal-label">退款备注</view>
-      <textarea class="modal-input modal-reason" maxlength="100" placeholder="请填写退款备注" value="{{refundPopup.reason}}" bindinput="onRefundReason" />
+      <textarea class="modal-input modal-reason" maxlength="100" placeholder="请填写退款备注" value="{{refundPopup.reason}}" bindinput="onRefundReason" disabled="{{refundPopup.refunding}}" />
       <view class="modal-actions"><button bindtap="onCloseRefund" disabled="{{refundPopup.refunding}}">取消</button><button class="confirm" bindtap="onConfirmRefund" loading="{{refundPopup.refunding}}" disabled="{{refundPopup.refunding}}">确认退款</button></view>
     </view>
   </van-popup>

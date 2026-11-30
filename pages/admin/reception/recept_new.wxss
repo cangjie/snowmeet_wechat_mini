@@ -109,3 +109,25 @@ button.restaurant-submit::after { border: 0; }
 button.card-sale-confirm { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 48px; min-height: 48px; margin: 0; padding: 0; border: 0; background: #006495; color: #fff; border-radius: 10px; font-size: 16px; font-weight: 600; line-height: 22px; }
 button.card-sale-confirm::after { border: 0; }
 button.card-sale-confirm[disabled] { background: #dce4ed; color: #788797; }
+
+button.restaurant-add-table { display: flex; align-items: center; justify-content: center; flex: 0 0 92px; height: 44px; box-sizing: border-box; margin: 0; padding: 0; border: 1px solid #006495; border-radius: 8px; color: #006495; background: #fff; font-size: 13px; line-height: normal; }
+button.restaurant-add-table::after { border: 0; }
+.restaurant-checkout--multi { gap: 8px; }
+.restaurant-checkout--multi .restaurant-total { flex: 1; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.restaurant-checkout--multi .restaurant-total text { font-size: 16px; }
+.restaurant-checkout--multi .restaurant-submit { flex: 0 0 88px; }
+@media (max-width: 360px) {
+  button.restaurant-add-table { flex-basis: 82px; font-size: 12px; }
+  .restaurant-checkout--multi .restaurant-submit { flex-basis: 80px; }
+  .restaurant-checkout--multi .restaurant-total text { display: block; margin-left: 0; }
+  .restaurant-checkout--multi .restaurant-total .restaurant-table-count { display: inline; margin-left: 2px; }
+}
+.restaurant-table-swipe { margin-bottom: 12px; border-radius: 12px; overflow: hidden; }
+.restaurant-table-card { box-sizing: border-box; }
+.restaurant-swipe-delete { display: flex; align-items: center; justify-content: center; width: 72px; height: 100%; background: #c63333; color: #fff; font-size: 14px; font-weight: 600; }
+.restaurant-swipe-hint, .restaurant-empty { margin: 0 0 10px; color: var(--secondary); font-size: 12px; }
+button.restaurant-submit[disabled] { background: #dce4ed; color: #788797; }
+.restaurant-saved-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.restaurant-saved-amount { margin-left: 12px; font-size: 13px; color: var(--secondary); }
+.restaurant-saved-detail { padding: 8px 0; font-size: 13px; line-height: 1.6; color: var(--secondary); overflow-wrap: anywhere; }
+.restaurant-table-count, .restaurant-checkout--multi .restaurant-total .restaurant-table-count { margin-left: 2px; color: var(--secondary); font-size: 12px; font-weight: 400; }

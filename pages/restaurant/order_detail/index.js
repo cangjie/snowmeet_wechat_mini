@@ -4,7 +4,7 @@ const util = require('../../../utils/util.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
 
 Page({
-  data: { order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], refundPopup: { show: false, amount: '', reason: '', refunding: false } },
+  data: { order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
   async onLoad(options) {
     const id = Number(options.id)
     if (!Number.isSafeInteger(id) || id <= 0) { wx.showToast({ title: '订单编号无效', icon: 'none' }); return }
@@ -157,35 +157,81 @@ Page({
     } finally { this.setData({ memoHistoryLoading: false }) }
   },
   onOpenRefund() {
+    if (this.data.refundPopup.refunding) return
     const order = this.data.order
     const balance = order && (order.surplusAmount == null
       ? (Number(order.paidAmount) || 0) - (Number(order.refundAmount) || 0) : Number(order.surplusAmount))
-    if (!order || !Number.isFinite(balance) || Math.round(balance * 100) <= 0) {
-      wx.showToast({ title: '无可退款金额', icon: 'none' }); return
+    if (!order || order.refundHasUnconfirmed || !Number.isFinite(balance) || Math.round(balance * 100) <= 0) {
+      wx.showToast({ title: order && order.refundHasUnconfirmed ? '退款结果尚未确认，请先核查' : '无可退款金额', icon: 'none' }); return
     }
-    this.setData({ refundPopup: { show: true, amount: order.excessAmount > 0 ? order.excessAmount.toFixed(2) : '', reason: '', refunding: false } })
+    const payments = (order.availablePayments || []).filter(p => p && p.status === '支付成功')
+    const items = payments.map(p => {
+      const method = (p.pay_method || '').trim()
+      const remaining = Number(p.unRefundedAmount)
+      const remainCents = Number.isFinite(remaining) ? Math.max(0, Math.round(remaining * 100)) : 0
+      const supported = restaurantOrder.REFUND_METHODS.includes(method)
+      const date = p.paid_date || p.create_date ? new Date(p.paid_date || p.create_date) : null
+      const validDate = date && !Number.isNaN(date.getTime())
+      return { paymentId: p.id, method: method || '未知方式', remainCents, remainStr: util.showAmount(remainCents / 100),
+        paidStr: p.amount == null ? '—' : util.showAmount(Number(p.amount) || 0),
+        timeStr: validDate ? util.formatDate(date) + ' ' + util.formatTimeStr(date) : '时间未知',
+        supported, available: supported && remainCents > 0, input: '' }
+    })
+    if (!items.some(item => item.available)) {
+      wx.showToast({ title: '无可退款支付记录', icon: 'none' }); return
+    }
+    const multi = items.length > 1
+    this.setData({ refundPopup: { show: true, multi, items, amount: !multi && order.excessAmount > 0 ? Math.min(order.excessAmount, items[0].remainCents / 100).toFixed(2) : '',
+      suggestedStr: order.excessAmount > 0 ? util.showAmount(order.excessAmount) : '', totalStr: util.showAmount(0), reason: '', refunding: false } })
   },
   onCloseRefund() { if (!this.data.refundPopup.refunding) this.setData({ 'refundPopup.show': false }) },
-  onRefundAmount(e) { this.setData({ 'refundPopup.amount': e.detail.value || '' }) },
-  onRefundReason(e) { this.setData({ 'refundPopup.reason': e.detail.value || '' }) },
+  onRefundAmount(e) { if (!this.data.refundPopup.refunding) this.setData({ 'refundPopup.amount': e.detail.value || '' }) },
+  onRefundItemInput(e) {
+    const index = Number(e.currentTarget.dataset.index)
+    const items = this.data.refundPopup.items.slice()
+    if (this.data.refundPopup.refunding || !Number.isInteger(index) || index < 0 || index >= items.length || !items[index].available) return
+    items[index] = Object.assign({}, items[index], { input: e.detail.value || '' })
+    const cents = items.reduce((sum, item) => {
+      const value = String(item.input || '').trim()
+      return /^\d+(?:\.\d{1,2})?$/.test(value) && Number.isSafeInteger(Math.round(Number(value) * 100)) ? sum + Math.round(Number(value) * 100) : sum
+    }, 0)
+    this.setData({ 'refundPopup.items': items, 'refundPopup.totalStr': util.showAmount(cents / 100) })
+  },
+  onRefundReason(e) { if (!this.data.refundPopup.refunding) this.setData({ 'refundPopup.reason': e.detail.value || '' }) },
   async onConfirmRefund() {
-    if (this.data.refundPopup.refunding || !this.data.order) return
-    const amount = (this.data.refundPopup.amount || '').trim()
-    const reason = (this.data.refundPopup.reason || '').trim()
-    if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || !Number.isSafeInteger(Math.round(Number(amount) * 100)) || Number(amount) <= 0) {
-      wx.showToast({ title: '请输入正确退款金额', icon: 'none' }); return
+    const popup = this.data.refundPopup
+    const order = this.data.order
+    if (popup.refunding || !order) return
+    if (order.refundHasUnconfirmed) { wx.showToast({ title: '退款结果尚未确认，请先核查', icon: 'none' }); return }
+    const reason = (popup.reason || '').trim()
+    const refunds = []
+    let totalCents = 0
+    for (const item of popup.items || []) {
+      const text = String(popup.multi ? item.input : popup.amount || '').trim()
+      if (!text) continue
+      if (!item.available || !/^\d+(?:\.\d{1,2})?$/.test(text)) {
+        wx.showToast({ title: '请输入正确退款金额', icon: 'none' }); return
+      }
+      const cents = Math.round(Number(text) * 100)
+      if (!Number.isSafeInteger(cents) || cents < 0 || cents > 1000000000) {
+        wx.showToast({ title: '请输入正确退款金额', icon: 'none' }); return
+      }
+      if (cents > item.remainCents) { wx.showToast({ title: '退款金额超过该笔可退金额', icon: 'none' }); return }
+      if (cents > 0) { refunds.push({ id: 0, payment_id: item.paymentId, amount: cents / 100, reason }); totalCents += cents }
     }
+    if (!refunds.length) { wx.showToast({ title: '请输入退款金额', icon: 'none' }); return }
     if (!reason) { wx.showToast({ title: '请填写退款备注', icon: 'none' }); return }
-    const refunds = restaurantOrder.allocateRefund(this.data.order, Math.round(Number(amount) * 100), reason)
-    if (!refunds || !refunds.length) { wx.showToast({ title: '金额超过可退或支付方式不支持', icon: 'none' }); return }
+    if (reason.length > 100) { wx.showToast({ title: '退款备注不能超过100字', icon: 'none' }); return }
+    if (totalCents > Math.round(Number(order.refundableBalance) * 100)) { wx.showToast({ title: '退款金额超过可退余额', icon: 'none' }); return }
     const offline = refunds.some(r => {
-      const payment = this.data.order.availablePayments.find(p => p.id === r.payment_id)
+      const payment = order.availablePayments.find(p => p.id === r.payment_id)
       const method = payment && (payment.pay_method || '').trim()
       return method && method !== '微信支付' && method !== '支付宝'
     })
     this.setData({ 'refundPopup.refunding': true })
     const confirmed = await new Promise(resolve => wx.showModal({ title: '确认退款',
-      content: offline ? '退款包含线下收款，请先完成线下退款，再确认登记。' : '确认按原支付方式发起退款？',
+      content: '退款合计 ' + util.showAmount(totalCents / 100) + '，涉及 ' + refunds.length + ' 笔支付。'
+        + (offline ? '退款包含线下收款，请先完成线下退款，再确认登记。' : '确认按原支付方式发起退款？'),
       confirmText: '确认退款', success: r => resolve(!!r.confirm), fail: () => resolve(false) }))
     if (!confirmed) { this.setData({ 'refundPopup.refunding': false }); return }
     try {

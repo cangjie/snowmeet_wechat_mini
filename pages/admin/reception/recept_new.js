@@ -59,6 +59,13 @@ Page({
     restaurantMemo: '',
     restaurantEntertain: false,
     restaurantNetAmount: '0.00',
+    restaurantTables: [],
+    restaurantTotalAmount: '0.00',
+    restaurantHasCurrent: true,
+    restaurantCurrentExpanded: true,
+    restaurantDisplayTables: [],
+    restaurantCanSubmit: false,
+    restaurantSubmitting: false,
     customer: {
       memberId: null,
       name: '',
@@ -136,6 +143,7 @@ Page({
       this.setData({ bizType: 'restaurant', bizLabel: '餐饮', restaurantAppending: true, shop: '多呆一会儿吧',
         restaurantCheckoutDate: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
         restaurantCheckoutTime: `${pad(now.getHours())}:${pad(now.getMinutes())}` });
+      this._updateRestaurantNetAmount();
       return;
     }
 
@@ -148,6 +156,7 @@ Page({
       const pad = value => String(value).padStart(2, '0');
       this.setData({ restaurantCheckoutDate: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
         restaurantCheckoutTime: `${pad(now.getHours())}:${pad(now.getMinutes())}` });
+      this._updateRestaurantNetAmount();
       this._restaurantRequestId = draft.restaurantRequestId || newRestaurantRequestId();
       wx.setStorageSync('reception_draft', Object.assign({}, draft, { restaurantRequestId: this._restaurantRequestId }));
     }
@@ -232,55 +241,182 @@ Page({
   onShow() {},
   onUnload() { this._careCardPageUnloaded = true; this._careCardRevision = (this._careCardRevision || 0) + 1; },
 
+  _restaurantCurrentForm() {
+    return { requestId: this._restaurantLineToken || '', area: this.data.restaurantSelectedArea,
+      number: this.data.restaurantSelectedNumber, numbers: this.data.restaurantTableNumbers,
+      customTable: this.data.restaurantCustomTable, amountInput: this.data.restaurantAmount,
+      discountInput: this.data.restaurantDiscount, date: this.data.restaurantCheckoutDate,
+      time: this.data.restaurantCheckoutTime, memo: this.data.restaurantMemo, entertain: this.data.restaurantEntertain };
+  },
+
+  _restaurantNormalizeForm(form) {
+    const area = form.area || '';
+    const number = form.number;
+    const table = area === '自定义' ? String(form.customTable || '').trim()
+      : RESTAURANT_TABLE_COUNTS[area] && Number.isInteger(number) && number >= 1 && number <= RESTAURANT_TABLE_COUNTS[area] ? area + number : '';
+    if (!table || table.length > 30) return { error: '请选择或输入桌号' };
+    const amount = restaurantMoneyCents(form.amountInput);
+    if (amount == null) return { error: '请输入正确金额' };
+    const discount = restaurantMoneyCents(form.discountInput === '' || form.discountInput == null ? '0' : form.discountInput);
+    if (discount == null || discount > amount) return { error: '请输入正确的减免金额' };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date || '') || !/^\d{2}:\d{2}$/.test(form.time || '')) return { error: '请选择结账时间' };
+    return { line: { requestId: form.requestId, tableNo: table, amount: amount / 100, discount: discount / 100,
+      checkoutTime: form.date + ' ' + form.time, memo: form.memo || '', entertain: !!form.entertain } };
+  },
+
+  _updateRestaurantNetAmount() {
+    const current = this._restaurantCurrentForm();
+    const saved = this.data.restaurantTables || [];
+    const forms = saved.concat(this.data.restaurantHasCurrent ? [current] : []);
+    const amount = restaurantMoneyCents(current.amountInput);
+    const discount = restaurantMoneyCents(current.discountInput === '' ? '0' : current.discountInput);
+    const currentNet = amount != null && discount != null && discount <= amount ? ((amount - discount) / 100).toFixed(2) : '--';
+    let total = 0;
+    for (const form of forms) {
+      const cents = restaurantMoneyCents(form.amountInput);
+      const reduction = restaurantMoneyCents(form.discountInput === '' || form.discountInput == null ? '0' : form.discountInput);
+      if (!form.entertain && cents != null && reduction != null && reduction <= cents) total += cents - reduction;
+    }
+    const display = forms.map((form, index) => Object.assign({}, form, { tableIndex: index,
+      uiKey: index < saved.length ? form.requestId : 'current',
+      expanded: index < saved.length ? !!form.expanded : this.data.restaurantCurrentExpanded }));
+    this.setData({ restaurantNetAmount: currentNet, restaurantTotalAmount: (total / 100).toFixed(2),
+      restaurantDisplayTables: display, restaurantCanSubmit: forms.length > 0 && forms.every(form => !!this._restaurantNormalizeForm(form).line) });
+  },
+
   onRestaurantAreaTap(e) {
     const area = e.currentTarget.dataset.area;
     if (!this.data.restaurantAreas.includes(area) || area === this.data.restaurantSelectedArea) return;
     const count = RESTAURANT_TABLE_COUNTS[area] || 0;
     this.setData({ restaurantSelectedArea: area, restaurantSelectedNumber: null,
       restaurantTableNumbers: Array.from({ length: count }, (_, i) => i + 1) });
+    this._updateRestaurantNetAmount();
   },
-
   onRestaurantNumberTap(e) {
     const number = Number(e.currentTarget.dataset.number);
     if (!this.data.restaurantTableNumbers.includes(number)) return;
     this.setData({ restaurantSelectedNumber: number });
+    this._updateRestaurantNetAmount();
+  },
+  onRestaurantCustomTableInput(e) { this.setData({ restaurantCustomTable: e.detail.value }); this._updateRestaurantNetAmount(); },
+  onRestaurantCheckoutDateChange(e) { this.setData({ restaurantCheckoutDate: e.detail.value }); this._updateRestaurantNetAmount(); },
+  onRestaurantCheckoutTimeChange(e) { this.setData({ restaurantCheckoutTime: e.detail.value }); this._updateRestaurantNetAmount(); },
+  onRestaurantAmountInput(e) { this.setData({ restaurantAmount: e.detail.value }); this._updateRestaurantNetAmount(); },
+  onRestaurantDiscountInput(e) { this.setData({ restaurantDiscount: e.detail.value }); this._updateRestaurantNetAmount(); },
+  onRestaurantMemoInput(e) { this.setData({ restaurantMemo: e.detail.value }); this._updateRestaurantNetAmount(); },
+  onRestaurantEntertainChange(e) { this.setData({ restaurantEntertain: e.detail.value.includes('entertain') }); this._updateRestaurantNetAmount(); },
+
+  _restaurantCurrentLine() {
+    const result = this._restaurantNormalizeForm(this._restaurantCurrentForm());
+    if (!result.line) { wx.showToast({ title: result.error, icon: 'none' }); return null; }
+    result.line.requestId = this._restaurantLineToken || (this._restaurantLineToken = newRestaurantRequestId());
+    return result.line;
   },
 
-  onRestaurantCustomTableInput(e) {
-    this.setData({ restaurantCustomTable: e.detail.value });
-  },
-
-  onRestaurantCheckoutDateChange(e) {
-    this.setData({ restaurantCheckoutDate: e.detail.value });
-  },
-
-  onRestaurantCheckoutTimeChange(e) {
-    this.setData({ restaurantCheckoutTime: e.detail.value });
-  },
-
-  onRestaurantAmountInput(e) {
-    this.setData({ restaurantAmount: e.detail.value });
+  onRestaurantAddTable() {
+    if (this._restaurantSubmitting || this._restaurantOrderId) return;
+    if (!this.data.restaurantHasCurrent) {
+      this._restaurantLineToken = null;
+      this.setData({ restaurantHasCurrent: true, restaurantCurrentExpanded: true, restaurantSelectedArea: '', restaurantSelectedNumber: null,
+        restaurantTableNumbers: [], restaurantCustomTable: '', restaurantAmount: '', restaurantDiscount: '', restaurantMemo: '', restaurantEntertain: false });
+      this._updateRestaurantNetAmount();
+      return;
+    }
+    if ((this.data.restaurantTables || []).length >= 99) { wx.showToast({ title: '最多添加100桌', icon: 'none' }); return; }
+    const form = this._restaurantCurrentForm();
+    form.requestId = form.requestId || newRestaurantRequestId();
+    form.expanded = false;
+    const tables = (this.data.restaurantTables || []).concat([form]);
+    this._restaurantLineToken = null;
+    this.setData({ restaurantTables: tables, restaurantCurrentExpanded: true, restaurantSelectedArea: '', restaurantSelectedNumber: null,
+      restaurantTableNumbers: [], restaurantCustomTable: '', restaurantAmount: '', restaurantDiscount: '', restaurantMemo: '', restaurantEntertain: false });
     this._updateRestaurantNetAmount();
   },
 
-  onRestaurantDiscountInput(e) {
-    this.setData({ restaurantDiscount: e.detail.value });
+  onRestaurantToggleTable(e) {
+    const index = Number(e.currentTarget.dataset.index);
+    const tables = (this.data.restaurantTables || []).slice();
+    if (!Number.isInteger(index) || index < 0) return;
+    if (this.data.restaurantHasCurrent && index === tables.length) {
+      this.setData({ restaurantCurrentExpanded: !this.data.restaurantCurrentExpanded });
+    } else {
+      if (index >= tables.length) return;
+      tables[index] = Object.assign({}, tables[index], { expanded: !tables[index].expanded });
+      this.setData({ restaurantTables: tables });
+    }
     this._updateRestaurantNetAmount();
   },
 
-  onRestaurantMemoInput(e) {
-    this.setData({ restaurantMemo: e.detail.value });
+  _routeRestaurantTableEvent(e, currentMethod, savedMethod) {
+    const index = Number(e.currentTarget.dataset.index);
+    if (this.data.restaurantHasCurrent && index === (this.data.restaurantTables || []).length) this[currentMethod](e);
+    else this[savedMethod](e);
   },
+  onRestaurantTableAreaTap(e) { this._routeRestaurantTableEvent(e, 'onRestaurantAreaTap', 'onSavedRestaurantAreaTap'); },
+  onRestaurantTableNumberTap(e) { this._routeRestaurantTableEvent(e, 'onRestaurantNumberTap', 'onSavedRestaurantNumberTap'); },
+  onRestaurantTableCustomInput(e) { this._routeRestaurantTableEvent(e, 'onRestaurantCustomTableInput', 'onSavedRestaurantCustomTableInput'); },
+  onRestaurantTableDateChange(e) { this._routeRestaurantTableEvent(e, 'onRestaurantCheckoutDateChange', 'onSavedRestaurantCheckoutDateChange'); },
+  onRestaurantTableTimeChange(e) { this._routeRestaurantTableEvent(e, 'onRestaurantCheckoutTimeChange', 'onSavedRestaurantCheckoutTimeChange'); },
+  onRestaurantTableAmountInput(e) { this._routeRestaurantTableEvent(e, 'onRestaurantAmountInput', 'onSavedRestaurantAmountInput'); },
+  onRestaurantTableDiscountInput(e) { this._routeRestaurantTableEvent(e, 'onRestaurantDiscountInput', 'onSavedRestaurantDiscountInput'); },
+  onRestaurantTableMemoInput(e) { this._routeRestaurantTableEvent(e, 'onRestaurantMemoInput', 'onSavedRestaurantMemoInput'); },
+  onRestaurantTableEntertainChange(e) { this._routeRestaurantTableEvent(e, 'onRestaurantEntertainChange', 'onSavedRestaurantEntertainChange'); },
 
-  onRestaurantEntertainChange(e) {
-    this.setData({ restaurantEntertain: e.detail.value.includes('entertain') });
+  _updateSavedRestaurantForm(index, patch) {
+    if (this._restaurantSubmitting || this._restaurantOrderId) return;
+    const tables = (this.data.restaurantTables || []).slice();
+    if (!Number.isInteger(index) || index < 0 || index >= tables.length) return;
+    tables[index] = Object.assign({}, tables[index], patch);
+    this.setData({ restaurantTables: tables });
+    this._updateRestaurantNetAmount();
   },
+  onSavedRestaurantAreaTap(e) {
+    const index = Number(e.currentTarget.dataset.index), area = e.currentTarget.dataset.area;
+    const line = (this.data.restaurantTables || [])[index];
+    if (!line || !this.data.restaurantAreas.includes(area) || area === line.area) return;
+    const count = RESTAURANT_TABLE_COUNTS[area] || 0;
+    this._updateSavedRestaurantForm(index, { area, number: null, numbers: Array.from({ length: count }, (_, i) => i + 1) });
+  },
+  onSavedRestaurantNumberTap(e) {
+    const index = Number(e.currentTarget.dataset.index), number = Number(e.currentTarget.dataset.number);
+    const line = (this.data.restaurantTables || [])[index];
+    if (line && (line.numbers || []).includes(number)) this._updateSavedRestaurantForm(index, { number });
+  },
+  onSavedRestaurantCustomTableInput(e) { this._updateSavedRestaurantForm(Number(e.currentTarget.dataset.index), { customTable: e.detail.value }); },
+  onSavedRestaurantCheckoutDateChange(e) { this._updateSavedRestaurantForm(Number(e.currentTarget.dataset.index), { date: e.detail.value }); },
+  onSavedRestaurantCheckoutTimeChange(e) { this._updateSavedRestaurantForm(Number(e.currentTarget.dataset.index), { time: e.detail.value }); },
+  onSavedRestaurantAmountInput(e) { this._updateSavedRestaurantForm(Number(e.currentTarget.dataset.index), { amountInput: e.detail.value }); },
+  onSavedRestaurantDiscountInput(e) { this._updateSavedRestaurantForm(Number(e.currentTarget.dataset.index), { discountInput: e.detail.value }); },
+  onSavedRestaurantMemoInput(e) { this._updateSavedRestaurantForm(Number(e.currentTarget.dataset.index), { memo: e.detail.value }); },
+  onSavedRestaurantEntertainChange(e) { this._updateSavedRestaurantForm(Number(e.currentTarget.dataset.index), { entertain: e.detail.value.includes('entertain') }); },
 
-  _updateRestaurantNetAmount() {
-    const amount = restaurantMoneyCents(this.data.restaurantAmount);
-    const discount = restaurantMoneyCents(this.data.restaurantDiscount === '' ? '0' : this.data.restaurantDiscount);
-    const result = amount != null && discount != null && discount <= amount ? ((amount - discount) / 100).toFixed(2) : '--';
-    this.setData({ restaurantNetAmount: result });
+  onRestaurantRemoveDisplayTable(e) {
+    if (this._restaurantSubmitting || this._restaurantOrderId || this.data.restaurantAppending) return;
+    const index = Number(e.currentTarget.dataset.index);
+    const tables = (this.data.restaurantTables || []).slice();
+    if (!Number.isInteger(index) || index < 0) return;
+    if (this.data.restaurantHasCurrent && index === tables.length) {
+      const previous = tables.pop();
+      if (previous) {
+        this._restaurantLineToken = previous.requestId;
+        this.setData({ restaurantTables: tables, restaurantCurrentExpanded: !!previous.expanded,
+          restaurantSelectedArea: previous.area, restaurantSelectedNumber: previous.number,
+          restaurantTableNumbers: previous.numbers || [], restaurantCustomTable: previous.customTable || '',
+          restaurantAmount: previous.amountInput, restaurantDiscount: previous.discountInput,
+          restaurantCheckoutDate: previous.date, restaurantCheckoutTime: previous.time, restaurantMemo: previous.memo || '',
+          restaurantEntertain: !!previous.entertain });
+      } else {
+        this._restaurantLineToken = null;
+        this.setData({ restaurantHasCurrent: false, restaurantCurrentExpanded: false, restaurantSelectedArea: '',
+          restaurantSelectedNumber: null, restaurantTableNumbers: [], restaurantCustomTable: '', restaurantAmount: '',
+          restaurantDiscount: '', restaurantMemo: '', restaurantEntertain: false });
+      }
+    } else {
+      if (index >= tables.length) return;
+      tables.splice(index, 1);
+      this.setData({ restaurantTables: tables });
+    }
+    this._updateRestaurantNetAmount();
   },
 
   _createRestaurantOrder(body) {
@@ -305,39 +441,31 @@ Page({
     if (this._restaurantSubmitting) return;
     if (this._restaurantEditFailed) { wx.showToast({ title: '明细未加载，请返回重试', icon: 'none' }); return; }
     if (this._restaurantEntertainUnconfirmed) {
-      wx.showToast({ title: '后端未确认招待，请核查订单', icon: 'none' });
+      wx.showToast({ title: this._restaurantUnconfirmedMessage || '后端未确认招待，请核查订单', icon: 'none' });
       return;
     }
     if (this._restaurantOrderId) {
       wx.navigateTo({ url: this._restaurantOrderIsEntertain ? '/pages/restaurant/order_detail/index?id=' + this._restaurantOrderId : '/pages/payment/settle/index?orderId=' + this._restaurantOrderId });
       return;
     }
-    const area = this.data.restaurantSelectedArea;
-    const number = this.data.restaurantSelectedNumber;
-    const table = area === '自定义' ? this.data.restaurantCustomTable.trim()
-      : area && number != null ? area + number : '';
-    if (!table) {
-      wx.showToast({ title: '请选择或输入桌号', icon: 'none' });
-      return;
+    const lines = [];
+    for (const form of (this.data.restaurantTables || [])) {
+      const normalized = this._restaurantNormalizeForm(form);
+      if (!normalized.line) { wx.showToast({ title: '已添加桌位信息不完整，请修改', icon: 'none' }); return; }
+      lines.push(normalized.line);
     }
-    const amount = restaurantMoneyCents(this.data.restaurantAmount);
-    if (amount == null || amount <= 0) {
-      wx.showToast({ title: '请输入正确金额', icon: 'none' });
-      return;
-    }
-    const discount = restaurantMoneyCents(this.data.restaurantDiscount === '' ? '0' : this.data.restaurantDiscount);
-    if (discount == null || discount > amount) {
-      wx.showToast({ title: '请输入正确的减免金额', icon: 'none' });
-      return;
-    }
+    if (!this.data.restaurantHasCurrent) { wx.showToast({ title: '请添加桌位', icon: 'none' }); return; }
+    const current = this._restaurantCurrentLine();
+    if (!current) return;
+    lines.push(current);
+    const first = lines[0];
     const customer = this.data.customer || {};
-    const payload = { requestId: this._restaurantRequestId, tableNo: table, amount: amount / 100, discount: discount / 100,
-      checkoutTime: this.data.restaurantCheckoutDate + ' ' + this.data.restaurantCheckoutTime,
-      memo: this.data.restaurantMemo,
-      entertain: this.data.restaurantEntertain,
+    const payload = { ...first, requestId: this._restaurantRequestId,
       memberId: customer.memberId || null, customerName: customer.name || '', customerCell: customer.cell || '',
       gender: customer.gender || '', isTest: !!this._isTest, receptCheckinId: this._receptCheckinId || null };
+    if (lines.length > 1) payload.additionalLines = lines.slice(1);
     this._restaurantSubmitting = true;
+    this.setData({ restaurantSubmitting: true });
     wx.showLoading({ title: '下单中…', mask: true });
     try {
       if (this._restaurantEditLineId) {
@@ -357,18 +485,32 @@ Page({
       const order = await this._createRestaurantOrder(payload);
       if (!order || !order.id) throw new Error('未返回订单');
       this._restaurantOrderId = order.id;
-      if (payload.entertain && order.entertain !== 1) {
+      if (lines.length > 1) {
+        const received = order.restaurantLines || [];
+        const expectedIds = [payload.requestId].concat(payload.additionalLines.map(line => line.requestId));
+        const expectedDue = lines.reduce((sum, line) => sum + (line.entertain ? 0 : Math.round((line.amount - line.discount) * 100)), 0);
+        const validLines = expectedIds.every(id => received.filter(item => item.request_id === id).length === 1);
+        if (!validLines || received.length !== expectedIds.length || order.paying_amount == null || Math.round(Number(order.paying_amount) * 100) !== expectedDue) {
+          this._restaurantEntertainUnconfirmed = true;
+          this._restaurantUnconfirmedMessage = '多桌订单未确认，请核查订单';
+          wx.showToast({ title: this._restaurantUnconfirmedMessage, icon: 'none' });
+          return;
+        }
+      }
+      const allEntertain = lines.every(line => line.entertain);
+      if (allEntertain && order.entertain !== 1) {
         this._restaurantEntertainUnconfirmed = true;
         wx.showToast({ title: '后端未确认招待，请核查订单', icon: 'none' });
         return;
       }
-      this._restaurantOrderIsEntertain = order.entertain === 1;
+      this._restaurantOrderIsEntertain = allEntertain;
       wx.navigateTo({ url: this._restaurantOrderIsEntertain ? '/pages/restaurant/order_detail/index?id=' + order.id : '/pages/payment/settle/index?orderId=' + order.id });
     } catch (err) {
       console.warn('restaurant order failed', err);
       wx.showToast({ title: typeof err === 'string' && err ? err : '下单失败，请重试', icon: 'none' });
     } finally {
       this._restaurantSubmitting = false;
+      this.setData({ restaurantSubmitting: false });
       wx.hideLoading();
     }
   },

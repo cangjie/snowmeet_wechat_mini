@@ -99,4 +99,4 @@ function lineSummary(lines, order) {
       : difference < 0 ? '多收 ' + util.showAmount(-difference / 100) : '' }
 }
 
-module.exports = { display, allocateRefund, lineSummary }
+module.exports = { display, allocateRefund, lineSummary, REFUND_METHODS }

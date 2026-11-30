@@ -12,6 +12,11 @@ function setup(t, data) {
   return { data, toasts, navigations }
 }
 
+function setRefundInput(page, value, index = 0) {
+  if (page.data.refundPopup.multi) page.onRefundItemInput({ currentTarget: { dataset: { index } }, detail: { value } })
+  else page.onRefundAmount({ detail: { value } })
+}
+
 function order() {
   return { id: 55, type: '餐饮', code: 'QJ_CY_261129_00001', is_test: 1, restaurantInfo: { table_no: '卡2' }, paidAmount: 100, refundAmount: 20, surplusAmount: 80,
     availablePayments: [
@@ -217,7 +222,7 @@ test('餐饮支付信息可折叠且代付手机号完整显示', async t => {
   assert.equal(page.data.paymentExpanded, true)
 })
 
-test('明细金额低于实际收款时提示多收并在退款时预填差额', async t => {
+test('明细金额低于实际收款时提示多收，多笔退款由店员分配', async t => {
   setup(t)
   const current = order()
   current.totalCharge = 60
@@ -226,7 +231,8 @@ test('明细金额低于实际收款时提示多收并在退款时预填差额',
   assert.equal(page.data.order.excessAmount, 20)
   assert.equal(page.data.order.excessAmountStr, '¥20.00')
   page.onOpenRefund()
-  assert.equal(page.data.refundPopup.amount, '20.00')
+  assert.equal(page.data.refundPopup.suggestedStr, '¥20.00')
+  assert.deepEqual(page.data.refundPopup.items.map(x => x.input), ['', ''])
 })
 
 test('餐饮详情展示每笔支付方式、时间和金额', async t => {
@@ -369,7 +375,7 @@ test('招待订单无付款时显示结账时间，有付款时仍显示最近�
   assert.equal(page.data.orders[0].paidTimeStr, '12:00:00')
 })
 
-test('餐饮详情展示相同金额，退款分摊到成功付款并防止重复点击', async t => {
+test('餐饮详情按指定支付退款并防止重复点击', async t => {
   const calls = []
   let resolveRefund
   setup(t)
@@ -381,7 +387,8 @@ test('餐饮详情展示相同金额，退款分摊到成功付款并防止重�
   assert.equal(page.data.order.paidDateStr, '2026-11-28')
   assert.equal(page.data.order.surplusAmountStr, '¥80.00')
   page.onOpenRefund()
-  page.onRefundAmount({ detail: { value: '45.00' } })
+  setRefundInput(page, '30', 0)
+  setRefundInput(page, '15', 1)
   page.onRefundReason({ detail: { value: '顾客退款' } })
   const pending = page.onConfirmRefund()
   await page.onConfirmRefund()
@@ -401,11 +408,11 @@ test('超额、非法金额、缺少备注不发起退款', async t => {
   await page.onLoad({ id: '55' })
   page.onOpenRefund()
   for (const value of ['81', '-1', '1.234', 'Infinity']) {
-    page.onRefundAmount({ detail: { value } })
+    setRefundInput(page, value)
     page.onRefundReason({ detail: { value: '退款' } })
     await page.onConfirmRefund()
   }
-  page.onRefundAmount({ detail: { value: '1' } })
+  setRefundInput(page, '1')
   page.onRefundReason({ detail: { value: '' } })
   await page.onConfirmRefund()
   assert.equal(calls, 0)
@@ -421,7 +428,7 @@ test('退款网络异常时提示结果未确认并刷新订单', async t => {
   })
   await page.onLoad({ id: '55' })
   page.onOpenRefund()
-  page.onRefundAmount({ detail: { value: '10' } })
+  setRefundInput(page, '10')
   page.onRefundReason({ detail: { value: '退款' } })
   await page.onConfirmRefund()
   assert.ok(env.toasts.includes('退款结果未确认，请核查'))
@@ -448,11 +455,9 @@ test('不支持的支付方式不能按线下退款登记', async t => {
   const page = loadPage('pages/restaurant/order_detail/index.js', { getOrderByStaffPromise: async () => current, refundPromise: async () => { calls++ } })
   await page.onLoad({ id: '55' })
   page.onOpenRefund()
-  page.onRefundAmount({ detail: { value: '10' } })
-  page.onRefundReason({ detail: { value: '退款' } })
-  await page.onConfirmRefund()
+  assert.equal(page.data.refundPopup.show, false)
   assert.equal(calls, 0)
-  assert.ok(env.toasts.includes('金额超过可退或支付方式不支持'))
+  assert.ok(env.toasts.includes('无可退款支付记录'))
 })
 
 test('取消退款确认不会调用退款接口', async t => {
@@ -462,7 +467,7 @@ test('取消退款确认不会调用退款接口', async t => {
   const page = loadPage('pages/restaurant/order_detail/index.js', { getOrderByStaffPromise: async () => order(), refundPromise: async () => { calls++ } })
   await page.onLoad({ id: '55' })
   page.onOpenRefund()
-  page.onRefundAmount({ detail: { value: '10' } })
+  setRefundInput(page, '10')
   page.onRefundReason({ detail: { value: '退款' } })
   await page.onConfirmRefund()
   assert.equal(calls, 0)
@@ -488,4 +493,102 @@ test('页面注册、工作台入口和收款后详情跳转可用', () => {
   assert.match(fs.readFileSync(path.join(root, 'pages/admin/admin.wxml'), 'utf8'), /restaurant_order_list/)
   assert.match(fs.readFileSync(path.join(root, 'pages/admin/admin.js'), 'utf8'), /pages\/restaurant\/order_list\/index/)
   assert.match(fs.readFileSync(path.join(root, 'pages/payment/settle/index.js'), 'utf8'), /pages\/restaurant\/order_detail\/index/)
+})
+
+test('多笔支付由店员指定退款记录和金额，不自动分摊', async t => {
+  setup(t)
+  let submitted
+  const page = loadPage('pages/restaurant/order_detail/index.js', {
+    getOrderByStaffPromise: async () => order(),
+    refundPromise: async (id, rows) => { submitted = { id, rows } }
+  })
+  await page.onLoad({ id: '55' })
+  page.onOpenRefund()
+  assert.equal(page.data.refundPopup.items.length, 2)
+  assert.deepEqual(page.data.refundPopup.items.map(x => x.input), ['', ''])
+  page.onRefundItemInput({ currentTarget: { dataset: { index: 1 } }, detail: { value: '12.50' } })
+  page.onRefundReason({ detail: { value: '退款原因' } })
+  await page.onConfirmRefund()
+  assert.deepEqual(submitted, { id: 55, rows: [{ id: 0, payment_id: 2, amount: 12.5, reason: '退款原因' }] })
+})
+
+test('逐笔退款允许从多笔支付分别退款且拒绝超过单笔余额', async t => {
+  const env = setup(t)
+  let calls = 0, rows
+  const page = loadPage('pages/restaurant/order_detail/index.js', {
+    getOrderByStaffPromise: async () => order(), refundPromise: async (id, value) => { calls++; rows = value }
+  })
+  await page.onLoad({ id: '55' })
+  page.onOpenRefund()
+  page.onRefundReason({ detail: { value: '退款原因' } })
+  page.onRefundItemInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '30.01' } })
+  await page.onConfirmRefund()
+  assert.equal(calls, 0)
+  assert.ok(env.toasts.some(x => x.includes('可退')))
+  page.onRefundItemInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '5' } })
+  page.onRefundItemInput({ currentTarget: { dataset: { index: 1 } }, detail: { value: '10' } })
+  await page.onConfirmRefund()
+  assert.deepEqual(rows.map(x => [x.payment_id, x.amount]), [[1, 5], [2, 10]])
+})
+
+test('单笔支付保留金额输入和多收差额预填', async t => {
+  setup(t)
+  const current = order(); current.availablePayments = [current.availablePayments[1]]; current.totalCharge = 60
+  let submitted
+  const page = loadPage('pages/restaurant/order_detail/index.js', {
+    getOrderByStaffPromise: async () => current, refundPromise: async (id, rows) => { submitted = rows }
+  })
+  await page.onLoad({ id: '55' }); page.onOpenRefund()
+  assert.equal(page.data.refundPopup.multi, false)
+  assert.equal(page.data.refundPopup.amount, '20.00')
+  page.onRefundReason({ detail: { value: '退款' } }); await page.onConfirmRefund()
+  assert.equal(submitted[0].payment_id, 2)
+  assert.equal(submitted[0].amount, 20)
+})
+
+test('同一支付方式按记录区分，退完和不支持退款的记录不可选择', async t => {
+  setup(t)
+  const current = order()
+  current.availablePayments = [
+    { id: 101, status: '支付成功', pay_method: '微信支付', paid_date: '2026-11-27T15:01:00', amount: 30, unRefundedAmount: 0 },
+    { id: 102, status: '支付成功', pay_method: '微信支付', paid_date: '2026-11-27T15:02:00', amount: 50, unRefundedAmount: 20 },
+    { id: 103, status: '支付成功', pay_method: '储值支付', amount: 30, unRefundedAmount: 30 }
+  ]
+  const page = loadPage('pages/restaurant/order_detail/index.js', { getOrderByStaffPromise: async () => current })
+  await page.onLoad({ id: '55' }); page.onOpenRefund()
+  assert.deepEqual(page.data.refundPopup.items.map(x => [x.paymentId, x.available, x.remainCents]), [[101, false, 0], [102, true, 2000], [103, false, 3000]])
+  page.onRefundItemInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '1' } })
+  page.onRefundItemInput({ currentTarget: { dataset: { index: 2 } }, detail: { value: '1' } })
+  assert.equal(page.data.refundPopup.items[0].input, '')
+  assert.equal(page.data.refundPopup.items[2].input, '')
+  assert.notEqual(page.data.refundPopup.items[0].timeStr, page.data.refundPopup.items[1].timeStr)
+})
+
+test('逐笔退款拒绝非法金额、空分配以及超过订单结余', async t => {
+  const env = setup(t)
+  const current = order(); current.surplusAmount = 10
+  let calls = 0
+  const page = loadPage('pages/restaurant/order_detail/index.js', { getOrderByStaffPromise: async () => current, refundPromise: async () => { calls++ } })
+  await page.onLoad({ id: '55' }); page.onOpenRefund()
+  page.onRefundReason({ detail: { value: '退款' } })
+  for (const value of ['', '0', '-1', '1.234', 'Infinity', '11']) {
+    setRefundInput(page, value, 0)
+    await page.onConfirmRefund()
+  }
+  assert.equal(calls, 0)
+  assert.ok(env.toasts.some(x => x.includes('超过可退余额')))
+})
+
+test('逐笔退款包含线下支付时要求先线下退款', async t => {
+  setup(t)
+  const current = order(); current.availablePayments[1].pay_method = '现金'
+  let message, rows
+  global.wx.showModal = options => { message = options.content; options.success({ confirm: true }) }
+  const page = loadPage('pages/restaurant/order_detail/index.js', {
+    getOrderByStaffPromise: async () => current, refundPromise: async (id, value) => { rows = value }
+  })
+  await page.onLoad({ id: '55' }); page.onOpenRefund()
+  setRefundInput(page, '5', 1); page.onRefundReason({ detail: { value: '退款' } }); await page.onConfirmRefund()
+  assert.match(message, /先完成线下退款/)
+  assert.equal(rows[0].payment_id, 2)
 })
