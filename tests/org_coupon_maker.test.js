@@ -126,6 +126,7 @@ function env(t, handler) {
   global.wx = {
     showToast: o => calls.toasts.push(o.title), showModal: o => { calls.modals.push([o.title, o.content]); o.success({ confirm: true }) },
     stopPullDownRefresh() {}, navigateTo: o => calls.nav.push(o.url), hideShareMenu() {},
+    getImageInfo: o => setImmediate(() => o.success({ path: 'wxfile://background.jpg' })),
     createCanvasContext: () => ({ drawImage() {}, setTextAlign() {}, setTextBaseline() {}, setFillStyle() {}, setFontSize() {}, measureText: t => ({ width: t.length * 30 }), fillText() {}, draw(_, done) { setImmediate(done) } }),
     canvasToTempFilePath: o => setImmediate(() => o.success({ tempFilePath: 'wxfile://cover.jpg' }))
   }

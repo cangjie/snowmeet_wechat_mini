@@ -1,6 +1,0 @@
-{
-  "usingComponents": {
-    "auth": "/legacy/components/auth/auth"
-  },
-  "navigationBarTitleText": "绑定优惠券"
-}

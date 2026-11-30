@@ -15,9 +15,6 @@
     <mp-cell  id="shopSaleList" bindtap="gotoSale"  >
       <view style="background-color:#FF99FF" >【零售】临时查询</view>
     </mp-cell>
-    <mp-cell id="unipay" bindtap="nav" >
-      <view style="background-color:#bad810">【支付】聚合支付</view>
-    </mp-cell>
   </mp-cells>
   <mp-cells  title="扫码" >
     <mp-cell value="【扫码】登录后台" bindtap="gotoBackground" ></mp-cell>
@@ -85,11 +82,6 @@
     <mp-cell id="ticket_use" value="【优惠券】核销" bindtap="nav" ></mp-cell>
     <mp-cell id="ticket_template_admin" value="【优惠券】模板设置" bindtap="nav" ></mp-cell>
   </mp-cells> 
-  <!-- legacy-demo begin：旧版演示入口，仅管理员可见（删除旧版时连同 end 这一行一起删） -->
-  <mp-cells wx:if="{{isAdmin}}" title="演示" >
-    <mp-cell id="legacy_demo" value="【演示】进入旧版" bindtap="nav" ></mp-cell>
-  </mp-cells>
-  <!-- legacy-demo end -->
 </view>
 <view wx:else >
   您不是管理员

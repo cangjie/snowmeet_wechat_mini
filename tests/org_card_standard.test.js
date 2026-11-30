@@ -215,6 +215,7 @@ function shareEnv(t, over) {
     throw new Error(p)
   })
   global.wx.showModal = o => o.success({ confirm: true })
+  global.wx.getImageInfo = o => setImmediate(() => o.success({ path: 'wxfile://background.jpg' }))
   global.wx.createCanvasContext = () => {
     let words = ''
     return { drawImage() {}, setTextAlign() {}, setTextBaseline() {}, setFillStyle() {}, setFontSize() {},
@@ -255,7 +256,7 @@ test('分享小程序卡片：选好转发对象时才记一次分享，路径�
 
   // 右上角菜单之类没有卡种的分享：不记录、不带 token
   const before = calls.api.length
-  assert.deepEqual(page.onShareAppMessage({}), { title: '送你一张会籍卡', path: '/pages/coach/claim/claim', imageUrl: '/pages/coach/assets/membership-share-cover.jpg' })
+  assert.deepEqual(page.onShareAppMessage({}), { title: '送你一张会籍卡', path: '/pages/coach/claim/claim', imageUrl: 'https://img.snowmeet.top/upload/static/coach-share/cover-985e4e4feabbcf75.jpg' })
   assert.equal(calls.api.length, before)
   assert.equal(state.cards.length, 2)
 })

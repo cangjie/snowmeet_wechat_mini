@@ -48,17 +48,29 @@
   "appid": "wxd1310896f2aa68bb",
   "compileType": "miniprogram",
   "packOptions": {
-    "ignore": [],
-    "include": [
+    "ignore": [
       {
-        "type": "file",
-        "value": "pages/coach/assets/membership-share-cover.jpg"
+        "type": "folder",
+        "value": ".worktrees"
+      },
+      {
+        "type": "folder",
+        "value": "tests"
+      },
+      {
+        "type": "folder",
+        "value": ".claude"
+      },
+      {
+        "type": "glob",
+        "value": "**/.DS_Store"
       },
       {
         "type": "file",
-        "value": "pages/coach/assets/membership-share-background.jpg"
+        "value": "package-lock.json"
       }
-    ]
+    ],
+    "include": []
   },
   "editorSetting": {
     "tabIndent": "insertSpaces",

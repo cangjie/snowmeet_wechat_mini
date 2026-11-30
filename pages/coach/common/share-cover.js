@@ -1,6 +1,6 @@
 // 动态生成会籍卡分享封面。每个页面串行复用一个 canvas，按卡名缓存临时图片。
-const FALLBACK = '/pages/coach/assets/membership-share-cover.jpg'
-const BACKGROUND = '/pages/coach/assets/membership-share-background.jpg'
+const FALLBACK = 'https://img.snowmeet.top/upload/static/coach-share/cover-985e4e4feabbcf75.jpg'
+const BACKGROUND = 'https://img.snowmeet.top/upload/static/coach-share/background-e7c8b84807700269.jpg'
 const CANVAS_ID = 'membershipShareCover'
 const WIDTH = 500, HEIGHT = 400, TEXT_WIDTH = 330, TEXT_HEIGHT = 72
 
@@ -35,9 +35,11 @@ function layout(ctx, name) {
 
 function render(page, name) {
   return new Promise((resolve, reject) => {
+    wx.getImageInfo({ src: BACKGROUND, success: r => r && r.path ? resolve(r.path) : reject(new Error('没有获取到背景图片')), fail: reject })
+  }).then(backgroundPath => new Promise((resolve, reject) => {
     try {
       const ctx = wx.createCanvasContext(CANVAS_ID, page)
-      ctx.drawImage(BACKGROUND, 0, 0, WIDTH, HEIGHT)
+      ctx.drawImage(backgroundPath, 0, 0, WIDTH, HEIGHT)
       ctx.setTextAlign('center')
       ctx.setTextBaseline('middle')
       ctx.setFillStyle('#ffffff')
@@ -56,7 +58,7 @@ function render(page, name) {
         } catch (err) { reject(err) }
       })
     } catch (err) { reject(err) }
-  })
+  }))
 }
 
 function prepare(page, name) {

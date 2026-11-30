@@ -521,23 +521,6 @@ const parseQuery = function (url, para) {
   }
   return v
 }
-const renderUnipayOrders = function (orders) {
-  for(var i = 0; i < orders.length; i++){
-    renderUnipayOrder(orders[i])
-  }
-}
-const renderUnipayOrder = function (order) {
-  order.paidAmountStr = showAmount(order.paidAmount)
-  order.refundAmountStr = showAmount(order.refundAmount)
-  order.remainAmount = order.paidAmount - order.refundAmount
-  order.remainAmountStr = showAmount(order.remainAmount)
-  order.payMethod = order.availablePayments[0].pay_method
-  var bizDate = new Date(order.biz_date)
-  var dateStrArr = formatDate(bizDate).split('-')
-  order.biz_dateStr = dateStrArr[1] + '-' + dateStrArr[2]
-  order.biz_dateFullStr = formatDate(bizDate)
-  order.biz_timeStr = formatTimeStr(bizDate)
-}
 
 
 module.exports = {
@@ -564,7 +547,5 @@ module.exports = {
   getBLEDeviceNameListInRangePromise,
   connectBLEPromise,
   getPrinterCharacteristicsPromise,
-  parseQuery,
-  renderUnipayOrders,
-  renderUnipayOrder
+  parseQuery
 }
