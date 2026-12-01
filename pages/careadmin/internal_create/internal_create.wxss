@@ -1,1 +1,5 @@
 .page{padding:24rpx;background:#f4f6f8}.card{background:#fff;border-radius:16rpx;padding:24rpx;margin-bottom:20rpx}.title{font-weight:600;font-size:32rpx}.remove{float:right;color:#d44;font-size:26rpx}.row{display:flex;align-items:center;flex-wrap:wrap;gap:12rpx;margin:20rpx 0}.chip{padding:10rpx 16rpx;border-radius:10rpx;background:#eee}.selected{background:#d7eef9;color:#006495}input{border-bottom:1px solid #eee;padding:18rpx 0}.photo{width:120rpx;height:120rpx;border-radius:8rpx}button{margin-top:20rpx}
+.field{border-bottom:1px solid #eee;padding:18rpx 0;min-height:1.4em}.placeholder{color:#999}
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:flex;align-items:center;justify-content:center}
+.dialog{width:600rpx;background:#fff;border-radius:20rpx;padding:30rpx;box-sizing:border-box}
+.dialog-foot{display:flex;justify-content:flex-end;gap:20rpx}.dialog-foot button{margin:30rpx 0 0}

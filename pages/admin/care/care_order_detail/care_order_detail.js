@@ -12,6 +12,7 @@ const repairMedia = require('../../../../utils/care_repair_media.js');
 const careOrderRows = require('../../../../utils/care_order_rows.js');
 const edgeLabel = require('../../../../utils/care_edge_label.js');
 const equipmentDiff = require('../../../../utils/member_equipment_diff.js');
+const brandMatch = require('../../../../utils/brand_match.js');
 
 // 临时（用户 2026-11-25）：手头没有打印机没法测试，点「重新打印标签存根」按钮就算重新打印了（清掉「角度改过、标签没重打」）。
 // 有打印机后改成 false：状态只在 print-care 发出 printed（标签真的打完）时才清，见 onLabelPrinted。
@@ -1680,36 +1681,34 @@ Page({
 
   onAddBrandConfirm() {
     const that = this;
-    const { cidx, name, chineseName } = this.data.addBrand;
+    const { cidx } = this.data.addBrand;
+    const name = brandMatch.trimText(this.data.addBrand.name);
+    const chineseName = brandMatch.trimText(this.data.addBrand.chineseName);
     const care = this.data.cares[cidx];
     if (!care) return;
     if (!name) {
       wx.showToast({ title: '必须填写英文名称', icon: 'error' });
       return;
     }
-    data.updateCareBrandPromise(care.equipment, name, chineseName || '', app.globalData.sessionKey)
-      .then((brandList) => {
+    data.addCareBrandPromise(care.equipment, name, chineseName, app.globalData.sessionKey)
+      .then((result) => {
+        const brandList = ((result && result.brands) || []).slice();
+        // 服务端实际用上的品牌；认不出时保留原来的品牌
+        const used = result && result.used;
+        const usedIndex = used ? brandList.findIndex((b) => b.displayedName === used.displayedName) : -1;
         brandList.push({
           brand_type: care.equipment, brand_name: 'Add New', chinese_name: '新增品牌', origin: '', displayedName: '新增品牌',
         });
-        let brand = care.brand;
-        let brandIndex = care._brandIndex;
-        for (let i = 0; i < brandList.length; i++) {
-          if (brandList[i].brand_name === name) {
-            brand = brandList[i].displayedName;
-            brandIndex = i;
-            break;
-          }
-        }
+        const brand = used ? used.displayedName : care.brand;
+        const brandIndex = usedIndex >= 0 ? usedIndex : care._brandIndex;
         const patch = { addBrand: { show: false, cidx: -1, name: '', chineseName: '' } };
         patch[care.equipment === '双板' ? 'skiBrandList' : 'boardBrandList'] = brandList;
         patch['cares[' + cidx + '].brand'] = brand;
         patch['cares[' + cidx + ']._brandIndex'] = brandIndex;
         that.setData(patch);
+        brandMatch.notifyAlias(result);
       })
-      .catch(() => {
-        wx.showToast({ title: '新增品牌失败', icon: 'none' });
-      });
+      .catch(brandMatch.notifyAddFailure);
   },
 
   /* ---------- 打印 ---------- */

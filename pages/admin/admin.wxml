@@ -51,6 +51,7 @@
     <mp-cell id="care_internal" value="【养护】内部养护" bindtap="nav" ></mp-cell>
     <mp-cell id="care_unpicked" value="【养护】未发板装备列表" bindtap="nav" ></mp-cell>
     <mp-cell id="care_product_admin" value="【养护】价格维护" bindtap="nav" ></mp-cell>
+    <mp-cell id="care_brand_list" value="【养护】品牌列表" bindtap="nav" ></mp-cell>
   </mp-cells>
   <mp-cells  title="租赁" >
     <mp-cell id="trial_list" value="【试滑】武士团预约列表" bindtap="nav" ></mp-cell>

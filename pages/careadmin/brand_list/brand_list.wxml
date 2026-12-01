@@ -1,0 +1,68 @@
+<view class="page">
+  <view class="top-bar">
+    <view class="tabs">
+      <view class="tab {{type === '单板' ? 'tab--on' : ''}}" data-type="单板" bindtap="onTabTap">单板</view>
+      <view class="tab {{type === '双板' ? 'tab--on' : ''}}" data-type="双板" bindtap="onTabTap">双板</view>
+    </view>
+    <input class="search" placeholder="搜索：英文 / 中文 / 旧名字" value="{{keyword}}" bindinput="onSearchInput" />
+    <view wx:if="{{canManage}}" class="tip">点一个品牌：改名、合并、隐藏</view>
+  </view>
+
+  <scroll-view class="list" scroll-y>
+    <view class="row {{item.hidden ? 'row--hidden' : ''}}" wx:for="{{rows}}" wx:key="id" data-id="{{item.id}}" bindtap="onRowTap">
+      <view class="row-title">
+        <text class="row-name">{{item.displayedName}}</text>
+        <text wx:if="{{item.hidden}}" class="badge">已隐藏</text>
+      </view>
+      <view class="row-sub">
+        <text>{{item._counts}}</text>
+        <text wx:if="{{item._aliases}}" class="row-alias">{{item._aliases}}</text>
+      </view>
+    </view>
+    <view wx:if="{{loading}}" class="empty">加载中…</view>
+    <view wx:elif="{{!rows.length}}" class="empty">没有品牌</view>
+    <view class="bottom-pad"></view>
+  </scroll-view>
+
+  <!-- 改名：点遮罩不关，免得丢掉刚输入的内容 -->
+  <view wx:if="{{rename.show}}" class="mask mask--center" catchtouchmove="noop">
+    <view class="dialog">
+      <view class="dialog-title">改名</view>
+      <view class="field-label">英文名（必填）</view>
+      <input class="field-input" value="{{rename.brandName}}" data-field="brandName" bindinput="onRenameInput" />
+      <view class="field-label">中文名（可以空）</view>
+      <input class="field-input" value="{{rename.chineseName}}" data-field="chineseName" bindinput="onRenameInput" />
+      <view class="foot">
+        <view class="foot-btn foot-btn--ghost" bindtap="onCloseRename">取消</view>
+        <view class="foot-btn foot-btn--primary" bindtap="onConfirmRename">{{rename.saving ? '保存中…' : '保存'}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 合并：先选目标品牌，再弹确认框 -->
+  <view wx:if="{{merge.show}}" class="mask" bindtap="onCloseMerge" catchtouchmove="noop">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-head">
+        <text class="sheet-title">把「{{merge.fromName}}」合并到…</text>
+        <text class="sheet-close" bindtap="onCloseMerge">关闭</text>
+      </view>
+      <view class="sheet-search">
+        <input class="search" placeholder="搜索目标品牌" value="{{merge.keyword}}" bindinput="onMergeSearchInput" />
+      </view>
+      <view wx:if="{{merge.busy}}" class="busy">处理中…</view>
+      <scroll-view class="sheet-body" scroll-y>
+        <view class="row" wx:for="{{merge.targets}}" wx:key="id" data-id="{{item.id}}" bindtap="onPickMergeTarget">
+          <view class="row-title">
+            <text class="row-name">{{item.displayedName}}</text>
+            <text wx:if="{{item.hidden}}" class="badge">已隐藏</text>
+          </view>
+          <view class="row-sub">
+            <text>{{item._counts}}</text>
+            <text wx:if="{{item._aliases}}" class="row-alias">{{item._aliases}}</text>
+          </view>
+        </view>
+        <view wx:if="{{!merge.targets.length}}" class="empty">没有可以合并到的品牌</view>
+      </scroll-view>
+    </view>
+  </view>
+</view>

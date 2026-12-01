@@ -1,14 +1,60 @@
 const app = getApp();
 const util = require('../../../utils/util.js');
 const data = require('../../../utils/data.js');
+const brandMatch = require('../../../utils/brand_match.js');
+const ADD_BRAND = '＋ 新增品牌';
+function addBrandClosed() { return { show: false, index: 0, equipment: '', name: '', chineseName: '', saving: false }; }
 function item() { return { equipment: '', serials: '', brand: '', scale: '', edge: false, edgeDegree: '89', wax: false, machineWax: false, maintainBoard: false, unwax: false, repair: false, repairMemo: '', imageIds: [], images: [], uploading: false }; }
 function requestId() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }); }
 Page({
-  data: { shop: '', items: [item()], saving: false },
+  data: { shop: '', items: [item()], saving: false,
+    boardBrandList: [], skiBrandList: [], boardBrandView: [ADD_BRAND], skiBrandView: [ADD_BRAND], addBrand: addBrandClosed() },
+  noop() {},
   onLoad() { this.requestId = requestId(); },
   shopSelected(e) { this.setData({ shop: e.detail.shop || '' }); },
   change(e) { const i = Number(e.currentTarget.dataset.i), key = e.currentTarget.dataset.key; this.setData({ [`items[${i}].${key}`]: e.detail.value }); },
-  equip(e) { const i = Number(e.currentTarget.dataset.i); this.setData({ [`items[${i}].equipment`]: e.currentTarget.dataset.value }); },
+  equip(e) {
+    const i = Number(e.currentTarget.dataset.i), type = e.currentTarget.dataset.value;
+    // 两种类型的品牌是两套，换类型要重新选
+    if (this.data.items[i].equipment !== type) this.setData({ [`items[${i}].equipment`]: type, [`items[${i}].brand`]: '' });
+    this.loadBrands(type);
+  },
+  brandsOf(type) { return type === '单板' ? this.data.boardBrandList : this.data.skiBrandList; },
+  setBrands(type, list) {
+    const prefix = type === '单板' ? 'board' : 'ski', brands = list || [];
+    this.setData({ [prefix + 'BrandList']: brands, [prefix + 'BrandView']: brands.map(b => b.displayedName).concat([ADD_BRAND]) });
+  },
+  // 没拉到过才拉：拉失败时再点一下类型就能重试
+  loadBrands(type) {
+    if (this.brandsOf(type).length) return;
+    data.getEquipBrandsPromise(type).then(list => this.setBrands(type, list)).catch(() => {});
+  },
+  needType() { wx.showToast({ title: '请先选择装备类型', icon: 'none' }); },
+  brandChange(e) {
+    const i = Number(e.currentTarget.dataset.i), type = this.data.items[i].equipment;
+    if (!type) return this.needType();
+    const brand = this.brandsOf(type)[Number(e.detail.value)];
+    if (brand) this.setData({ [`items[${i}].brand`]: brand.displayedName });
+    else this.setData({ addBrand: Object.assign(addBrandClosed(), { show: true, index: i, equipment: type }) });
+  },
+  addBrandInput(e) { this.setData({ ['addBrand.' + e.currentTarget.dataset.field]: e.detail.value }); },
+  // 请求没回来之前不能关：弹层挡着页面，装备顺序才不会变
+  closeAddBrand() { if (!this.data.addBrand.saving) this.setData({ addBrand: addBrandClosed() }); },
+  confirmAddBrand() {
+    const form = this.data.addBrand;
+    if (!form.show || form.saving) return;
+    const name = brandMatch.trimText(form.name), chineseName = brandMatch.trimText(form.chineseName);
+    if (!name) return wx.showToast({ title: '请填写英文名称', icon: 'none' });
+    this.setData({ 'addBrand.saving': true });
+    data.addCareBrandPromise(form.equipment, name, chineseName, app.globalData.sessionKey).then(result => {
+      this.setBrands(form.equipment, result && result.brands);
+      this.setData({ [`items[${form.index}].brand`]: brandMatch.addedText(result, name, chineseName), addBrand: addBrandClosed() });
+      brandMatch.notifyAlias(result);
+    }).catch(err => {
+      this.setData({ 'addBrand.saving': false });
+      brandMatch.notifyAddFailure(err);
+    });
+  },
   toggle(e) { const i = Number(e.currentTarget.dataset.i), key = e.currentTarget.dataset.key, value = !this.data.items[i][key]; const changes = { [`items[${i}].${key}`]: value }; if (value && ['wax', 'machineWax', 'maintainBoard'].includes(key)) ['wax', 'machineWax', 'maintainBoard'].filter(k => k !== key).forEach(k => changes[`items[${i}].${k}`] = false); this.setData(changes); },
   add() { this.setData({ items: this.data.items.concat([item()]) }); },
   remove(e) { if (this.data.items.some(x => x.uploading)) return wx.showToast({ title: '请等待照片上传', icon: 'none' }); const items = this.data.items.slice(); items.splice(Number(e.currentTarget.dataset.i), 1); this.setData({ items: items.length ? items : [item()] }); },

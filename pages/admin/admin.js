@@ -222,6 +222,9 @@ Page({
       case 'care_internal':
         path = '/pages/careadmin/internal_list/internal_list'
         break
+      case 'care_brand_list':
+        path = '/pages/careadmin/brand_list/brand_list'
+        break
       case 'rent_search_fuzzy':
         path = '/pages/admin/rent/search_fuzzy'
         break

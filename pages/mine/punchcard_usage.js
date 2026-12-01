@@ -15,6 +15,7 @@
 var app = getApp()
 var util = require('../../utils/util.js')
 var data = require('../../utils/data.js')
+var brandMatch = require('../../utils/brand_match.js')
 
 Page({
   data: {
@@ -165,32 +166,27 @@ Page({
   // 新增品牌：服务端返回该类型的品牌全列表，直接替换本地字典并选中刚加的这个
   onAddBrandConfirm() {
     var that = this
-    var name = that.data.addBrand.name
-    var chineseName = that.data.addBrand.chineseName
+    var name = brandMatch.trimText(that.data.addBrand.name)
+    var chineseName = brandMatch.trimText(that.data.addBrand.chineseName)
     if (!name) {
       wx.showToast({ title: '必须填写英文名称', icon: 'none' })
       return
     }
-    if (!that.data.equipType) {
+    var equipType = that.data.equipType
+    if (!equipType) {
       wx.showToast({ title: '请先选择装备类型', icon: 'none' })
       return
     }
-    data.updateCareBrandPromise(that.data.equipType, name, chineseName,
-      app.globalData.sessionKey).then(function (brandList) {
-      brandList = brandList || []
-      var patch = that.data.equipType == '单板'
+    data.addCareBrandPromise(equipType, name, chineseName, app.globalData.sessionKey).then(function (result) {
+      var brandList = (result && result.brands) || []
+      var patch = equipType == '单板'
         ? { boardBrandList: brandList } : { skiBrandList: brandList }
-      var added = null
-      for (var i = 0; i < brandList.length; i++) {
-        if (brandList[i].brand_name == name) { added = brandList[i]; break }
-      }
       patch['addBrand.show'] = false
-      patch.equipBrand = added ? added.displayedName : (name + '/' + (chineseName || ''))
+      patch.equipBrand = brandMatch.addedText(result, name, chineseName)
       that.setData(patch)
       that.refreshBrandView()
-    }).catch(function () {
-      wx.showToast({ title: '新增品牌失败', icon: 'none' })
-    })
+      brandMatch.notifyAlias(result)
+    }).catch(brandMatch.notifyAddFailure)
   },
 
   onEquipScaleInput(e) { this.setData({ equipScale: e.detail.value }) },

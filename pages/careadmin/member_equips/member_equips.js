@@ -4,6 +4,7 @@ const app = getApp();
 const data = require('../../../utils/data.js');
 const util = require('../../../utils/util.js');
 const equipDiff = require('../../../utils/member_equipment_diff.js');
+const brandMatch = require('../../../utils/brand_match.js');
 
 const UPLOAD_HOST = data.IMAGE_HOST;
 
@@ -284,21 +285,15 @@ Page({
       return;
     }
     const equip = this.data.editor.equipment;
-    const url = app.globalData.requestPrefix + 'Care/UpdateBrandByStaff?type=' + encodeURIComponent(equip)
-      + '&brandName=' + encodeURIComponent(trimName)
-      + '&chineseName=' + encodeURIComponent((chineseName || '').trim())
-      + '&sessionKey=' + encodeURIComponent(app.globalData.sessionKey || '');
-    util.performWebRequest(url, null).then((brandList) => {
-      const list = brandList || [];
+    data.addCareBrandPromise(equip, trimName, (chineseName || '').trim(), app.globalData.sessionKey).then((result) => {
+      const list = (result && result.brands) || [];
       const patch = equip === '单板' ? { boardBrandList: list } : { skiBrandList: list };
       this.setData({ ...patch, 'addBrand.show': false });
-      const added = list.find((b) => b.brand_name === trimName);
-      const disp = added ? added.displayedName : (trimName + '/' + ((chineseName || '').trim()));
+      const disp = brandMatch.addedText(result, trimName, chineseName);
       this._syncEditorBrandList(equip, disp);
       this.setData({ 'editor.brand': disp });
-    }).catch(() => {
-      wx.showToast({ title: '新增品牌失败', icon: 'none' });
-    });
+      brandMatch.notifyAlias(result);
+    }).catch(brandMatch.notifyAddFailure);
   },
 
   onEditorScaleInput(e) {

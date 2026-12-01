@@ -15,6 +15,7 @@ const util = require('../../../utils/util.js');
 const cardRules = require('../../../utils/careCardSale.js');
 const bestBenefit = require('../../../utils/care_best_benefit.js');
 const equipDiff = require('../../../utils/member_equipment_diff.js');
+const brandMatch = require('../../../utils/brand_match.js');
 
 // 与 data.js uploadFilePromise 的上传域名保持一致（文件落在处理上传那台服务器的磁盘）
 const UPLOAD_HOST = data.IMAGE_HOST;
@@ -1030,23 +1031,23 @@ Component({
     },
     onAddBrandConfirm() {
       const that = this;
-      const { cidx, name, chineseName } = this.data.addBrand;
+      const { cidx } = this.data.addBrand;
+      const name = brandMatch.trimText(this.data.addBrand.name);
+      const chineseName = brandMatch.trimText(this.data.addBrand.chineseName);
       if (!name) {
         wx.showToast({ title: '必须填写英文名称', icon: 'none' });
         return;
       }
       const care = this.data.displayCares[cidx];
       if (!care || !care.equipment) return;
-      const url = app.globalData.requestPrefix + 'Care/UpdateBrandByStaff?type=' + encodeURIComponent(care.equipment)
-        + '&brandName=' + encodeURIComponent(name) + '&chineseName=' + encodeURIComponent(chineseName || '')
-        + '&sessionKey=' + encodeURIComponent(app.globalData.sessionKey || '');
-      util.performWebRequest(url, null).then((brandList) => {
-        const patch = care.equipment === '单板' ? { boardBrandList: brandList || [] } : { skiBrandList: brandList || [] };
+      data.addCareBrandPromise(care.equipment, name, chineseName, app.globalData.sessionKey).then((result) => {
+        const brandList = (result && result.brands) || [];
+        const patch = care.equipment === '单板' ? { boardBrandList: brandList } : { skiBrandList: brandList };
         that.setData({ ...patch, 'addBrand.show': false });
+        brandMatch.notifyAlias(result);
         const latest = that.data.displayCares[cidx] || care;
         const prevBrand = equipDiff.normalizeText(latest && latest.brand);
-        const added = (brandList || []).find((b) => b.brand_name === name);
-        const newBrand = added ? added.displayedName : (name + '/' + (chineseName || ''));
+        const newBrand = brandMatch.addedText(result, name, chineseName);
         const nextBrand = equipDiff.normalizeText(newBrand);
         if (prevBrand === nextBrand) return;
         const equipId = Number(latest && latest.member_equipment_id) || 0;
@@ -1055,9 +1056,7 @@ Component({
         if (equipId > 0 && !locked) {
           that._maybePromptEquipEditChoice(cidx, 'brand', prevBrand, nextBrand);
         }
-      }).catch(() => {
-        wx.showToast({ title: '新增品牌失败', icon: 'none' });
-      });
+      }).catch(brandMatch.notifyAddFailure);
     },
     onFieldBlur(e) {
       const cidx = Number(e.currentTarget.dataset.cidx);

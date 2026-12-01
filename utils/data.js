@@ -1,5 +1,6 @@
 const util = require('./util.js')
 const adminAssistant = require('./adminAssistant.js')
+const brandMatch = require('./brand_match.js')
 const app = getApp()
 //获取租赁套餐列表
 const getPackageListPromise = function (shop, fallbackExperience) {
@@ -739,6 +740,26 @@ const getEquipBrandsPromise = function (type) {
     })
   })
 }
+// 品牌列表页（管理员菜单「【养护】品牌列表」）
+const brandUrl = function (action, query, sessionKey) {
+  return app.globalData.requestPrefix + 'Brand/' + action + '?' + (query ? query + '&' : '')
+    + 'sessionKey=' + encodeURIComponent(sessionKey || '')
+}
+const getBrandAdminListPromise = function (type, sessionKey) {
+  return util.performWebRequest(brandUrl('GetBrandAdminList', 'type=' + encodeURIComponent(type), sessionKey), undefined)
+}
+const renameBrandPromise = function (id, brandName, chineseName, sessionKey) {
+  return util.performWebRequest(brandUrl('RenameBrand', '', sessionKey), { id: id, brandName: brandName, chineseName: chineseName })
+}
+const setBrandHiddenPromise = function (id, hidden, sessionKey) {
+  return util.performWebRequest(brandUrl('SetBrandHidden', '', sessionKey), { id: id, hidden: hidden })
+}
+const previewBrandMergePromise = function (fromId, toId, sessionKey) {
+  return util.performWebRequest(brandUrl('PreviewMerge', 'fromId=' + fromId + '&toId=' + toId, sessionKey), undefined)
+}
+const mergeBrandPromise = function (fromId, toId, sessionKey) {
+  return util.performWebRequest(brandUrl('MergeBrand', '', sessionKey), { fromId: fromId, toId: toId })
+}
 // 图片显示域名：2026-10-03 起上传文件统一存 AWS S3，经 CloudFront 用 img.snowmeet.top 对外。
 // 库里存的是 /upload/... 相对路径，显示时拼这个前缀。上传仍然走 API（requestPrefix），由服务端写进 S3。
 const IMAGE_HOST = 'https://img.snowmeet.top'
@@ -1102,8 +1123,23 @@ const updateCareBrandPromise = function (type, brandName, chineseName, sessionKe
   var url = app.globalData.requestPrefix + 'Care/UpdateBrandByStaff?type=' + encodeURIComponent(type)
     + '&brandName=' + encodeURIComponent(brandName)
     + '&chineseName=' + encodeURIComponent(chineseName || '')
-    + '&sessionKey=' + sessionKey
+    + '&sessionKey=' + encodeURIComponent(sessionKey || '')
   return util.performWebRequest(url, undefined)
+}
+// 开单、订单详情、顾客装备、季卡、内部养护的「＋ 新增品牌」，返回 { used, aliasName, brands }
+const addCareBrandPromise = function (type, brandName, chineseName, sessionKey) {
+  var url = app.globalData.requestPrefix + 'Care/AddBrandByStaff?type=' + encodeURIComponent(type)
+    + '&brandName=' + encodeURIComponent(brandName)
+    + '&chineseName=' + encodeURIComponent(chineseName || '')
+    + '&sessionKey=' + encodeURIComponent(sessionKey || '')
+  return util.performWebRequest(url, undefined).catch(function (err) {
+    if (err !== 404) return Promise.reject(err)
+    // 后端退回旧版时没有这个接口：收起刚弹的 404，改用旧接口，手动新增还能用
+    wx.hideToast()
+    return updateCareBrandPromise(type, brandName, chineseName, sessionKey).then(function (brands) {
+      return { used: brandMatch.findBrand(brands, brandName), aliasName: null, brands: brands }
+    })
+  })
 }
 // 店员生成扫码二维码（顾客扫码核销身份用）
 const createScanQrCodeByStaffPromise = function (code, scene, purpose, sessionKey) {
@@ -2224,6 +2260,11 @@ module.exports = {
   confirmPayIdentityPromise,
   updateOrderWithDetailPromise,
   getEquipBrandsPromise,
+  getBrandAdminListPromise,
+  renameBrandPromise,
+  setBrandHiddenPromise,
+  previewBrandMergePromise,
+  mergeBrandPromise,
   uploadFilePromise,
   getCareOthersServicePromise,
   getMemberEquipmentsByStaffPromise,
@@ -2257,6 +2298,7 @@ module.exports = {
   veriCareFinishCodePromise,
   setCarePickImagePromise,
   updateCareBrandPromise,
+  addCareBrandPromise,
   createScanQrCodeByStaffPromise,
   createReceptCheckinByStaffPromise,
   getReceptCheckinByStaffPromise,
