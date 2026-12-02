@@ -1,0 +1,30 @@
+<!-- 选品牌弹层：输入首字母筛选，点一项选中 -->
+<van-popup show="{{show}}" position="bottom" round z-index="{{300}}" bind:close="onClose">
+  <view class="bp">
+    <view class="bp-head">
+      <text class="bp-title">{{title}}</text>
+      <view class="bp-close" catchtap="onClose">
+        <van-icon name="cross" size="18px" color="#6f7881"/>
+      </view>
+    </view>
+    <view class="bp-search">
+      <van-icon name="search" size="16px" color="#8a94a0"/>
+      <input class="bp-input" value="{{keyword}}" focus="{{focus}}" confirm-type="search"
+             placeholder="输入品牌首字母筛选，如 bur" placeholder-class="bp-placeholder"
+             bindinput="onInput"/>
+      <view wx:if="{{keyword}}" class="bp-clear" catchtap="onClear">
+        <van-icon name="clear" size="16px" color="#bfc7d1"/>
+      </view>
+    </view>
+    <scroll-view scroll-y class="bp-list">
+      <view wx:for="{{rows}}" wx:key="index"
+            class="bp-item {{item.picked ? 'bp-item--picked' : ''}}"
+            data-index="{{item.index}}" catchtap="onPick">
+        <text class="bp-item-name">{{item.name}}</text>
+        <van-icon wx:if="{{item.picked}}" name="success" size="16px" color="#006495"/>
+      </view>
+      <view wx:if="{{keyword && !rows.length}}" class="bp-empty">没有匹配的品牌</view>
+      <view wx:if="{{allowAdd}}" class="bp-item bp-item--add" catchtap="onAdd">＋ 新增品牌</view>
+    </scroll-view>
+  </view>
+</van-popup>

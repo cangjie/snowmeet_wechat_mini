@@ -16,6 +16,7 @@ var app = getApp()
 var util = require('../../utils/util.js')
 var data = require('../../utils/data.js')
 var brandMatch = require('../../utils/brand_match.js')
+var pickerBrands = require('../../utils/brand_filter.js').pickerBrands
 
 Page({
   data: {
@@ -29,14 +30,13 @@ Page({
     refunding: false,
     member: null,          // 仅店员模式下发：{ id, name, gender, cell, displayName }
     // 季卡绑定装备编辑（仅店员模式，季卡才显示）。录入方式与养护开单的装备信息一致：
-    // 类型双选按钮 + 品牌 picker（末项「＋ 新增品牌」）+ 长度数字输入
+    // 类型双选按钮 + 品牌（点开选品牌弹层，输入首字母筛选，末尾「＋ 新增品牌」）+ 长度数字输入
     equipType: '',
     equipBrand: '',
     equipScale: '',
     skiBrandList: [],      // 双板品牌字典（Care/GetBrands）
     boardBrandList: [],    // 单板品牌字典
-    brandListView: [],     // 当前类型的 picker 选项（末项固定是「＋ 新增品牌」）
-    brandIndex: 0,
+    brandPicker: { show: false, brands: [], selected: '', allowAdd: true },
     addBrand: { show: false, name: '', chineseName: '' },
     savingEquip: false,
     loading: true
@@ -64,7 +64,6 @@ Page({
       data.getEquipBrandsPromise('单板')
     ]).then(function (res) {
       that.setData({ skiBrandList: res[0] || [], boardBrandList: res[1] || [] })
-      that.refreshBrandView()
     }).catch(function () { })
   },
 
@@ -72,19 +71,6 @@ Page({
     if (equipType == '单板') return this.data.boardBrandList
     if (equipType == '双板') return this.data.skiBrandList
     return []
-  },
-
-  // 派生 picker 选项 + 选中下标。末项固定「＋ 新增品牌」，选中它走新增流程
-  refreshBrandView() {
-    var list = this.brandListFor(this.data.equipType)
-    var names = []
-    var index = 0
-    for (var i = 0; i < list.length; i++) {
-      names.push(list[i].displayedName)
-      if (list[i].displayedName == this.data.equipBrand) { index = i }
-    }
-    names.push('＋ 新增品牌')
-    this.setData({ brandListView: names, brandIndex: index })
   },
 
   getData() {
@@ -122,7 +108,6 @@ Page({
         refundAmountStr: (refund && refund.refundAmount > 0) ? util.showAmount(refund.refundAmount) : '',
         loading: false
       })
-      that.refreshBrandView()   // 品牌选中下标跟着新拉到的绑定值走
       if (card) {
         wx.setNavigationBarTitle({ title: card.card_name || '次卡使用明细' })
       }
@@ -144,19 +129,34 @@ Page({
       if (list[i].displayedName == this.data.equipBrand) { keep = this.data.equipBrand; break }
     }
     this.setData({ equipType: equipType, equipBrand: keep })
-    this.refreshBrandView()
   },
 
-  onBrandChange(e) {
-    var idx = Number(e.detail.value)
-    var list = this.brandListFor(this.data.equipType)
-    if (idx >= list.length) {
-      // 末项「＋ 新增品牌」
-      this.setData({ addBrand: { show: true, name: '', chineseName: '' } })
-      return
-    }
-    this.setData({ equipBrand: list[idx].displayedName, brandIndex: idx })
+  // 点「品牌」：弹出选品牌弹层，列当前类型的品牌（没选类型时不弹）
+  onBrandFieldTap() {
+    if (!this.data.equipType) return
+    this.setData({
+      brandPicker: {
+        show: true,
+        brands: pickerBrands(this.brandListFor(this.data.equipType)),
+        selected: this.data.equipBrand || '',
+        allowAdd: true
+      }
+    })
   },
+
+  onBrandPicked(e) {
+    var picked = this.data.brandPicker.brands[Number(e.detail.index)]
+    this.setData({ 'brandPicker.show': false })
+    if (!picked) return
+    this.setData({ equipBrand: picked.displayedName })
+  },
+
+  // 弹层末尾的「＋ 新增品牌」
+  onBrandPickerAdd() {
+    this.setData({ 'brandPicker.show': false, addBrand: { show: true, name: '', chineseName: '' } })
+  },
+
+  onBrandPickerClose() { this.setData({ 'brandPicker.show': false }) },
 
   onAddBrandInput(e) {
     this.setData({ ['addBrand.' + e.currentTarget.dataset.field]: e.detail.value })
@@ -184,7 +184,6 @@ Page({
       patch['addBrand.show'] = false
       patch.equipBrand = brandMatch.addedText(result, name, chineseName)
       that.setData(patch)
-      that.refreshBrandView()
       brandMatch.notifyAlias(result)
     }).catch(brandMatch.notifyAddFailure)
   },

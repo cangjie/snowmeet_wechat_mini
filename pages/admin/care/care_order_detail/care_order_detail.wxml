@@ -215,10 +215,9 @@
           <view class="kv-grid">
             <view class="kv-item">
               <text class="info-label">品牌</text>
-              <picker range="{{care.equipment === '双板' ? skiBrandList : boardBrandList}}" range-key="displayedName"
-                      value="{{care._brandIndex}}" data-cidx="{{cidx}}" bindchange="onBrandChange">
+              <view data-cidx="{{cidx}}" bindtap="onBrandFieldTap">
                 <view class="panel-input panel-picker-value">{{care.brand || '请选择品牌'}}</view>
-              </picker>
+              </view>
             </view>
             <view class="kv-item">
               <text class="info-label">长度(cm)</text>
@@ -553,6 +552,15 @@
       </scroll-view>
     </view>
   </van-popup>
+
+  <!-- 选品牌弹层：输入首字母筛选 -->
+  <brand-picker show="{{brandPicker.show}}"
+                brands="{{brandPicker.brands}}"
+                selected="{{brandPicker.selected}}"
+                allowAdd="{{brandPicker.allowAdd}}"
+                bind:select="onBrandPicked"
+                bind:add="onBrandPickerAdd"
+                bind:close="onBrandPickerClose"/>
 
   <!-- 新增品牌 -->
   <van-popup show="{{addBrand.show}}" position="center" round custom-style="width: 560rpx;" bind:close="onAddBrandCancel">

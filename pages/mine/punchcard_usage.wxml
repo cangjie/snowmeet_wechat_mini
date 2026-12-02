@@ -57,12 +57,11 @@
     </view>
     <view class="fgroup">
       <text class="fl">品牌</text>
-      <picker class="fi-wrap" range="{{brandListView}}" value="{{brandIndex}}"
-              disabled="{{!equipType}}" bindchange="onBrandChange">
+      <view class="fi-wrap" bindtap="onBrandFieldTap">
         <view class="fi fi--picker {{equipBrand ? '' : 'fi--placeholder'}}">
           {{equipBrand || (equipType ? '点此选择品牌' : '先选装备类型')}}
         </view>
-      </picker>
+      </view>
     </view>
     <view class="fgroup">
       <text class="fl">长度 (cm)</text>
@@ -73,6 +72,15 @@
       {{savingEquip ? '保存中…' : '保存装备信息'}}
     </view>
   </view>
+
+  <!-- 选品牌弹层：输入首字母筛选 -->
+  <brand-picker show="{{brandPicker.show}}"
+                brands="{{brandPicker.brands}}"
+                selected="{{brandPicker.selected}}"
+                allowAdd="{{brandPicker.allowAdd}}"
+                bind:select="onBrandPicked"
+                bind:add="onBrandPickerAdd"
+                bind:close="onBrandPickerClose"/>
 
   <!-- 新增品牌：品牌库里没有的牌子当场加，加完直接选中（与养护开单同一接口同一行为） -->
   <van-popup show="{{addBrand.show}}" position="center" round custom-style="width: 560rpx;" bind:close="onAddBrandCancel">

@@ -73,14 +73,18 @@ function openCreate(t, fake) {
   page.onLoad();
   return { page, toasts, asked, added, sent };
 }
-const pick = (page, i, index) => page.brandChange({ currentTarget: { dataset: { i } }, detail: { value: String(index) } });
+// 点第 i 件装备的品牌弹出选品牌弹层，再点其中第 index 个品牌
+const pick = (page, i, index) => { page.brandTap(tap({ i })); page.brandPicked({ detail: { index } }); };
+// 点第 i 件装备的品牌，再点弹层末尾的「＋ 新增品牌」
+const pickAdd = (page, i) => { page.brandTap(tap({ i })); page.brandPickerAdd(); };
+const names = list => list.map(b => b.displayedName);
 const typeInto = (page, field, value) => page.addBrandInput({ currentTarget: { dataset: { field } }, detail: { value } });
 
 test('选类型后列出该类型品牌_改类型清掉品牌', async t => {
   const { page, asked } = openCreate(t);
   page.equip(tap({ i: 0, value: '单板' }));
   await settle();
-  assert.deepEqual(page.data.boardBrandView, ['Burton/伯顿', '＋ 新增品牌']);
+  assert.deepEqual(names(page.data.boardBrandList), ['Burton/伯顿']);
   pick(page, 0, 0);
   assert.equal(page.data.items[0].brand, 'Burton/伯顿');
   // 再点一下同一个类型：品牌保留，列表不重复拉
@@ -91,7 +95,7 @@ test('选类型后列出该类型品牌_改类型清掉品牌', async t => {
   page.equip(tap({ i: 0, value: '双板' }));
   await settle();
   assert.equal(page.data.items[0].brand, '');
-  assert.deepEqual(page.data.skiBrandView, ['Atomic/阿托米克', '＋ 新增品牌']);
+  assert.deepEqual(names(page.data.skiBrandList), ['Atomic/阿托米克']);
   assert.deepEqual(asked, ['单板', '双板']);
 });
 
@@ -100,10 +104,10 @@ test('品牌列表没拉到时，再点一下类型会重新拉', async t => {
   const { page } = openCreate(t, { getEquipBrandsPromise: async () => { calls++; if (calls === 1) throw 'x'; return BOARDS.slice(); } });
   page.equip(tap({ i: 0, value: '单板' }));
   await settle();
-  assert.deepEqual(page.data.boardBrandView, ['＋ 新增品牌']);
+  assert.deepEqual(page.data.boardBrandList, []);
   page.equip(tap({ i: 0, value: '单板' }));
   await settle();
-  assert.deepEqual(page.data.boardBrandView, ['Burton/伯顿', '＋ 新增品牌']);
+  assert.deepEqual(names(page.data.boardBrandList), ['Burton/伯顿']);
 });
 
 test('选品牌写进提交内容', async t => {
@@ -122,7 +126,7 @@ test('新增品牌后选中', async t => {
   page.add();
   page.equip(tap({ i: 1, value: '单板' }));
   await settle();
-  pick(page, 1, 1);
+  pickAdd(page, 1);
   assert.equal(page.data.addBrand.show, true);
   assert.equal(page.data.items[1].brand, '');
   page.confirmAddBrand();
@@ -140,7 +144,7 @@ test('新增品牌后选中', async t => {
   assert.equal(page.data.items[1].brand, 'Nitro/尼卓');
   assert.equal(page.data.items[0].brand, '');
   assert.equal(page.data.addBrand.show, false);
-  assert.deepEqual(page.data.boardBrandView, ['Burton/伯顿', 'Nitro/尼卓', '＋ 新增品牌']);
+  assert.deepEqual(names(page.data.boardBrandList), ['Burton/伯顿', 'Nitro/尼卓']);
   assert.ok(!toasts.some(x => /现在用/.test(x)));
 });
 
@@ -151,7 +155,7 @@ test('内部开单新增品牌时输入旧名字：选中现在的品牌并提�
   });
   page.equip(tap({ i: 0, value: '单板' }));
   await settle();
-  pick(page, 0, 1);
+  pickAdd(page, 0);
   typeInto(page, 'name', 'Nitr0');
   page.confirmAddBrand();
   await settle();
@@ -169,9 +173,10 @@ test('内部开单新增品牌时输入旧名字：选中现在的品牌并提�
 test('没选类型不能选品牌', async t => {
   const { page, toasts, asked } = openCreate(t);
   page.needType();
-  pick(page, 0, 0);
+  page.brandTap(tap({ i: 0 }));
   assert.deepEqual(toasts, ['请先选择装备类型', '请先选择装备类型']);
   assert.equal(page.data.items[0].brand, '');
+  assert.equal(page.data.brandPicker.show, false);
   assert.equal(page.data.addBrand.show, false);
   assert.deepEqual(asked, []);
 });
@@ -179,9 +184,55 @@ test('没选类型不能选品牌', async t => {
 test('内部开单页面：品牌用选择器不再手输，事件都接到了方法上', t => {
   const wxml = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'pages/careadmin/internal_create/internal_create.wxml'), 'utf8');
   assert.doesNotMatch(wxml, /data-key="brand"/);
-  assert.match(wxml, /<picker[^>]*bindchange="brandChange"/);
+  // 品牌改用选品牌弹层（输入首字母筛选），不再用滚动选择框
+  assert.doesNotMatch(wxml, /<picker\b/);
+  assert.match(wxml, /bindtap="brandTap"/);
+  assert.match(wxml, /<brand-picker[^>]*bind:select="brandPicked"[^>]*bind:add="brandPickerAdd"[^>]*bind:close="brandPickerClose"/);
+  assert.equal(JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'pages/careadmin/internal_create/internal_create.json'), 'utf8')).usingComponents['brand-picker'], '/components/brand_picker/brand_picker');
   const { page } = openCreate(t);
-  const handlers = [...wxml.matchAll(/(?:bind|catch)(?:tap|input|touchmove|change)="(\w+)"/g)].map(m => m[1]);
+  const handlers = [...wxml.matchAll(/(?:bind|catch)(?:tap|input|touchmove|change)="(\w+)"/g), ...wxml.matchAll(/bind:(?:select|add|close)="(\w+)"/g)].map(m => m[1]);
   for (const name of handlers) assert.equal(typeof page[name], 'function', name);
-  for (const name of ['needType', 'brandChange', 'addBrandInput', 'confirmAddBrand', 'closeAddBrand']) assert.ok(handlers.includes(name), name + ' 没有绑定');
+  for (const name of ['needType', 'brandTap', 'brandPicked', 'brandPickerAdd', 'brandPickerClose', 'addBrandInput', 'confirmAddBrand', 'closeAddBrand']) assert.ok(handlers.includes(name), name + ' 没有绑定');
+});
+
+test('内部开单点品牌：弹出选品牌弹层，列该件装备类型的品牌，已选的打勾，末尾有「＋ 新增品牌」', async t => {
+  const { page } = openCreate(t);
+  page.equip(tap({ i: 0, value: '单板' }));
+  await settle();
+  page.brandTap(tap({ i: 0 }));
+  assert.equal(page.data.brandPicker.show, true);
+  assert.equal(page.data.brandPicker.allowAdd, true);
+  assert.deepEqual(names(page.data.brandPicker.brands), ['Burton/伯顿']);
+  assert.equal(page.data.brandPicker.selected, '');
+  page.brandPicked({ detail: { index: 0 } });
+  assert.equal(page.data.brandPicker.show, false);
+  page.brandTap(tap({ i: 0 }));
+  assert.equal(page.data.brandPicker.selected, 'Burton/伯顿');
+});
+
+test('内部开单有两件装备时：弹层选的品牌写到点开它的那一件上；点遮罩关掉不改', async t => {
+  const { page } = openCreate(t);
+  page.add();
+  page.equip(tap({ i: 0, value: '单板' }));
+  page.equip(tap({ i: 1, value: '双板' }));
+  await settle();
+  pick(page, 1, 0);
+  assert.equal(page.data.items[1].brand, 'Atomic/阿托米克');
+  assert.equal(page.data.items[0].brand, '');
+  page.brandTap(tap({ i: 0 }));
+  page.brandPickerClose();
+  assert.equal(page.data.brandPicker.show, false);
+  assert.equal(page.data.items[0].brand, '');
+});
+
+test('内部开单在弹层里点「＋ 新增品牌」：弹层关掉，新增品牌框对着点开它的那件装备和类型', async t => {
+  const { page } = openCreate(t);
+  page.add();
+  page.equip(tap({ i: 1, value: '单板' }));
+  await settle();
+  pickAdd(page, 1);
+  assert.equal(page.data.brandPicker.show, false);
+  assert.equal(page.data.addBrand.show, true);
+  assert.equal(page.data.addBrand.index, 1);
+  assert.equal(page.data.addBrand.equipment, '单板');
 });

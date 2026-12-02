@@ -86,13 +86,9 @@
               <view class="kv-row">
                 <view class="kv-cell">
                   <text class="kv-label">品牌</text>
-                  <picker range="{{care._brandListView}}"
-                          disabled="{{!care.equipment || care.card_equip_lock}}"
-                          value="{{care._brandIndex || 0}}"
-                          data-cidx="{{cidx}}"
-                          bindchange="onBrandChange">
+                  <view data-cidx="{{cidx}}" bindtap="onBrandFieldTap">
                     <view class="kv-picker-text {{care.card_equip_lock ? 'kv-text--locked' : ''}}">{{care.brand || (care.equipment ? '点此选择品牌' : '先选装备类型')}}</view>
-                  </picker>
+                  </view>
                 </view>
                 <view class="kv-cell">
                   <text class="kv-label">长度 (cm)</text>
@@ -367,8 +363,8 @@
     </view>
   </view>
 
-  <!-- 新增品牌 modal -->
-  <van-popup show="{{addBrand.show}}" position="center" round custom-style="width: 560rpx;" bind:close="onAddBrandCancel">
+  <!-- 新增品牌 modal（层级要高过「选择该会员的装备」弹层，从那里点「＋ 新增品牌」时不能被它盖住） -->
+  <van-popup show="{{addBrand.show}}" position="center" round custom-style="width: 560rpx;" z-index="400" bind:close="onAddBrandCancel">
     <view class="amount-modal">
       <view class="amount-modal-title">新增品牌</view>
       <view class="brand-modal-body">
@@ -447,11 +443,9 @@
         <view class="kv-row">
           <view class="kv-cell">
             <text class="kv-label">品牌</text>
-            <picker range="{{historyModal.brandListView}}"
-                    value="{{historyModal.brandIndex || 0}}"
-                    bindchange="onHistoryBrandChange">
+            <view bindtap="onHistoryBrandTap">
               <view class="kv-picker-text">{{historyModal.brand || '点此选择品牌'}}</view>
-            </picker>
+            </view>
           </view>
           <view class="kv-cell">
             <text class="kv-label">长度 (cm)</text>
@@ -474,6 +468,15 @@
       </view>
     </view>
   </van-popup>
+
+  <!-- 选品牌弹层：开单页每套装备的品牌、会员装备弹层里录入新装备的品牌共用；输入首字母筛选 -->
+  <brand-picker show="{{brandPicker.show}}"
+                brands="{{brandPicker.brands}}"
+                selected="{{brandPicker.selected}}"
+                allowAdd="{{brandPicker.allowAdd}}"
+                bind:select="onBrandPicked"
+                bind:add="onBrandPickerAdd"
+                bind:close="onBrandPickerClose"/>
 
   <!-- 已选旧装备修改品牌/长度/序列号后的立即确认弹窗：另存为新装备 vs 更新旧装备 -->
   <van-popup show="{{equipChangeModal.show}}" position="center" round closeable close-on-click-overlay="{{ false }}" custom-style="width: 600rpx;" z-index="1100" bind:close="onEquipChangeCancel">

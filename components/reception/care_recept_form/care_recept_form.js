@@ -16,6 +16,7 @@ const cardRules = require('../../../utils/careCardSale.js');
 const bestBenefit = require('../../../utils/care_best_benefit.js');
 const equipDiff = require('../../../utils/member_equipment_diff.js');
 const brandMatch = require('../../../utils/brand_match.js');
+const { pickerBrands } = require('../../../utils/brand_filter.js');
 
 // 与 data.js uploadFilePromise 的上传域名保持一致（文件落在处理上传那台服务器的磁盘）
 const UPLOAD_HOST = data.IMAGE_HOST;
@@ -220,14 +221,17 @@ Component({
     skiOthersService: [],
     boardOthersService: [],
     // 新增品牌 inline 表单
-    addBrand: { show: false, cidx: -1, name: '', chineseName: '' },
+    // source：从哪里点的「新增品牌」。'care' 是装备卡片上的品牌（新增后改订单上的装备），'history' 是「选择该会员的装备」弹层里录入新装备的品牌（新增后只填进弹层的品牌框）
+    addBrand: { show: false, cidx: -1, source: '', name: '', chineseName: '' },
     // 金额输入 modal（附加费 / 减免，复用租赁的 amount-modal 样式）
     amountModal: { show: false, title: '', placeholder: '', value: '', cidx: -1, field: '' },
     // 优惠券/会员卡弹层
     ticketPopup: { show: false, cidx: -1, selectedCode: null, selectedCardId: null, selectedCoachCardId: null, disabledCodes: [], tier: '', commonCharge: 0, urgent: 0 },
     // 会员装备选择弹层：会员选定装备类型后，从其名下装备列表读取同类型装备供选择；
     // 也可在弹层里填写新装备（下单提交时自动加入该会员装备列表）
-    historyModal: { show: false, cidx: -1, equip: '', list: [], brandListView: [], brandIndex: null, brand: '', scale: '', serials: '' },
+    historyModal: { show: false, cidx: -1, equip: '', list: [], brand: '', scale: '', serials: '' },
+    // 选品牌弹层：source 'care' 是开单页每套装备上的品牌，'history' 是「选择该会员的装备」弹层里录入新装备的品牌
+    brandPicker: { show: false, source: '', cidx: -1, brands: [], selected: '', allowAdd: false },
     // 已选旧装备修改品牌/长度/序列号后的立即确认弹窗（另存为新装备 vs 更新旧装备）
     equipChangeModal: { show: false, cidx: -1, equipId: 0, field: '', prevValue: '', prevDiffSerial: false, equipSummary: '', changeLine: '' },
     expandedMap: {},
@@ -397,12 +401,6 @@ Component({
         titleParts.push(care.equipment || '待选类型');
         if (brandDisp) titleParts.push(brandDisp);
         if (care.scale) titleParts.push(care.scale + 'cm');
-        // 品牌 picker 选中下标
-        const brandList = that._brandListFor(care);
-        let brandIndex = null;
-        for (let i = 0; i < brandList.length; i++) {
-          if (brandList[i].displayedName === care.brand) { brandIndex = i; break; }
-        }
         // 其它服务选中态：WXML 不支持方法调用，预置 on 布尔标记
         const memoArr = (care.repair_memo || '').split(',').filter((s) => s !== '');
         const othersView = that._othersServiceFor(care).map((name) => ({
@@ -434,8 +432,6 @@ Component({
           _cardOpenHint: cardOpenHint,
           _title: titleParts.join(' · '),
           _svcChipsView: that._svcChips(care),
-          _brandIndex: brandIndex,
-          _brandListView: brandList.map((b) => b.displayedName).concat(['＋ 新增品牌']),
           _othersView: othersView,
           _commonChargeStr: util.showAmount(care.common_charge || 0),
           _repairChargeStr: String(care.repair_charge || 0),
@@ -929,11 +925,10 @@ Component({
           _photoUrl: uploadUrl(it.photoUrl),
           _photoPreviewUrl: uploadUrl(it.photoFullUrl || it.photoUrl),
         }));
-        const brandListView = that._brandListFor({ equipment: equip }).map((b) => b.displayedName);
         that.setData({
           historyModal: {
             show: true, cidx, equip, list: view,
-            brandListView, brandIndex: null, brand: '', scale: '', serials: '',
+            brand: '', scale: '', serials: '',
           },
         });
       }).catch(() => {}); // 查询失败静默降级为页面填写
@@ -964,10 +959,10 @@ Component({
       });
       this.setData({ 'historyModal.show': false });
     },
-    onHistoryBrandChange(e) {
-      const idx = Number(e.detail.value);
-      const name = this.data.historyModal.brandListView[idx];
-      this.setData({ 'historyModal.brandIndex': idx, 'historyModal.brand': name || '' });
+    // 「选择该会员的装备」弹层里点「品牌」：弹出选品牌弹层
+    onHistoryBrandTap() {
+      const m = this.data.historyModal;
+      this._openBrandPicker('history', m.cidx, this._brandListFor({ equipment: m.equip }), m.brand, true);
     },
     onHistoryScaleInput(e) {
       this.setData({ 'historyModal.scale': e.detail.value });
@@ -1001,18 +996,42 @@ Component({
       // 跳过：不改动已选内容，未选已有装备时保持作为新装备在表单录入
       this.setData({ 'historyModal.show': false });
     },
-    onBrandChange(e) {
+    // 开单页每套装备上点「品牌」：弹出选品牌弹层（没选装备类型、或限装备季卡已锁定时不响应）
+    onBrandFieldTap(e) {
       const cidx = Number(e.currentTarget.dataset.cidx);
-      const idx = Number(e.detail.value);
       const care = this.data.displayCares[cidx];
-      const brandList = this._brandListFor(care);
-      if (idx >= brandList.length) {
-        // 最后一项「＋ 新增品牌」
-        this.setData({ addBrand: { show: true, cidx, name: '', chineseName: '' } });
+      if (!care || !care.equipment || care.card_equip_lock) return;
+      this._openBrandPicker('care', cidx, this._brandListFor(care), care.brand, true);
+    },
+    _openBrandPicker(source, cidx, brandList, selected, allowAdd) {
+      this.setData({
+        brandPicker: {
+          show: true, source, cidx, allowAdd,
+          selected: selected || '',
+          brands: pickerBrands(brandList),
+        },
+      });
+    },
+    onBrandPickerClose() {
+      this.setData({ 'brandPicker.show': false });
+    },
+    // 弹层末尾的「＋ 新增品牌」
+    onBrandPickerAdd() {
+      const { source, cidx } = this.data.brandPicker;
+      this.setData({ 'brandPicker.show': false, addBrand: { show: true, cidx, source, name: '', chineseName: '' } });
+    },
+    onBrandPicked(e) {
+      const { source, cidx, brands } = this.data.brandPicker;
+      const picked = brands[Number(e.detail.index)];
+      this.setData({ 'brandPicker.show': false });
+      if (!picked) return;
+      if (source === 'history') {
+        this.setData({ 'historyModal.brand': picked.displayedName });
         return;
       }
+      const care = this.data.displayCares[cidx];
       const prevBrand = equipDiff.normalizeText(care && care.brand);
-      const newBrand = brandList[idx].displayedName;
+      const newBrand = picked.displayedName;
       const nextBrand = equipDiff.normalizeText(newBrand);
       if (prevBrand === nextBrand) return;
       const equipId = Number(care && care.member_equipment_id) || 0;
@@ -1031,7 +1050,8 @@ Component({
     },
     onAddBrandConfirm() {
       const that = this;
-      const { cidx } = this.data.addBrand;
+      const { cidx, source } = this.data.addBrand;
+      const fromHistory = source === 'history';
       const name = brandMatch.trimText(this.data.addBrand.name);
       const chineseName = brandMatch.trimText(this.data.addBrand.chineseName);
       if (!name) {
@@ -1039,12 +1059,19 @@ Component({
         return;
       }
       const care = this.data.displayCares[cidx];
-      if (!care || !care.equipment) return;
-      data.addCareBrandPromise(care.equipment, name, chineseName, app.globalData.sessionKey).then((result) => {
+      // 录入弹层里新增：按弹层选的装备类型；装备卡片上新增：按那套装备的类型
+      const equipment = fromHistory ? this.data.historyModal.equip : (care && care.equipment);
+      if (!care || !equipment) return;
+      data.addCareBrandPromise(equipment, name, chineseName, app.globalData.sessionKey).then((result) => {
         const brandList = (result && result.brands) || [];
-        const patch = care.equipment === '单板' ? { boardBrandList: brandList } : { skiBrandList: brandList };
+        const patch = equipment === '单板' ? { boardBrandList: brandList } : { skiBrandList: brandList };
         that.setData({ ...patch, 'addBrand.show': false });
         brandMatch.notifyAlias(result);
+        if (fromHistory) {
+          // 只填进录入弹层的品牌框，要点「确认新装备」才写到订单上
+          that.setData({ 'historyModal.brand': brandMatch.addedText(result, name, chineseName) });
+          return;
+        }
         const latest = that.data.displayCares[cidx] || care;
         const prevBrand = equipDiff.normalizeText(latest && latest.brand);
         const newBrand = brandMatch.addedText(result, name, chineseName);

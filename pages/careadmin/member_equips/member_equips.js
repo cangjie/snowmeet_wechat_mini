@@ -5,6 +5,7 @@ const data = require('../../../utils/data.js');
 const util = require('../../../utils/util.js');
 const equipDiff = require('../../../utils/member_equipment_diff.js');
 const brandMatch = require('../../../utils/brand_match.js');
+const { pickerBrands } = require('../../../utils/brand_filter.js');
 
 const UPLOAD_HOST = data.IMAGE_HOST;
 
@@ -39,8 +40,6 @@ Page({
       id: 0,
       equipment: '双板',
       brand: '',
-      brandIndex: -1,
-      brandListView: [],
       scale: '',
       diffSerial: false,
       serials: '',
@@ -52,6 +51,9 @@ Page({
       uploading: false,
       saving: false,
     },
+
+    // 选品牌弹层（输入首字母筛选）
+    brandPicker: { show: false, brands: [], selected: '', allowAdd: true },
 
     addBrand: {
       show: false,
@@ -91,9 +93,6 @@ Page({
         skiBrandList: ski || [],
         boardBrandList: board || [],
       });
-      if (this.data.editor.show) {
-        this._syncEditorBrandList(this.data.editor.equipment, this.data.editor.brand);
-      }
     });
   },
 
@@ -157,35 +156,14 @@ Page({
   },
 
   /* ---------- 新增 / 编辑 ---------- */
-  _brandViewFor(equipment, selectedBrand) {
-    const list = equipment === '单板' ? (this.data.boardBrandList || []) : (this.data.skiBrandList || []);
-    const brandListView = list.map((b) => b.displayedName).concat(['＋ 新增品牌']);
-    let brandIndex = -1;
-    for (let i = 0; i < list.length; i++) {
-      if (list[i].displayedName === selectedBrand) { brandIndex = i; break; }
-    }
-    return { brandListView, brandIndex };
-  },
-
-  _syncEditorBrandList(equipment, selectedBrand) {
-    const { brandListView, brandIndex } = this._brandViewFor(equipment, selectedBrand);
-    this.setData({
-      'editor.brandListView': brandListView,
-      'editor.brandIndex': brandIndex,
-    });
-  },
-
   onOpenCreate() {
     const equip = this.data.tab === '单板' ? '单板' : '双板';
-    const { brandListView, brandIndex } = this._brandViewFor(equip, '');
     this.setData({
       editor: {
         show: true,
         id: 0,
         equipment: equip,
         brand: '',
-        brandIndex,
-        brandListView,
         scale: '',
         diffSerial: false,
         serials: '',
@@ -206,15 +184,12 @@ Page({
     if (!item) return;
     const equip = item.equipment === '单板' ? '单板' : '双板';
     const split = equipDiff.splitSerials(item.serials);
-    const { brandListView, brandIndex } = this._brandViewFor(equip, item.brand || '');
     this.setData({
       editor: {
         show: true,
         id: item.id,
         equipment: equip,
         brand: item.brand || '',
-        brandIndex,
-        brandListView,
         scale: item.scale || '',
         diffSerial: equip === '双板' ? split.diff : false,
         serials: equip === '双板' && split.diff ? '' : split.serials,
@@ -237,12 +212,9 @@ Page({
   onEditorEquipTap(e) {
     const equip = e.currentTarget.dataset.equip;
     if (!equip || equip === this.data.editor.equipment) return;
-    const { brandListView } = this._brandViewFor(equip, '');
     const patch = {
       'editor.equipment': equip,
       'editor.brand': '',
-      'editor.brandIndex': -1,
-      'editor.brandListView': brandListView,
     };
     if (equip === '单板' && this.data.editor.diffSerial) {
       patch['editor.diffSerial'] = false;
@@ -253,19 +225,27 @@ Page({
     this.setData(patch);
   },
 
-  onEditorBrandChange(e) {
-    const idx = Number(e.detail.value);
-    const list = this.data.editor.equipment === '单板' ? this.data.boardBrandList : this.data.skiBrandList;
-    if (idx >= list.length) {
-      this.setData({ addBrand: { show: true, name: '', chineseName: '' } });
-      return;
-    }
-    const chosen = list[idx];
-    if (!chosen) return;
-    this.setData({
-      'editor.brand': chosen.displayedName,
-      'editor.brandIndex': idx,
-    });
+  // 点「品牌」：弹出选品牌弹层，列当前装备类型的品牌
+  onBrandFieldTap() {
+    const editor = this.data.editor;
+    const list = editor.equipment === '单板' ? this.data.boardBrandList : this.data.skiBrandList;
+    this.setData({ brandPicker: { show: true, brands: pickerBrands(list), selected: editor.brand || '', allowAdd: true } });
+  },
+
+  onBrandPicked(e) {
+    const picked = this.data.brandPicker.brands[Number(e.detail.index)];
+    this.setData({ 'brandPicker.show': false });
+    if (!picked) return;
+    this.setData({ 'editor.brand': picked.displayedName });
+  },
+
+  // 弹层末尾的「＋ 新增品牌」
+  onBrandPickerAdd() {
+    this.setData({ 'brandPicker.show': false, addBrand: { show: true, name: '', chineseName: '' } });
+  },
+
+  onBrandPickerClose() {
+    this.setData({ 'brandPicker.show': false });
   },
 
   onAddBrandInput(e) {
@@ -290,7 +270,6 @@ Page({
       const patch = equip === '单板' ? { boardBrandList: list } : { skiBrandList: list };
       this.setData({ ...patch, 'addBrand.show': false });
       const disp = brandMatch.addedText(result, trimName, chineseName);
-      this._syncEditorBrandList(equip, disp);
       this.setData({ 'editor.brand': disp });
       brandMatch.notifyAlias(result);
     }).catch(brandMatch.notifyAddFailure);

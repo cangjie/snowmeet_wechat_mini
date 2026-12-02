@@ -63,7 +63,6 @@ const PAGES = [
   {
     name: '订单详情页',
     keepsOldBrandWhenMissing: true,
-    tail: ['新增品牌'],
     run(t, input, server) {
       const toasts = globals(t)
       const page = loadPage('pages/admin/care/care_order_detail/care_order_detail.js', {
@@ -71,14 +70,13 @@ const PAGES = [
         addCareBrandPromise: fakeAdd(server)
       })
       page.data.skiBrandList = SKI.slice()
-      page.data.cares = [{ id: 7, equipment: '双板', brand: OLD_BRAND, _brandIndex: 0 }]
+      page.data.cares = [{ id: 7, equipment: '双板', brand: OLD_BRAND }]
       page.data.addBrand = Object.assign({ show: true, cidx: 0 }, input)
       page.onAddBrandConfirm()
       return {
         toasts,
         brand: () => page.data.cares[0].brand,
         names: () => page.data.skiBrandList.map((b) => b.displayedName),
-        pickedIndex: () => page.data.cares[0]._brandIndex,
         dialogOpen: () => page.data.addBrand.show
       }
     }
@@ -100,7 +98,6 @@ const PAGES = [
         toasts,
         brand: () => page.data.editor.brand,
         names: () => page.data.skiBrandList.map((b) => b.displayedName),
-        pickedIndex: () => page.data.editor.brandIndex,
         dialogOpen: () => page.data.addBrand.show
       }
     }
@@ -120,7 +117,6 @@ const PAGES = [
         toasts,
         brand: () => page.data.equipBrand,
         names: () => page.data.skiBrandList.map((b) => b.displayedName),
-        pickedIndex: () => page.data.brandIndex,
         dialogOpen: () => page.data.addBrand.show
       }
     }
@@ -128,7 +124,7 @@ const PAGES = [
 ]
 
 for (const p of PAGES) {
-  const listWith = (...brands) => SKI.concat(brands).map((b) => b.displayedName).concat(p.tail || [])
+  const listWith = (...brands) => SKI.concat(brands).map((b) => b.displayedName)
 
   test(`${p.name}：选中服务端实际用上的品牌，下拉列表换成返回的列表，不是旧名字就不提示`, async (t) => {
     const result = p.run(t, { name: ' yonex ', chineseName: '' }, () => answer(YONEX))
@@ -162,7 +158,6 @@ for (const p of PAGES) {
     await settle()
     assert.equal(result.brand(), 'ABBA/ABBA')
     assert.deepEqual(result.names(), listWith(ABBA))
-    if (result.pickedIndex) assert.equal(result.pickedIndex(), 1)
   })
 
   // 退回旧接口且列表里认不出时的兜底

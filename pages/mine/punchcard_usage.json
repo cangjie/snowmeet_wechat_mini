@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "次卡使用明细",
   "usingComponents": {
-    "van-popup": "@vant/weapp/popup/index"
+    "van-popup": "@vant/weapp/popup/index",
+    "brand-picker": "/components/brand_picker/brand_picker"
   }
 }

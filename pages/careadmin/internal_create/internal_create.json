@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"内部养护开单","usingComponents":{"shop-selector":"/components/shop_selector/shop_selector"}}
+{"navigationBarTitleText":"内部养护开单","usingComponents":{"shop-selector":"/components/shop_selector/shop_selector","brand-picker":"/components/brand_picker/brand_picker"}}

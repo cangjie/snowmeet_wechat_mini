@@ -5,6 +5,7 @@
     "van-popup": "@vant/weapp/popup/index",
     "van-swipe-cell": "@vant/weapp/swipe-cell/index",
     "van-uploader": "@vant/weapp/uploader/index",
-    "ticket-card-selector": "../ticket_card_selector/ticket_card_selector"
+    "ticket-card-selector": "../ticket_card_selector/ticket_card_selector",
+    "brand-picker": "../../brand_picker/brand_picker"
   }
 }

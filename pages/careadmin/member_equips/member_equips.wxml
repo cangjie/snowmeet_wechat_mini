@@ -85,12 +85,12 @@
         <!-- 品牌 -->
         <view class="field-group">
           <text class="field-label">品牌</text>
-          <picker range="{{editor.brandListView}}" value="{{editor.brandIndex >= 0 ? editor.brandIndex : 0}}" bindchange="onEditorBrandChange">
+          <view bindtap="onBrandFieldTap">
             <view class="field-input field-picker">
               <text class="{{editor.brand ? 'field-val' : 'field-ph'}}">{{editor.brand || '点击选择品牌'}}</text>
               <van-icon name="arrow-down" size="14px" color="#6f7881" />
             </view>
-          </picker>
+          </view>
         </view>
 
         <!-- 长度 -->
@@ -135,6 +135,15 @@
       </view>
     </view>
   </view>
+
+  <!-- 选品牌弹层：输入首字母筛选（盖在编辑层上面） -->
+  <brand-picker show="{{brandPicker.show}}"
+                brands="{{brandPicker.brands}}"
+                selected="{{brandPicker.selected}}"
+                allowAdd="{{brandPicker.allowAdd}}"
+                bind:select="onBrandPicked"
+                bind:add="onBrandPickerAdd"
+                bind:close="onBrandPickerClose"/>
 
   <!-- 新增品牌弹窗 -->
   <view wx:if="{{addBrand.show}}" class="mask mask--center" bindtap="onCloseAddBrand" catchtouchmove="noop">

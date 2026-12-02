@@ -2,13 +2,15 @@ const app = getApp();
 const util = require('../../../utils/util.js');
 const data = require('../../../utils/data.js');
 const brandMatch = require('../../../utils/brand_match.js');
-const ADD_BRAND = '＋ 新增品牌';
+const { pickerBrands } = require('../../../utils/brand_filter.js');
 function addBrandClosed() { return { show: false, index: 0, equipment: '', name: '', chineseName: '', saving: false }; }
 function item() { return { equipment: '', serials: '', brand: '', scale: '', edge: false, edgeDegree: '89', wax: false, machineWax: false, maintainBoard: false, unwax: false, repair: false, repairMemo: '', imageIds: [], images: [], uploading: false }; }
 function requestId() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }); }
 Page({
   data: { shop: '', items: [item()], saving: false,
-    boardBrandList: [], skiBrandList: [], boardBrandView: [ADD_BRAND], skiBrandView: [ADD_BRAND], addBrand: addBrandClosed() },
+    boardBrandList: [], skiBrandList: [], addBrand: addBrandClosed(),
+    // 选品牌弹层（输入首字母筛选）：index 是点开它的那件装备
+    brandPicker: { show: false, index: 0, brands: [], selected: '', allowAdd: true } },
   noop() {},
   onLoad() { this.requestId = requestId(); },
   shopSelected(e) { this.setData({ shop: e.detail.shop || '' }); },
@@ -20,23 +22,30 @@ Page({
     this.loadBrands(type);
   },
   brandsOf(type) { return type === '单板' ? this.data.boardBrandList : this.data.skiBrandList; },
-  setBrands(type, list) {
-    const prefix = type === '单板' ? 'board' : 'ski', brands = list || [];
-    this.setData({ [prefix + 'BrandList']: brands, [prefix + 'BrandView']: brands.map(b => b.displayedName).concat([ADD_BRAND]) });
-  },
+  setBrands(type, list) { this.setData({ [(type === '单板' ? 'board' : 'ski') + 'BrandList']: list || [] }); },
   // 没拉到过才拉：拉失败时再点一下类型就能重试
   loadBrands(type) {
     if (this.brandsOf(type).length) return;
     data.getEquipBrandsPromise(type).then(list => this.setBrands(type, list)).catch(() => {});
   },
   needType() { wx.showToast({ title: '请先选择装备类型', icon: 'none' }); },
-  brandChange(e) {
-    const i = Number(e.currentTarget.dataset.i), type = this.data.items[i].equipment;
-    if (!type) return this.needType();
-    const brand = this.brandsOf(type)[Number(e.detail.value)];
-    if (brand) this.setData({ [`items[${i}].brand`]: brand.displayedName });
-    else this.setData({ addBrand: Object.assign(addBrandClosed(), { show: true, index: i, equipment: type }) });
+  // 点「品牌」：弹出选品牌弹层，列这件装备类型的品牌
+  brandTap(e) {
+    const i = Number(e.currentTarget.dataset.i), x = this.data.items[i];
+    if (!x.equipment) return this.needType();
+    this.setData({ brandPicker: { show: true, index: i, brands: pickerBrands(this.brandsOf(x.equipment)), selected: x.brand || '', allowAdd: true } });
   },
+  brandPicked(e) {
+    const { index, brands } = this.data.brandPicker, picked = brands[Number(e.detail.index)];
+    this.setData({ 'brandPicker.show': false });
+    if (picked) this.setData({ [`items[${index}].brand`]: picked.displayedName });
+  },
+  // 弹层末尾的「＋ 新增品牌」
+  brandPickerAdd() {
+    const i = this.data.brandPicker.index;
+    this.setData({ 'brandPicker.show': false, addBrand: Object.assign(addBrandClosed(), { show: true, index: i, equipment: this.data.items[i].equipment }) });
+  },
+  brandPickerClose() { this.setData({ 'brandPicker.show': false }); },
   addBrandInput(e) { this.setData({ ['addBrand.' + e.currentTarget.dataset.field]: e.detail.value }); },
   // 请求没回来之前不能关：弹层挡着页面，装备顺序才不会变
   closeAddBrand() { if (!this.data.addBrand.saving) this.setData({ addBrand: addBrandClosed() }); },

@@ -13,6 +13,7 @@ const careOrderRows = require('../../../../utils/care_order_rows.js');
 const edgeLabel = require('../../../../utils/care_edge_label.js');
 const equipmentDiff = require('../../../../utils/member_equipment_diff.js');
 const brandMatch = require('../../../../utils/brand_match.js');
+const { pickerBrands } = require('../../../../utils/brand_filter.js');
 
 // 临时（用户 2026-11-25）：手头没有打印机没法测试，点「重新打印标签存根」按钮就算重新打印了（清掉「角度改过、标签没重打」）。
 // 有打印机后改成 false：状态只在 print-care 发出 printed（标签真的打完）时才清，见 onLabelPrinted。
@@ -74,6 +75,8 @@ Page({
     memoHistory: { show: false, loading: false, failed: false, title: '', subTitle: '', rows: [] },
     skiBrandList: [],
     boardBrandList: [],
+    // 选品牌弹层（输入首字母筛选）：cidx 是点开它的那套装备
+    brandPicker: { show: false, cidx: -1, brands: [], selected: '', allowAdd: true },
     printShow: false,
     printType: 'label',
     careToBePrinted: null,
@@ -127,15 +130,10 @@ Page({
 
   _loadBrandLists() {
     const that = this;
-    const addNewItem = (type) => ({
-      brand_type: type, brand_name: 'Add New', chinese_name: '新增品牌', origin: '', displayedName: '新增品牌',
-    });
     data.getEquipBrandsPromise('双板').then((list) => {
-      list.push(addNewItem('双板'));
       that.setData({ skiBrandList: list });
     }).catch(() => {});
     data.getEquipBrandsPromise('单板').then((list) => {
-      list.push(addNewItem('单板'));
       that.setData({ boardBrandList: list });
     }).catch(() => {});
   },
@@ -1568,18 +1566,11 @@ Page({
   onEditTap(e) {
     const cidx = this._careIdx(e);
     const care = this.data.cares[cidx];
-    // 品牌选中下标预派生（WXML 不能 indexOf）
-    const list = care.equipment === '双板' ? this.data.skiBrandList : this.data.boardBrandList;
-    let brandIndex = -1;
-    for (let i = 0; i < list.length; i++) {
-      if (list[i].displayedName === care.brand) { brandIndex = i; break; }
-    }
     const serials = care.serials || '';
     const diff = serials.indexOf('|') >= 0;
     const arr = serials.split('|');
     this.setData({
       ['cares[' + cidx + ']._editing']: true,
-      ['cares[' + cidx + ']._brandIndex']: brandIndex,
       ['cares[' + cidx + ']._diffSerial']: diff,
       ['cares[' + cidx + ']._leftSerial']: diff ? arr[0] : '',
       ['cares[' + cidx + ']._rightSerial']: diff && arr.length > 1 ? arr[1] : '',
@@ -1605,22 +1596,33 @@ Page({
     this.setData({ ['cares[' + cidx + '].' + field]: e.detail.value });
   },
 
-  onBrandChange(e) {
+  // 点「品牌」：弹出选品牌弹层，列这套装备类型的品牌
+  onBrandFieldTap(e) {
     const cidx = this._careIdx(e);
     const care = this.data.cares[cidx];
+    if (!care) return;
     const list = care.equipment === '双板' ? this.data.skiBrandList : this.data.boardBrandList;
-    const idx = parseInt(e.detail.value, 10);
-    const item = list[idx];
-    if (!item) return;
-    if (idx === list.length - 1) {
-      // 末项「新增品牌」→ 弹层
-      this.setData({ addBrand: { show: true, cidx, name: '', chineseName: '' } });
-      return;
-    }
     this.setData({
-      ['cares[' + cidx + '].brand']: item.displayedName,
-      ['cares[' + cidx + ']._brandIndex']: idx,
+      brandPicker: { show: true, cidx, brands: pickerBrands(list), selected: care.brand || '', allowAdd: true },
     });
+  },
+
+  onBrandPicked(e) {
+    const { cidx, brands } = this.data.brandPicker;
+    const picked = brands[Number(e.detail.index)];
+    this.setData({ 'brandPicker.show': false });
+    if (!picked || !this.data.cares[cidx]) return;
+    this.setData({ ['cares[' + cidx + '].brand']: picked.displayedName });
+  },
+
+  // 弹层末尾的「＋ 新增品牌」
+  onBrandPickerAdd() {
+    const { cidx } = this.data.brandPicker;
+    this.setData({ 'brandPicker.show': false, addBrand: { show: true, cidx, name: '', chineseName: '' } });
+  },
+
+  onBrandPickerClose() {
+    this.setData({ 'brandPicker.show': false });
   },
 
   onSerialDiffTap(e) {
@@ -1695,16 +1697,10 @@ Page({
         const brandList = ((result && result.brands) || []).slice();
         // 服务端实际用上的品牌；认不出时保留原来的品牌
         const used = result && result.used;
-        const usedIndex = used ? brandList.findIndex((b) => b.displayedName === used.displayedName) : -1;
-        brandList.push({
-          brand_type: care.equipment, brand_name: 'Add New', chinese_name: '新增品牌', origin: '', displayedName: '新增品牌',
-        });
         const brand = used ? used.displayedName : care.brand;
-        const brandIndex = usedIndex >= 0 ? usedIndex : care._brandIndex;
         const patch = { addBrand: { show: false, cidx: -1, name: '', chineseName: '' } };
         patch[care.equipment === '双板' ? 'skiBrandList' : 'boardBrandList'] = brandList;
         patch['cares[' + cidx + '].brand'] = brand;
-        patch['cares[' + cidx + ']._brandIndex'] = brandIndex;
         that.setData(patch);
         brandMatch.notifyAlias(result);
       })

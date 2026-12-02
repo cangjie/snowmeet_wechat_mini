@@ -12,6 +12,12 @@ const equipDiff = require('../utils/member_equipment_diff')
 const FORM = 'components/reception/care_recept_form/care_recept_form.js'
 const EQUIPS_PAGE = 'pages/careadmin/member_equips/member_equips.js'
 
+// 开单页选品牌：点品牌框弹出选品牌弹层，再点其中一项（index 是它在该类型品牌列表里的位置）
+function pickBrand(form, cidx, index) {
+  form.onBrandFieldTap({ currentTarget: { dataset: { cidx } } })
+  form.onBrandPicked({ detail: { index } })
+}
+
 const photo = (patch) => Object.assign({
   id: 0, care_id: 0, image_id: 99, status: 'success',
   url: 'https://img.test/cur.jpg', thumb: 'https://img.test/cur_t.jpg'
@@ -223,7 +229,7 @@ test('改长度失焦立即弹窗→选「更新旧装备」：状态条准确�
   assert.equal(form.data.displayCares[0]._equipEditChoice, 'update')
 
   // 继续修改品牌和序列号 -> 同一装备不再二次、三次弹窗，状态条累加显示真实修改项
-  form.onBrandChange({ currentTarget: { dataset: { cidx: 0 } }, detail: { value: 1 } })
+  pickBrand(form, 0, 1)
   assert.equal(form.data.equipChangeModal.show, false)
   form.onSerialBlur({ currentTarget: { dataset: { cidx: 0, side: 'left' } }, detail: { value: 'L999' } })
   assert.equal(form.data.equipChangeModal.show, false)
@@ -267,7 +273,7 @@ test('改序列号失焦立即弹窗→选「另存为新装备」：保留新�
   // 继续修改长度与品牌 -> 不重复弹窗
   form.onFieldBlur({ currentTarget: { dataset: { cidx: 0, field: 'scale' } }, detail: { value: '175' } })
   assert.equal(form.data.equipChangeModal.show, false)
-  form.onBrandChange({ currentTarget: { dataset: { cidx: 0 } }, detail: { value: 1 } })
+  pickBrand(form, 0, 1)
   assert.equal(form.data.equipChangeModal.show, false)
   await settle()
 
@@ -312,7 +318,7 @@ test('多件装备各自独立选择 + 草稿落库id变更不丢失选择，下
   await settle()
 
   // 第 1 件继续改品牌：不再二次弹窗
-  form.onBrandChange({ currentTarget: { dataset: { cidx: 0 } }, detail: { value: 1 } })
+  pickBrand(form, 0, 1)
   assert.equal(form.data.equipChangeModal.show, false)
 
   // 第 2 件改长度选「另存为新装备」：自动清空旧单板原序列号，互不影响第 1 件
@@ -351,7 +357,7 @@ test('未实际改值不弹窗；点关闭回滚原值与分左右状态并保�
   // 传原值均不弹窗
   form.onFieldBlur({ currentTarget: { dataset: { cidx: 0, field: 'scale' } }, detail: { value: ' 165 ' } })
   assert.equal(form.data.equipChangeModal.show, false)
-  form.onBrandChange({ currentTarget: { dataset: { cidx: 0 } }, detail: { value: 0 } })
+  pickBrand(form, 0, 0)
   assert.equal(form.data.equipChangeModal.show, false)
   form.onSerialBlur({ currentTarget: { dataset: { cidx: 0, side: 'left' } }, detail: { value: 'L100' } })
   assert.equal(form.data.equipChangeModal.show, false)
@@ -463,7 +469,8 @@ test('会员装备管理页：加载分类计数、新增/编辑/删除装备及
   // 新增一块单板
   page.onOpenCreate()
   assert.equal(page.data.editor.equipment, '单板')
-  page.onEditorBrandChange({ detail: { value: 0 } })
+  page.onBrandFieldTap()
+  page.onBrandPicked({ detail: { index: 0 } })
   page.onEditorScaleInput({ detail: { value: '158' } })
   page.onSaveEditor()
   await settle()
