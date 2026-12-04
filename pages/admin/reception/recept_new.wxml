@@ -8,7 +8,7 @@
 <view class="page-root">
 
   <!-- 顶栏：标题 = 业务名 + 开单。必须用 safe-nav-bar，自己画的顶栏会和手机状态栏重叠、返回键点不动 -->
-  <safe-nav-bar title="{{restaurantEditing ? '修改餐饮明细' : (restaurantAppending ? '餐饮追加' : bizLabel + '开单')}}" homeUrl="/pages/admin/reception/recept_scan" />
+  <safe-nav-bar title="{{restaurantEditing ? '修改餐饮明细' : (restaurantAppending ? '餐饮追加' : (careOrderEditing ? '修改养护订单' : bizLabel + '开单'))}}" homeUrl="/pages/admin/reception/recept_scan" />
 
   <!-- 顾客信息条（所有 bizType 共用，组件化） -->
   <reception-member-bar
@@ -41,6 +41,8 @@
       shop="{{shop}}"
       memberId="{{customer.memberId}}"
       cares="{{order.cares}}"
+      editingOrder="{{careOrderEditing}}"
+      initialUseDeposit="{{!!order.pay_with_deposit}}"
       newCardMode="{{careCardMode}}"
       cardPreview="{{careCardPreview}}"
       cardError="{{careCardError}}"

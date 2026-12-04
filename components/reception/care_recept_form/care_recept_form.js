@@ -193,6 +193,14 @@ Component({
       },
     },
     cares: { type: Array, value: [] },
+    editingOrder: { type: Boolean, value: false, observer() { this._refreshCares(); } },
+    initialUseDeposit: {
+      type: Boolean,
+      value: false,
+      observer(v) {
+        if (v && !this._depositUserToggled) this.setData({ useDeposit: true });
+      },
+    },
     cardPreview: { type: Object, value: null },
     cardError: { type: String, value: '' },
     cardBusy: { type: Boolean, value: false },
@@ -238,8 +246,8 @@ Component({
   },
   observers: {
     cares() { this._refreshCares(); },
-    'shop, memberId'() { this._scheduleAllCarePrices(); },
-    'hasCardSelection, cardBusy, cardSubmitted'() { this._scheduleOldCustomerTicket(); this._scheduleAllCarePrices(); },
+    'shop, memberId'() { this._scheduleAllCarePrices({ passive: true }); },
+    'hasCardSelection, cardBusy, cardSubmitted'() { this._scheduleOldCustomerTicket(); this._scheduleAllCarePrices({ passive: true }); },
   },
   lifetimes: {
     attached() {
@@ -348,6 +356,8 @@ Component({
       const raw = (this.data.cares || []).slice();
       const expandedMap = this.data.expandedMap || {};
       this.data.expandedMap = expandedMap;
+      const hasAnyExpanded = Object.keys(expandedMap).length > 0;
+      if (this.data.editingOrder) this._seedEditingBenefitChoices();
       const displayCares = raw.map((care, idx) => {
         if (!care.timeStamp) care.timeStamp = Date.now() + idx;
         const key = that._careKey(care, idx);
@@ -393,7 +403,7 @@ Component({
           }
         }
         if (expanded === undefined) {
-          expanded = !ev.ok;
+          expanded = !ev.ok || (that.data.editingOrder && idx === 0 && !hasAnyExpanded);
           if (expanded) expandedMap[key] = true;
         }
         const brandDisp = care.brand ? String(care.brand).split('/')[0] : '';
@@ -502,15 +512,18 @@ Component({
       work.then(done, done);
       return work;
     },
-    _scheduleCarePrice(cidx) {
+    _scheduleCarePrice(cidx, opts) {
       if (this._ticketAutoDetached || !this.data.shop || this.data.newCardMode || this.data.hasCardSelection
         || this.data.cardBusy || this.data.cardSubmitted) return;
       const care = this.data.displayCares[cidx];
       if (!care) return;
       const identity = this._priceIdentity(care, cidx);
       const queued = this._queuedCarePrices || (this._queuedCarePrices = {});
-      if (queued[identity.key]) return queued[identity.key].promise;
-      const record = { identity };
+      if (queued[identity.key]) {
+        if (!opts || !opts.passive) queued[identity.key].opts = opts;
+        return queued[identity.key].promise;
+      }
+      const record = { identity, opts };
       queued[identity.key] = record;
       this._priceSeqMap = this._priceSeqMap || {};
       this._priceSeqMap[identity.key] = this._priceSeqCounter = (this._priceSeqCounter || 0) + 1;
@@ -518,12 +531,12 @@ Component({
         if (queued[identity.key] !== record || this._ticketAutoDetached) return;
         delete queued[identity.key];
         const index = this._findPriceCare(identity);
-        if (index >= 0) return this._fetchPrice(index);
+        if (index >= 0) return this._fetchPrice(index, record.opts);
       }).catch(() => { if (!this._ticketAutoDetached) this.setData({ priceError: true }); }));
       return record.promise;
     },
-    _scheduleAllCarePrices() {
-      (this.data.displayCares || []).forEach((c, i) => this._scheduleCarePrice(i));
+    _scheduleAllCarePrices(opts) {
+      (this.data.displayCares || []).forEach((c, i) => this._scheduleCarePrice(i, opts));
     },
     async waitForPrices() {
       await Promise.resolve(); // 先启动当前事件内合并的计价任务。
@@ -552,6 +565,7 @@ Component({
        响应返回整个 care，服务项/联动/计费结果以它为真理之源回填 ---------- */
     _fetchPrice(cidx, opts) {
       const that = this;
+      const isPassive = !!(opts && opts.passive);
       const derive = !!(opts && opts.derive);
       const changed = (opts && opts.changed) || null;
       const care = this.data.displayCares[cidx];
@@ -565,7 +579,7 @@ Component({
       payload.careImages = null;
       // 学员卡：服务端对减免取「保底」，换服务项后旧的卡优惠不会自动降。所以带学员卡的重算请求里，
       // 把减免重置为店员手动录入的那部分（没录入 = 0），学员卡优惠由服务端按最新服务项补齐
-      if (payload.coach_card_id && changed !== 'discount') payload.discount = Number(care._manualDiscount) || 0;
+      if (payload.coach_card_id && changed !== 'discount' && !isPassive) payload.discount = Number(care._manualDiscount) || 0;
       // 防竞态：按卡片 key 记序号，过期响应丢弃；响应时按 key 反查下标（防中途增删卡片下标漂移）
       const key = identity.key;
       this._priceSeqMap = this._priceSeqMap || {};
@@ -591,7 +605,61 @@ Component({
           if (idx < 0) return;
           const currentKey = that.data.displayCares[idx]._key;
           if (Math.max(that._priceSeqMap[key] || 0, that._priceSeqMap[currentKey] || 0) !== seq) return;
+          const before = that.data.displayCares[idx];
           const rc = res && res.care;
+          let persistedChanged = true;
+          if (isPassive && before) {
+            const ticketKept = !!(rc && rc.ticket_code);
+            const clearTicket = !!(res && ((res.boardTicketRemoved && !ticketKept) || (res.benefitsCleared && !ticketKept)));
+            const clearCard = !!(res && res.benefitsCleared);
+            const nextVals = rc ? {
+              need_edge: rc.need_edge || 0,
+              edge_degree: rc.edge_degree || null,
+              need_wax: rc.need_wax || 0,
+              need_unwax: rc.need_unwax || 0,
+              seal_board: rc.seal_board || 0,
+              maintain_board: rc.maintain_board || 0,
+              free_wax: rc.free_wax || 0,
+              urgent: rc.urgent || 0,
+              summer: rc.summer || null,
+              biz_type: rc.biz_type || null,
+              common_charge: rc.common_charge || 0,
+              discount: rc.discount || 0,
+              ticket_code: clearTicket ? null : (before.ticket_code || null),
+              use_card: clearCard ? false : !!before.use_card,
+              card_id: clearCard ? null : (before.card_id || null),
+              card_name: clearCard ? null : (before.card_name || null),
+              coach_card_id: clearCard ? null : (before.coach_card_id || null),
+            } : {
+              common_charge: (res && res.commonCharge) || 0,
+            };
+            const curVals = {
+              need_edge: before.need_edge || 0,
+              edge_degree: before.edge_degree || null,
+              need_wax: before.need_wax || 0,
+              need_unwax: before.need_unwax || 0,
+              seal_board: before.seal_board || 0,
+              maintain_board: before.maintain_board || 0,
+              free_wax: before.free_wax || 0,
+              urgent: before.urgent || 0,
+              summer: before.summer || null,
+              biz_type: before.biz_type || null,
+              common_charge: before.common_charge || 0,
+              discount: before.discount || 0,
+              ticket_code: before.ticket_code || null,
+              use_card: !!before.use_card,
+              card_id: before.card_id || null,
+              card_name: before.card_name || null,
+              coach_card_id: before.coach_card_id || null,
+            };
+            persistedChanged = Object.keys(nextVals).some((k) => {
+              if (k === 'common_charge' || k === 'discount') {
+                return Math.round(Number(curVals[k] || 0) * 100) !== Math.round(Number(nextVals[k] || 0) * 100);
+              }
+              return curVals[k] !== nextVals[k];
+            });
+          }
+          const needUpdate = !isPassive || persistedChanged;
           that._mutate(idx, (c) => {
             c.product = null;
             if (rc) {
@@ -612,6 +680,10 @@ Component({
               // 学员卡：显示名和本单优惠提示来自计价响应；没带 coach 字段 = 本单没享受（质保/招待/非雪季等）
               const coach = res && res.coach;
               if (c.coach_card_id) {
+                if (isPassive && coach && c._manualDiscount == null
+                  && Number(c.discount || 0) > Number(coach.discount || 0)) {
+                  c._manualDiscount = Number(c.discount);
+                }
                 if (coach) { c._coachCardName = coach.coachName || c._coachCardName || ''; c._coachCardLabel = coach.cardName || ''; }
                 c._coachHint = coach ? (coach.discount > 0 ? '学员卡优惠 −¥' + coach.discount : '这张学员卡在本单没有优惠')
                   : '质保、招待和非雪季养护不享受学员卡优惠';
@@ -643,7 +715,7 @@ Component({
             } else {
               c.common_charge = (res && res.commonCharge) || 0;
             }
-          }, true, false);
+          }, needUpdate, false);
           if (res && res.boardTicketRemoved) wx.showToast({ title: '开板刮蜡券仅限万龙单独刮蜡，已取消', icon: 'none' });
           else if (res && res.benefitsCleared) {
             // 养板只认老顾客券（其余券 / 会员卡 / 学员卡被摘）；只选刮蜡是一口价（几乎所有券卡被摘）
@@ -1491,11 +1563,22 @@ Component({
           const available = (tickets || []).filter(t => t && t.code
             && (t.member_id == null || Number(t.member_id) === memberId));
           if (!this._ticketAutoDetached && Number(this.data.memberId) === memberId && this._memberCareTicketsSequence === load.sequence) {
+            let hydratedTicket = false;
+            (this.data.cares || []).forEach((c) => {
+              if (c && c.ticket_code && !c.ticket) {
+                const hit = available.find((t) => t.code === c.ticket_code);
+                if (hit) {
+                  c.ticket = hit;
+                  hydratedTicket = true;
+                }
+              }
+            });
             const hasMachineWaxTicket = available.some(t => Number(t.template_id) === 12);
             if (hasMachineWaxTicket !== this.data.hasMachineWaxTicket) {
               this.setData({ hasMachineWaxTicket });
-              this._refreshCares();
+              hydratedTicket = true;
             }
+            if (hydratedTicket) this._refreshCares();
           }
           return available;
         }).catch(e => {
@@ -1544,6 +1627,7 @@ Component({
         this._oldCustomerTicketState = null;
         this._oldCustomerPricePromise = null;
         this._manualTicketChoices = {};
+        this._editingBenefitSeeded = {};
         this._autoBenefitSelections = {};
         this._autoBenefitBaseDiscount = {};
         this._benefitBasisSnapshots = {};
@@ -1551,6 +1635,19 @@ Component({
       }
       this._autoBenefitBaseDiscount = this._autoBenefitBaseDiscount || {};
       this._benefitBasisSnapshots = this._benefitBasisSnapshots || {};
+    },
+    _seedEditingBenefitChoices() {
+      if (!this.data.editingOrder) return;
+      this._ensureBenefitMember();
+      this._editingBenefitSeeded = this._editingBenefitSeeded || {};
+      (this.data.cares || []).forEach((care, idx) => {
+        if (!care || !(care.id > 0)) return;
+        const key = this._careKey(care, idx);
+        if (!this._editingBenefitSeeded[key]) {
+          this._editingBenefitSeeded[key] = true;
+          this._manualTicketChoices[key] = true;
+        }
+      });
     },
     _rememberManualTicketChoice(cidx) {
       this._ensureBenefitMember();
@@ -1636,6 +1733,7 @@ Component({
     },
     async _autoSelectOldCustomerTicket() {
       this._ensureBenefitMember();
+      this._seedEditingBenefitChoices();
       const memberId = Number(this.data.memberId) || 0;
       await this._resolveBenefitBases(memberId);
       // 先等项目开关的服务端联动（例如热蜡带刮蜡）落回，再比较权益。
@@ -2127,6 +2225,7 @@ Component({
     },
 
     onToggleUseDeposit() {
+      this._depositUserToggled = true;
       this.setData({ useDeposit: !this.data.useDeposit });
     },
 

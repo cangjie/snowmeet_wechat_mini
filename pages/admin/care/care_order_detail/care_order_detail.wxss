@@ -392,25 +392,49 @@
   align-items: center;
   gap: 16rpx;
 }
+.veri-row { margin-top: 18rpx; }
 .veri-row .panel-input { flex: 1; margin-top: 0; }
 .veri-hint {
-  font-size: 22rpx;
-  color: #9aa3ac;
-  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #6f7881;
+  margin-top: 16rpx;
   text-align: center;
 }
 .veri-hint--left { text-align: left; margin-bottom: 12rpx; }
+/* 发板核销四方式：2×2 网格大按钮，比原先单排小按钮更醒目、更好点（用户 2026-12-04 要求） */
 .veri-seg {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 12rpx;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16rpx;
 }
+.btn--veri {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 88rpx;
+  padding: 0 16rpx;
+  border-radius: 14rpx;
+  font-size: 32rpx;
+  font-weight: 700;
+  letter-spacing: 1rpx;
+}
+.btn--veri.btn--plain {
+  background: #d8edf8;
+  color: #004f75;
+  border: 2rpx solid #006495;
+  box-shadow: 0 4rpx 10rpx rgba(0, 100, 149, 0.16);
+}
+.btn--veri.btn--primary {
+  background: #006495;
+  color: #ffffff;
+  border: 2rpx solid #006495;
+  box-shadow: 0 6rpx 16rpx rgba(0, 100, 149, 0.35);
+}
+.btn--veri:active { opacity: 0.85; }
 .scan-qr {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: 12rpx;
+  margin-top: 18rpx;
 }
 .scan-qr-img {
   width: 360rpx;

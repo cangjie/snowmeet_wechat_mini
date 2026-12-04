@@ -217,6 +217,20 @@ Page({
     const unpaid = order.valid == 1 && order.dealed != 1 && order.closed != 1 && paid === 0;
     const cardProcessing = !!order.careCardSale && order.valid == 1 && order.dealed != 1
       && order.closed != 1 && paid >= order.total_amount;
+    const hasPaidOrDebt = (order.payments || []).some((p) => p && p.valid == 1 && (p.status === '支付成功' || p.is_debt == 1))
+      || (order.availablePayments || []).some((p) => p && (p.status === '支付成功' || p.is_debt == 1));
+    const isLegacyTwoOrderCardSale = !!(order.careCardSale && Number(order.careCardSale.retailOrderId) !== Number(order.id));
+    const hasEffectedCare = (order.cares || []).some((c) => c && (c.task_flow_code || (c.tasks || []).some((t) => t && t.valid == 1)));
+    const hasRefundBatch = !!(order.careCardSale && order.careCardSale.refundStatus);
+    const canModifyOrder = order.type === '养护'
+      && (order.valid == 1 || order.recepting == 1)
+      && order.dealed != 1
+      && order.closed != 1
+      && paid === 0
+      && !hasPaidOrDebt
+      && !isLegacyTwoOrderCardSale
+      && !hasEffectedCare
+      && !hasRefundBatch;
     const payingAmount = order.paying_amount || 0;
     let goPayLabel = '去核销';
     if (order.careCardSale) {
@@ -250,6 +264,7 @@ Page({
         refundRows,
         showGoPay: unpaid || cardProcessing,
         goPayLabel,
+        canModifyOrder,
       },
     });
     this._collectRunning(cares);
@@ -565,6 +580,14 @@ Page({
     wx.navigateTo({ url: sale && sale.retailOrderId
       ? '/pages/payment/settle/index?orderId=' + sale.retailOrderId + '&careOrderId=' + order.id
       : '/pages/payment/settle/index?orderId=' + order.id });
+  },
+
+  onModifyOrder() {
+    const order = this.data.order;
+    if (!order || !order.id || !this.data.payment || !this.data.payment.canModifyOrder) return;
+    wx.navigateTo({
+      url: '/pages/admin/reception/recept_new?bizType=maintain&orderId=' + order.id + '&editCareOrder=1',
+    });
   },
 
   onViewCardPurchase() {

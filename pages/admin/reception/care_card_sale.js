@@ -13,37 +13,87 @@ const methods = {
     if (form && typeof form.waitForPrices === 'function') await form.waitForPrices();
   },
 
+  _computeCareCardCares(cares, preview) {
+    const projects = (preview && preview.projects) || [];
+    return (cares || []).map(c => {
+      const project = projects.find(p => p.careId === c.id);
+      const { careId, ...flags } = project || {};
+      return Object.assign({}, c, flags, {
+        use_card: false, card_id: null, card_name: null,
+        ticket_code: null, ticket: null, card_equip_lock: false, card_pending_open: false,
+        common_charge: project ? project.common_charge || 0 : c.common_charge || 0,
+        discount: project ? project.discount || 0 : c.discount || 0, ticket_discount: 0
+      });
+    });
+  },
+
+  async _loadCareCardDraftPatch(order) {
+    if (!order || !order.id) return null;
+    try {
+      const draft = await this._cardApi('GetDraft', null, order.id);
+      if (this._careCardPageUnloaded) return null;
+      const selections = (draft && draft.selections) || [];
+      const hadDraft = selections.length > 0;
+      const preview = (draft && draft.preview) || {};
+      const isSingleOrderPending = !!(draft && draft.retailOrderId
+        && Number(draft.retailOrderId) === Number(draft.careOrderId) && draft.state === 'pending');
+      const patch = {
+        careCardSelections: selections,
+        careCardMode: hadDraft ? cards.serviceMode(preview.items && preview.items[0]) : '',
+        careCardPreview: null,
+        careCardError: '',
+        careCardSubmitted: false
+      };
+      let cares = order.cares || [];
+      if (hadDraft) {
+        if (!draft.retailOrderId || isSingleOrderPending) {
+          cares = this._computeCareCardCares(cares, preview);
+          patch.careCardPreview = cards.displayPreview(preview, cares);
+          patch.careCardError = (preview.errors || []).join('；');
+        } else {
+          // 已提交单保留真实发卡/核销引用，恢复结算只更新展示，不重新清卡。
+          patch.careCardPreview = cards.displayPreview(preview, cares);
+          patch.careCardSubmitted = true;
+          patch.careCardError = '订单已提交，请点击去结算继续付款';
+        }
+      } else if (draft && draft.retailOrderId && !isSingleOrderPending) {
+        patch.careCardSubmitted = true;
+        patch.careCardError = '订单已提交，请点击去结算继续付款';
+      }
+      return { draft, hadDraft, isSingleOrderPending, cares, patch };
+    } catch (e) {
+      console.warn('load care card draft failed', e);
+      return null;
+    }
+  },
+
+  _applyLoadedCareCardDraft(loaded, applyToData) {
+    if (!loaded) return;
+    this._hadCareCardDraft = loaded.hadDraft;
+    const draft = loaded.draft || {};
+    if (draft.retailOrderId) {
+      if (loaded.isSingleOrderPending) {
+        this._allowCareOrderReopen = true;
+        this._pendingCareSettleOrderId = Number(draft.careOrderId);
+        this._careCardSettlement = null;
+      } else {
+        this._rememberCareCardSettlement(draft.retailOrderId, draft.careOrderId);
+      }
+    }
+    if (applyToData) {
+      this.setData(Object.assign({}, loaded.patch, { 'order.cares': loaded.cares }));
+    }
+  },
+
   async _restoreCareCardDraft() {
     if (this.data.bizType !== 'maintain' || !this.data.order.id) return;
-    try {
-      const draft = await this._cardApi('GetDraft', null, this.data.order.id);
-      if (this._careCardPageUnloaded) return;
-      this._hadCareCardDraft = !!(draft.selections && draft.selections.length);
-      this.setData({ careCardSelections: draft.selections || [] });
-      if (this._hadCareCardDraft) {
-        if (draft.retailOrderId) {
-          // 已提交单保留真实发卡/核销引用，恢复结算只更新展示，不重新清卡。
-          this.setData({ careCardMode: cards.serviceMode(draft.preview.items && draft.preview.items[0]),
-            careCardPreview: cards.displayPreview(draft.preview, this.data.order.cares) });
-        } else this._applyCareCardPreview(draft.preview);
-      }
-      if (draft.retailOrderId) {
-        this._rememberCareCardSettlement(draft.retailOrderId, draft.careOrderId);
-        this.setData({ careCardError: '订单已提交，请点击去结算继续付款' });
-      }
-    } catch (e) { console.warn('load care card draft failed', e); }
+    const loaded = await this._loadCareCardDraftPatch(this.data.order);
+    if (!loaded || this._careCardPageUnloaded) return;
+    this._applyLoadedCareCardDraft(loaded, true);
   },
 
   _applyCareCardPreview(preview) {
-    const projects = preview.projects || [];
-    const cares = this.data.order.cares.map(c => {
-      const project = projects.find(p => p.careId === c.id);
-      const { careId, ...flags } = project || {};
-      return Object.assign({}, c, flags, { use_card: false, card_id: null, card_name: null,
-        ticket_code: null, ticket: null, card_equip_lock: false, card_pending_open: false,
-        common_charge: project ? project.common_charge || 0 : c.common_charge || 0,
-        discount: project ? project.discount || 0 : c.discount || 0, ticket_discount: 0 });
-    });
+    const cares = this._computeCareCardCares(this.data.order.cares, preview);
     this.setData({ 'order.cares': cares, careCardMode: cards.serviceMode(preview.items && preview.items[0]),
       careCardPreview: cards.displayPreview(preview, cares), careCardError: (preview.errors || []).join('；') });
   },
@@ -55,6 +105,12 @@ const methods = {
       cardSaleLoading: cards.selections(this.data.cardSaleProducts).length > 0 });
   },
 
+  _cardSavePayload(orderId, selections) {
+    const payload = { orderId, selections };
+    if (this._allowCareOrderReopen) payload.allowReopen = true;
+    return payload;
+  },
+
   async _refreshSavedCareCards(expectedRevision) {
     if (expectedRevision != null && expectedRevision !== this._careCardRevision) return;
     if (this._careCardSubmitting || this.data.careCardSubmitted) return;
@@ -64,7 +120,8 @@ const methods = {
     try {
       await this._waitCarePricing();
       if (revision !== this._careCardRevision) return;
-      const preview = await this._cardApi('SaveDraft', { orderId: this.data.order.id, selections: this.data.careCardSelections });
+      const preview = await this._cardApi('SaveDraft', this._cardSavePayload(this.data.order.id, this.data.careCardSelections));
+      this._allowCareOrderReopen = false;
       if (revision !== this._careCardRevision) return;
       this._applyCareCardPreview(preview);
     } catch (e) {
@@ -119,7 +176,7 @@ const methods = {
       await this._waitCarePricing();
       await this.saveCareReceptOrder();
       if (revision !== this._careCardRevision) return;
-      const preview = await this._cardApi('Preview', { orderId: this.data.order.id, selections: selected });
+      const preview = await this._cardApi('Preview', this._cardSavePayload(this.data.order.id, selected));
       if (revision !== this._careCardRevision || !this.data.cardSaleShow) return;
       this.setData({ cardSalePreview: cards.displayPreview(preview, this.data.order.cares) });
     } catch (e) {
@@ -142,9 +199,11 @@ const methods = {
     try {
       await this._waitCarePricing();
       await this.saveCareReceptOrder();
-      await this._cardApi('SaveDraft', { orderId: this.data.order.id, selections: [] });
+      await this._cardApi('SaveDraft', this._cardSavePayload(this.data.order.id, []));
+      this._allowCareOrderReopen = false;
       this._hadCareCardDraft = false;
-      this.setData({ careCardSelections: [], careCardPreview: null, careCardError: '', careCardMode: '', cardSaleShow: false });
+      const cares = (this.data.order.cares || []).map(c => (c && c.use_card && !c.card_id ? Object.assign({}, c, { use_card: false }) : c));
+      this.setData({ 'order.cares': cares, careCardSelections: [], careCardPreview: null, careCardError: '', careCardMode: '', cardSaleShow: false });
     } catch (e) { wx.showToast({ title: String(e.message || e || '移除失败'), icon: 'none' }); }
     finally { this.setData({ cardSaleBusy: false }); }
   },
@@ -159,7 +218,8 @@ const methods = {
       await this._waitCarePricing();
       await this.saveCareReceptOrder();
       const orderId = this.data.order.id;
-      const saved = await this._cardApi('SaveDraft', { orderId, selections: selected });
+      const saved = await this._cardApi('SaveDraft', this._cardSavePayload(orderId, selected));
+      this._allowCareOrderReopen = false;
       this._hadCareCardDraft = true;
       this.setData({ careCardSelections: selected });
       this._applyCareCardPreview(saved);
@@ -188,7 +248,8 @@ const methods = {
       await this.saveCareReceptOrder();
       const displayed = this.data.careCardPreview;
       const orderId = this.data.order.id;
-      const saved = await this._cardApi('SaveDraft', { orderId, selections: this.data.careCardSelections });
+      const saved = await this._cardApi('SaveDraft', this._cardSavePayload(orderId, this.data.careCardSelections));
+      this._allowCareOrderReopen = false;
       this._applyCareCardPreview(saved);
       if (saved.canCheckout === false) throw new Error((saved.errors || []).join('；') || '请完整选择养护项目');
       if (!displayed || cards.signature(saved) !== cards.signature(displayed)) {
@@ -230,17 +291,26 @@ const methods = {
 
   _openCareCardSettlement(retailOrderId, careOrderId) {
     this._rememberCareCardSettlement(retailOrderId, careOrderId);
+    const isSingleOrder = Number(retailOrderId) === Number(careOrderId);
     const url = '/pages/payment/settle/index?orderId=' + retailOrderId + '&careOrderId=' + careOrderId;
     return new Promise(resolve => {
       const success = () => {
-        // 页面跳转确认成功后，才脱钩旧订单，避免跳转失败时把装备和原订单一起清空。
         if (!this._careCardPageUnloaded) {
-          this.setData({ cardSaleShow: false, careCardSelections: [], careCardPreview: null, careCardError: '',
-            careCardMode: '', careCardSubmitted: false,
-            order: Object.assign({}, this.data.order, { id: 0, code: null, valid: 0, recepting: 1, cares: [], retails: [] }) });
+          if (isSingleOrder) {
+            // 购卡并用于本次养护（单订单）未收款前保留原单号与明细，从结算页退回可直接修改重算。
+            this._hadCareCardDraft = true;
+            this._pendingCareSettleOrderId = Number(careOrderId);
+            this._allowCareOrderReopen = false;
+            this.setData({ cardSaleShow: false, careCardError: '', careCardSubmitted: false });
+          } else {
+            // 页面跳转确认成功后，才脱钩旧两单结构，避免跳转失败时把装备和原订单一起清空。
+            this.setData({ cardSaleShow: false, careCardSelections: [], careCardPreview: null, careCardError: '',
+              careCardMode: '', careCardSubmitted: false,
+              order: Object.assign({}, this.data.order, { id: 0, code: null, valid: 0, recepting: 1, cares: [], retails: [] }) });
+            this._hadCareCardDraft = false;
+          }
         }
         this._careCardSettlement = null;
-        this._hadCareCardDraft = false;
         resolve(true);
       };
       const failed = error => {

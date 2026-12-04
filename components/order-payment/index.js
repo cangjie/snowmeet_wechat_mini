@@ -47,13 +47,14 @@ Component({
     },
     detached() {
       var that = this
+      that._detached = true
       that._paymentQrVersion = (that._paymentQrVersion || 0) + 1
       that._verifyQrVersion = (that._verifyQrVersion || 0) + 1
       that.stopStatusPolling()
       that._stopVerifyPolling()
       that.closeSocket()
       if (that.data.order && that.data.paymentId && that.data.paymentStatus !== 'paid') {
-        data.cancelPayingPromise(that.data.order.id, app.globalData.sessionKey, that.data.order.type === '餐饮' ? that.data.paymentId : null).catch(function () {})
+        data.cancelPayingPromise(that.data.order.id, app.globalData.sessionKey, that.data.paymentId).catch(function () {})
       }
     }
   },
@@ -410,9 +411,20 @@ Component({
       })
       socket.onMessage(function (res) {
         try {
+          if (that._detached || socket !== that.data.socket || watchedPaymentId !== that.data.paymentId) return
           var ret = JSON.parse(res.data)
-          if (ret.code === 0 && watchedPaymentId === that.data.paymentId) {
-            that.markPaid(ret.data)
+          if (ret.code === 0) {
+            var payments = (ret.data && Array.isArray(ret.data.payments)) ? ret.data.payments : []
+            var matched = payments.find(function (p) { return Number(p.id) === Number(watchedPaymentId) })
+            if (matched && matched.valid == 1 && String(matched.status || '').trim() === '支付成功') {
+              that.markPaid(ret.data)
+            } else {
+              that.closeSocket()
+              that.pollLiveStatus()
+            }
+          } else {
+            that.closeSocket()
+            that.pollLiveStatus()
           }
         } catch (e) {}
       })
@@ -474,7 +486,7 @@ Component({
             that.markPaid(that.data.order)
           })
         }
-      })
+      }).catch(function () {})
     },
     // 支付成功统一收尾（WebSocket 与轮询共用，_paidHandled 去重，避免重复 triggerEvent）
     markPaid(order) {

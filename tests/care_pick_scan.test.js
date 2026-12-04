@@ -1,4 +1,6 @@
 // 养护订单页扫码取板（pages/admin/care/care_order_detail）：出小程序码、轮询验证结果、本人才自动完成发板
+const fs = require('fs')
+const path = require('path')
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { loadPage, settle } = require('./reception_harness.js')
@@ -112,4 +114,21 @@ test('离开页面时停止轮询并作废还没人扫的码', async () => {
   assert.equal(page._scan, null)
   assert.deepEqual(calls.stop, [801])
   cleanup(page)
+})
+
+test('发板核销四方式按钮放大加醒目：2×2 网格大按钮（正常发板与取消弹窗共用）', () => {
+  const wxml = fs.readFileSync(path.join(__dirname, '..', 'pages/admin/care/care_order_detail/care_order_detail.wxml'), 'utf8')
+  const wxss = fs.readFileSync(path.join(__dirname, '..', 'pages/admin/care/care_order_detail/care_order_detail.wxss'), 'utf8')
+  const blocks = [...wxml.matchAll(/<view class="veri-seg">([\s\S]*?)<\/view>\s*<view wx:if="\{\{!care\._veriType\}\}"/g)]
+  assert.equal(blocks.length, 2)
+  for (const [, block] of blocks) {
+    for (const label of ['扫码取板', '验证码', '拍照凭证', '店长确认']) {
+      assert.match(block, new RegExp(`btn btn--veri[\\s\\S]*?data-type="${label}"`))
+    }
+    assert.doesNotMatch(block, /btn--sm/)
+  }
+  assert.match(wxss, /\.veri-seg\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/s)
+  assert.match(wxss, /\.btn--veri\s*\{[^}]*min-height:\s*88rpx;[^}]*font-size:\s*32rpx;/s)
+  assert.match(wxss, /\.btn--veri\.btn--plain\s*\{/)
+  assert.match(wxss, /\.btn--veri\.btn--primary\s*\{/)
 })

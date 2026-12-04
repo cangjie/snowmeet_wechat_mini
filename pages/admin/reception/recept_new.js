@@ -8,6 +8,7 @@
 // 当前实现：租赁（rent-recept-form）、养护（care-recept-form）、零售（retail-recept-form）。
 const app = getApp();
 const util = require('../../../utils/util.js');
+const dataApi = require('../../../utils/data.js');
 const rentDatePrice = require('../../../utils/rent_date_price.js');
 const careCardSale = require('./care_card_sale.js');
 
@@ -44,6 +45,7 @@ Page({
     ...careCardSale.initialData,
     bizType: '',
     bizLabel: '',
+    careOrderEditing: false,
     restaurantAppending: false,
     restaurantEditing: false,
     shop: '',
@@ -163,6 +165,7 @@ Page({
 
     let customer = { memberId: null, name: '', cell: '', gender: '' };
     let orderId = options.orderId ? safeDecode(options.orderId) : null;
+    const isEditCareOrder = safeDecode(options.editCareOrder) === '1';
     // 只认本次页面明确带来的接待记录，不从本机草稿回填，避免找回旧单时串人。
     this._receptCheckinId = !orderId && Number.isSafeInteger(Number(options.receptCheckinId)) && Number(options.receptCheckinId) > 0
       ? Number(options.receptCheckinId) : 0;
@@ -173,11 +176,10 @@ Page({
 
     if (orderId) {
       try {
-        const data = require('../../../utils/data.js');
         const sessionKey = app.globalData.sessionKey || '';
         // 用 GetReceptingOrder（不按 rental.valid 过滤）拉中断单；接待中 rental 是 valid=0 草稿态，
         // 去结算 PlaceRentOrder 才置 1。若用 GetOrderByStaff（valid=1 过滤）会把草稿 rental 滤掉 → 找回成空单
-        const order = await data.getRentReceptingOrderPromise(orderId, sessionKey);
+        const order = await dataApi.getRentReceptingOrderPromise(orderId, sessionKey);
         if (order && order.id) {
           recoveredOrder = order;
           if (order.contact_name || order.contact_num || order.member_id) {
@@ -205,41 +207,159 @@ Page({
       };
     }
 
+    let careCardLoaded = null;
     if (recoveredOrder) {
       // 恢复整单（含 id + rentals/cares），购物车直接显示原有商品，后续保存更新同一张中断单。
       // bizType 以单子实际 order.type 为准：养护草稿从 URL 缺省 'rent' 进来时若不反推，会被租赁表单渲染
       const recoveredBiz = TYPE_TO_BIZ[(recoveredOrder.type || '').trim()] || bizType;
       const recoveredShop = recoveredOrder.shop || shop;
       recoveredOrder.shop = recoveredShop;
+      let careOrderEditing = false;
+      if (recoveredBiz === 'maintain') {
+        const isSubmittedCareOrder = recoveredOrder.valid != 0 || recoveredOrder.recepting != 1;
+        careOrderEditing = !!(isEditCareOrder || isSubmittedCareOrder);
+        if (careOrderEditing) {
+          let latest = null;
+          if (dataApi && typeof dataApi.getOrderByStaffPromise === 'function') {
+            try {
+              latest = await dataApi.getOrderByStaffPromise(recoveredOrder.id, app.globalData.sessionKey || '');
+            } catch (e) {
+              console.warn('verify care order editable failed', e);
+            }
+          }
+          if (latest && this._isCareOrderFinalOrNonEditable(latest)) {
+            wx.showToast({ title: '订单已支付或已生效，无法修改', icon: 'none' });
+            if (typeof wx.navigateBack === 'function') wx.navigateBack({ delta: 1 });
+            return;
+          }
+          if (latest) {
+            if (latest.code && !recoveredOrder.code) recoveredOrder.code = latest.code;
+            if (latest.pay_with_deposit != null) recoveredOrder.pay_with_deposit = latest.pay_with_deposit;
+            if (!recoveredOrder.cares && latest.cares) recoveredOrder.cares = latest.cares;
+          }
+          if (isSubmittedCareOrder) {
+            this._allowCareOrderReopen = true;
+            this._pendingCareSettleOrderId = Number(recoveredOrder.id);
+          }
+        }
+        careCardLoaded = await this._loadCareCardDraftPatch(recoveredOrder);
+        if (careCardLoaded) {
+          recoveredOrder.cares = careCardLoaded.cares;
+        }
+      }
       (recoveredOrder.rentals || []).forEach((r) => {
         r.timeStamp = (new Date(r.create_date || Date.now())).getTime();
       });
       (recoveredOrder.cares || []).forEach((c) => {
-        c.timeStamp = (new Date(c.create_date || Date.now())).getTime();
+        c.timeStamp = c.timeStamp || (new Date(c.create_date || Date.now())).getTime();
       });
-      this.setData({
+      this.setData(Object.assign({
         bizType: recoveredBiz,
         bizLabel: BIZ_LABELS[recoveredBiz] || '业务',
         shop: recoveredShop,
         customer,
         order: recoveredOrder,
-      });
+        careOrderEditing,
+      }, careCardLoaded ? careCardLoaded.patch : {}));
+      if (careCardLoaded) this._applyLoadedCareCardDraft(careCardLoaded, false);
     } else {
       this.setData({
         bizType,
         bizLabel: BIZ_LABELS[bizType] || '业务',
         shop,
         customer,
+        careOrderEditing: false,
         'order.type': BIZ_LABELS[bizType] || '',
         'order.shop': shop,
         'order.member_id': customer.memberId,
       });
     }
-    await this._restoreCareCardDraft();
+    if (!careCardLoaded) await this._restoreCareCardDraft();
   },
 
-  onShow() {},
+  onShow() {
+    if (this.data.bizType === 'maintain' && this._pendingCareSettleOrderId
+        && this.data.order && Number(this.data.order.id) === Number(this._pendingCareSettleOrderId)) {
+      this._allowCareOrderReopen = true;
+      this._checkPendingCareOrderOnReturn(this._pendingCareSettleOrderId);
+    }
+  },
   onUnload() { this._careCardPageUnloaded = true; this._careCardRevision = (this._careCardRevision || 0) + 1; },
+
+  _resetCareOrderForNext() {
+    this._pendingCareSettleOrderId = 0;
+    this._allowCareOrderReopen = false;
+    this._careCardSettlement = null;
+    this._hadCareCardDraft = false;
+    this._careCardRevision = (this._careCardRevision || 0) + 1;
+    this.setData({
+      careOrderEditing: false,
+      cardSaleShow: false,
+      careCardSelections: [],
+      careCardPreview: null,
+      careCardError: '',
+      careCardMode: '',
+      careCardSubmitted: false,
+      order: {
+        ...this.data.order,
+        id: 0,
+        code: null,
+        valid: 0,
+        recepting: 1,
+        cares: [],
+        retails: [],
+      },
+    });
+  },
+
+  _isCareOrderFinalOrNonEditable(latest) {
+    if (!latest) return false;
+    const hasPaidOrDebt = (latest.payments || []).some((p) => p && p.valid == 1 && (p.status === '支付成功' || p.is_debt == 1))
+      || (latest.availablePayments || []).some((p) => p && (p.status === '支付成功' || p.is_debt == 1));
+    const isLegacyTwoOrderCardSale = !!(latest.careCardSale && Number(latest.careCardSale.retailOrderId) !== Number(latest.id));
+    const hasEffectedCare = (latest.cares || []).some((c) => c && (c.task_flow_code || (c.tasks || []).some((t) => t && t.valid == 1)));
+    const hasRefundBatch = !!(latest.careCardSale && latest.careCardSale.refundStatus);
+    return latest.dealed == 1 || latest.closed == 1 || Number(latest.paidAmount || 0) > 0
+      || hasPaidOrDebt || isLegacyTwoOrderCardSale || hasEffectedCare || hasRefundBatch;
+  },
+
+  _checkPendingCareOrderOnReturn(orderId) {
+    const sessionKey = (app && app.globalData && app.globalData.sessionKey) || '';
+    let req;
+    if (dataApi && typeof dataApi.getOrderByStaffPromise === 'function') {
+      req = dataApi.getOrderByStaffPromise(orderId, sessionKey);
+    } else if (app && app.globalData && app.globalData.requestPrefix) {
+      const url = app.globalData.requestPrefix
+        + 'Order/GetOrderByStaff/' + encodeURIComponent(orderId)
+        + '?sessionKey=' + encodeURIComponent(sessionKey);
+      req = util.performWebRequest(url, null);
+    } else {
+      return Promise.resolve();
+    }
+    return Promise.resolve(req).then((latest) => {
+      if (this._careCardPageUnloaded) return;
+      if (!this.data.order || Number(this.data.order.id) !== Number(orderId)) return;
+      if (!latest) return;
+      if (this._isCareOrderFinalOrNonEditable(latest)) {
+        this._resetCareOrderForNext();
+        wx.showToast({ title: '原订单已完成，已重置新单', icon: 'none' });
+        return;
+      }
+      const patch = {};
+      if (latest.code && !this.data.order.code) patch['order.code'] = latest.code;
+      const srvCares = latest.cares || [];
+      (this.data.order.cares || []).forEach((c, idx) => {
+        if (!c || !c.id || (c.member_equipment_id && c.member_equipment_id > 0)) return;
+        const hit = srvCares.find((sc) => sc && sc.id === c.id);
+        if (hit && hit.member_equipment_id && hit.member_equipment_id > 0 && hit.equipment === c.equipment) {
+          patch[`order.cares[${idx}].member_equipment_id`] = hit.member_equipment_id;
+        }
+      });
+      if (Object.keys(patch).length > 0) this.setData(patch);
+    }).catch((err) => {
+      console.warn('check pending care order on return failed', err);
+    });
+  },
 
   _restaurantCurrentForm() {
     return { requestId: this._restaurantLineToken || '', area: this.data.restaurantSelectedArea,
@@ -628,6 +748,7 @@ Page({
     const detail = e.detail || {};
     const cares = detail.cares || [];
     this.setData({ 'order.cares': cares });
+    if (detail.needUpdate === false) return;
     this._invalidateCareCardTrial();
     const revision = this._careCardRevision;
     Promise.resolve(this.saveCareReceptOrder()).then(() => this._refreshSavedCareCards(revision)).catch(() => {});
@@ -1103,8 +1224,10 @@ Page({
 
     const url = app.globalData.requestPrefix
       + 'Care/SaveCareRecept?sessionKey=' + encodeURIComponent(app.globalData.sessionKey || '')
-      + this._receptQuery();
+      + this._receptQuery()
+      + (this._allowCareOrderReopen ? '&allowReopen=true' : '');
     return util.performWebRequest(url, payload).then((submitted) => {
+      this._allowCareOrderReopen = false;
       if (submitted && submitted.cares) {
         // 基底 = 响应时刻的最新本地 cares（可能比 POST 时的 localCares 更新）；
         // 按下标与响应对齐（提交同序），只吸收服务端生成的主键。
@@ -1132,7 +1255,10 @@ Page({
           (c.careImages || []).forEach((im) => { im.care_id = c.id || im.care_id; });
         });
       }
-      if (submitted) submitted.rentals = submitted.rentals || [];
+      if (submitted) {
+        submitted.rentals = submitted.rentals || [];
+        if (!submitted.code && order.code) submitted.code = order.code;
+      }
       this._acceptReceptMember(submitted);
       this.setData({ order: submitted });
       return submitted;
@@ -1142,7 +1268,9 @@ Page({
     });
   },
 
-  // 养护去结算：await 落盘 → Order/PlaceCareOrder → settle，本地订单脱钩（同租赁 onCheckout 约定）
+  // 养护去结算：await 落盘 → Order/PlaceCareOrder → settle。
+  // 未立即生效（dealed != 1）的订单保留本地 order.id/cares，从结算页返回后可修改原单并沿用原单号重算；
+  // 已立即生效（0 元纯质保/招待 dealed == 1）则立刻脱钩准备下一单。
   // useDeposit：店员勾选的「使用储值支付」意向，随 PlaceCareOrder 落到订单（本期仅记录，扣款后续规划）
   _checkoutCare(useDeposit) {
     if (this.data.careCardSelections.length) { return this._checkoutCareCards(); }
@@ -1171,14 +1299,14 @@ Page({
       });
       return;
     }
-    this._doCheckoutCare(useDeposit);
+    return this._doCheckoutCare(useDeposit);
   },
 
   _doCheckoutCare(useDeposit) {
     // 不再要求进入时已有 order.id：草稿保存可能还在飞行（刚下过一单脱钩重建时尤甚），
     // 等串行化保存收尾——没有 id 时这笔保存本身就会建单——再取 id 下单
     wx.showLoading({ title: '下单中…', mask: true });
-    Promise.resolve(this.saveCareReceptOrder()).then(() => {
+    return Promise.resolve(this.saveCareReceptOrder()).then(() => {
       const placedOrderId = (this.data.order && this.data.order.id) || 0;
       if (!placedOrderId) {
         const err = new Error('订单尚未生成，请重试');
@@ -1188,7 +1316,8 @@ Page({
       const placeUrl = app.globalData.requestPrefix
         + 'Order/PlaceCareOrder/' + placedOrderId
         + '?sessionKey=' + encodeURIComponent(app.globalData.sessionKey || '')
-        + '&useDeposit=' + (useDeposit ? 'true' : 'false');
+        + '&useDeposit=' + (useDeposit ? 'true' : 'false')
+        + (this._allowCareOrderReopen ? '&allowReopen=true' : '');
       return util.performWebRequest(placeUrl, null);
     }).then((careOrder) => {
       wx.hideLoading();
@@ -1196,24 +1325,39 @@ Page({
         wx.showToast({ title: '下单失败', icon: 'none' });
         return;
       }
-      wx.navigateTo({
-        url: '/pages/payment/settle/index?orderId=' + careOrder.id,
+      if (careOrder.dealed == 1) {
+        this._resetCareOrderForNext();
+        wx.navigateTo({
+          url: '/pages/payment/settle/index?orderId=' + careOrder.id,
+        });
+        return;
+      }
+      const curOrder = this.data.order || {};
+      const srvCares = careOrder.cares || [];
+      const mergedCares = (curOrder.cares || []).map((localC) => {
+        const hit = localC && localC.id ? srvCares.find((sc) => sc && sc.id === localC.id) : null;
+        if (hit && hit.member_equipment_id && hit.member_equipment_id > 0) {
+          return { ...localC, member_equipment_id: hit.member_equipment_id };
+        }
+        return localC;
       });
-      // 本地订单脱钩：下一次「去结算」在后端建全新订单（同租赁写法）
+      this._pendingCareSettleOrderId = careOrder.id;
+      this._allowCareOrderReopen = false;
       this.setData({
         order: {
-          ...careOrder,
-          id: 0,
-          code: null,
-          valid: 0,
-          rentals: [],
-          cares: (careOrder.cares || []).map((c) => ({
-            ...c,
-            id: 0,
-            order_id: 0,
-            careImages: (c.careImages || []).map((im) => ({ ...im, id: 0, care_id: 0 })),
-          })),
+          ...curOrder,
+          id: careOrder.id,
+          code: careOrder.code || curOrder.code || null,
+          valid: careOrder.valid,
+          recepting: 0,
+          total_amount: careOrder.total_amount,
+          paying_amount: careOrder.paying_amount,
+          pay_with_deposit: careOrder.pay_with_deposit,
+          cares: mergedCares,
         },
+      });
+      wx.navigateTo({
+        url: '/pages/payment/settle/index?orderId=' + careOrder.id,
       });
     }).catch((err) => {
       wx.hideLoading();
