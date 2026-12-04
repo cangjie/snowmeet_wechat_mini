@@ -54,6 +54,8 @@ function parseProductName(name) {
   let variant = ''
   const v = n.match(/限平日使用|限平日|全雪季通用|平日使用|周末使用/)
   if (v) variant = v[0]
+  // 富龙平日和周末是不同供应商商品，不能当成两种装备。
+  else if (/富龙/.test(n) && /平日|周末/.test(n)) variant = n.match(/平日|周末/)[0]
 
   return { holiday, area, times, session, duration, gear, variant }
 }
@@ -124,6 +126,34 @@ function fmtPrice(n) {
   return Number.isInteger(n) ? String(n) : n.toFixed(2)
 }
 
+// 富龙常规自带板的平日、周末是不同供应商商品；日期不重叠时在同一个日历展示，保留每一天对应的真实商品。
+function combineFulongDates(products) {
+  const result = []
+  const used = new Set()
+  products.forEach((p, i) => {
+    if (used.has(i)) return
+    const eligible = /富龙/.test(p.name) && p.gear === '自带板' && ['平日', '周末'].includes(p.variant)
+    if (!eligible) { result.push(p); return }
+    const matches = products.map((q, j) => ({ q, j })).filter(({ q, j }) =>
+      !used.has(j) && /富龙/.test(q.name) && q.gear === p.gear && q.source === p.source && ['平日', '周末'].includes(q.variant))
+    const related = products.filter(q => /富龙/.test(q.name) && q.gear === p.gear && ['平日', '周末'].includes(q.variant))
+    const variants = new Set(matches.map(({ q }) => q.variant))
+    const dates = matches.flatMap(({ q }) => q.prices.map(x => x.date))
+    // 同一天存在多个候选或同类型商品时，不猜测该使用哪个商品。
+    if (related.length !== matches.length || variants.size !== matches.length || new Set(dates).size !== dates.length) { result.push(p); return }
+    matches.forEach(({ j }) => used.add(j))
+    const prices = matches.flatMap(({ q }) => q.prices.map(x => ({
+      date: x.date, price: x.price, productId: q.id, productName: q.name, source: q.source
+    }))).sort((a, b) => a.date.localeCompare(b.date))
+    const minPrice = Math.min.apply(null, prices.map(x => x.price))
+    result.push(Object.assign({}, p, {
+      productIds: matches.map(({ q }) => q.id), variant: '', gearLabel: p.gear,
+      prices, minPrice, minPriceStr: fmtPrice(minPrice)
+    }))
+  })
+  return result
+}
+
 // products: GetProductsByResort 的返回；返回按首页顺序排好的分组，没有任何可订日期的商品和分组不出现
 function buildGroups(products, now) {
   const groups = {}
@@ -154,11 +184,15 @@ function buildGroups(products, now) {
   })
   return Object.keys(groups).map(key => {
     const g = groups[key]
+    g.products = combineFulongDates(g.products)
     g.products.sort((a, b) => gearRank(a.gear) - gearRank(b.gear) || a.minPrice - b.minPrice || a.id - b.id)
     g.minPrice = Math.min.apply(null, g.products.map(p => p.minPrice))
     g.minPriceStr = fmtPrice(g.minPrice)
     g.gearCount = g.products.length
-    g.subtitle = g.gearCount > 1 ? g.gearCount + ' 种装备' : g.products[0].gearLabel
+    const distinctGears = Array.from(new Set(g.products.map(p => p.gear)))
+    g.subtitle = g.gearCount > 1 && distinctGears.length === 1 && g.products.every(p => /富龙/.test(p.name))
+      ? g.products.map(p => p.variant).filter(Boolean).join('、') || g.products[0].gearLabel
+      : g.gearCount > 1 ? g.gearCount + ' 种装备' : g.products[0].gearLabel
     return g
   }).sort((a, b) => a.rank - b.rank || (a.title < b.title ? -1 : 1))
 }
@@ -168,7 +202,7 @@ function findGroup(groups, key) {
 }
 
 function findGroupByProductId(groups, id) {
-  return groups.find(g => g.products.some(p => String(p.id) === String(id))) || null
+  return groups.find(g => g.products.some(p => String(p.id) === String(id) || (p.productIds || []).some(x => String(x) === String(id)))) || null
 }
 
 module.exports = {

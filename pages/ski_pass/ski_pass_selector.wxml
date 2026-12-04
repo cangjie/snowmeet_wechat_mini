@@ -1,17 +1,7 @@
 <view class="page-wrap">
-  <!-- 只有一个雪场时不显示标签栏 -->
-  <mp-tabs
-    wx:if="{{showTabs}}"
-    tabs="{{tabs}}"
-    activeTab="{{activeTab}}"
-    swiperClass="weui-tabs-swiper"
-    bindchange="onChange"
-    activeClass="tab-bar-title__selected"
-  >
-    <block wx:for="{{tabs}}" wx:key="title">
-      <view class="tab-content" slot="tab-content-{{index}}"></view>
-    </block>
-  </mp-tabs>
+  <view class="resort-tabs" wx:if="{{showTabs}}">
+    <view wx:for="{{tabs}}" wx:key="title" class="resort-tab {{activeTab === index ? 'resort-tab--active' : ''}}" data-index="{{index}}" bindtap="onChange">{{item.title}}</view>
+  </view>
 
   <view class="page-head">
     <text class="page-title">{{resort}}雪票</text>

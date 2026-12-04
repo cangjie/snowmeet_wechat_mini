@@ -182,6 +182,75 @@ test('首页：有多个雪场时才显示标签栏，南山被剔除', async ()
   cleanup()
 })
 
+test('首页：服务端向店员返回富龙时显示标签，顾客的旧链接回退到万龙', async () => {
+  const staff = setup({ staff: { id: 28 }, resorts: ['万龙', '南山', '富龙'] })
+  const staffPage = load(SELECTOR, staff)
+  staffPage.onLoad({})
+  await settle()
+  assert.deepEqual(staffPage.data.resortArr, ['万龙', '富龙'])
+  assert.match(staff.requests.find(x => x.includes('GetResorts')), /sessionKey=sk%2520x/)
+  staffPage.onChange({ currentTarget: { dataset: { index: 1 } } })
+  assert.equal(staffPage.data.resort, '富龙')
+  assert.equal(staffPage.data.activeTab, 1)
+  assert.ok(staff.requests.some(x => x.includes('resort=' + encodeURIComponent('富龙'))))
+  cleanup()
+
+  // 即使旧服务端误返回富龙，只要「我的」页没有管理员入口，也不能显示。
+  const customer = setup({ resorts: ['万龙', '南山', '富龙'] })
+  const customerPage = load(SELECTOR, customer)
+  customerPage.onLoad({ resort: encodeURIComponent('富龙') })
+  await settle()
+  assert.equal(customerPage.data.resort, '万龙')
+  assert.equal(customerPage.data.showTabs, false)
+  cleanup()
+})
+
+test('富龙平日周末合并日期，选择和确认时使用当天对应的商品', async () => {
+  const products = [
+    { product_id: 101, name: '【富龙】平日日场1天自带板雪票', dailyPrice: rows([['2026-11-02', 515]]) },
+    { product_id: 102, name: '【富龙】周末日场1天自带板雪票', dailyPrice: rows([['2026-11-07', 629]]) }
+  ]
+  const env = setup({ staff: { id: 28 }, products })
+  const groups = require('../utils/skipass_group.js').buildGroups(products, NOW)
+  assert.equal(groups[0].subtitle, '自带板')
+  const page = await openDetail(env, { group: groups[0].key, resort: encodeURIComponent('富龙') })
+  assert.deepEqual(page.data.gearOptions.map(x => x.label), ['自带板'])
+  assert.deepEqual(page.data.months[0].cells.filter(x => x.enabled).map(x => x.date), ['2026-11-02', '2026-11-07'])
+  page.onSelectDay({ currentTarget: { dataset: { date: '2026-11-07' } } })
+  assert.equal(page.data.productId, 102)
+  assert.equal(page.data.selectedDate, '2026-11-07')
+  assert.equal(page.data.priceStr, '629')
+  page.onAddToCart()
+  assert.equal(page.data.confirmDateRange.length, 2)
+  page.onConfirmDateChange({ detail: { value: 0 } })
+  page.onConfirmAdd()
+  let item = env.store.skipass_cart_v1.items[0]
+  assert.deepEqual([item.productId, item.date, item.price], [101, '2026-11-02', 515])
+  assert.equal(page.data.productId, 101)
+  page.onSelectDay({ currentTarget: { dataset: { date: '2026-11-07' } } })
+  page.onAddToCart()
+  page.onConfirmAdd()
+  item = env.store.skipass_cart_v1.items[1]
+  assert.deepEqual([item.productId, item.date, item.price], [102, '2026-11-07', 629])
+  assert.match(item.title, /周末/)
+  cleanup()
+})
+
+test('富龙旧商品链接能找到合并后的票种；同一天商品有冲突时不猜测', async () => {
+  const products = [
+    { product_id: 101, name: '【富龙】平日日场1天自带板雪票', dailyPrice: rows([['2026-11-02', 515]]) },
+    { product_id: 102, name: '【富龙】周末日场1天自带板雪票', dailyPrice: rows([['2026-11-07', 629]]) }
+  ]
+  const env = setup({ staff: { id: 28 }, products })
+  const page = await openDetail(env, { id: '102', resort: encodeURIComponent('富龙') })
+  assert.equal(page.data.hasPrice, true)
+  assert.equal(page.data.gearOptions.length, 1)
+  cleanup()
+  products[1].dailyPrice = rows([['2026-11-02', 629]])
+  const groups = require('../utils/skipass_group.js').buildGroups(products, NOW)
+  assert.equal(groups[0].products.length, 2)
+})
+
 // ---------------- 详情页 ----------------
 
 async function openDetail(env, options) {

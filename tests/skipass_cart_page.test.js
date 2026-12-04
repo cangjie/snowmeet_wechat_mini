@@ -208,6 +208,25 @@ test('购物车页：日期下拉列出这个票种有价格的日期，每项�
   cleanup()
 })
 
+test('富龙购物车改日期可跨平日周末，并随日期切换实际下单商品', async () => {
+  const products = [
+    { product_id: 101, source: '大好河山', name: '【富龙】平日日场1天自带板雪票', dailyPrice: rows([['2026-11-02', 515]]) },
+    { product_id: 102, source: '大好河山', name: '【富龙】周末日场1天自带板雪票', dailyPrice: rows([['2026-11-07', 629]]) }
+  ]
+  const initial = cart.addItem(cart.emptyCart(), { productId: 101, title: products[0].name, resort: '富龙', source: '大好河山', date: '2026-11-02', cell: '13501177897', name: '张三', price: 515 }, 1).cart
+  const env = setup({ cart: initial, products })
+  const page = await open(env)
+  assert.equal(page.data.lines[0].dateRange.length, 2)
+  page.onDateChange({ currentTarget: { dataset: { key: page.data.lines[0].key } }, detail: { value: 1 } })
+  const changed = env.store[cart.STORAGE_KEY].items[0]
+  assert.deepEqual([changed.productId, changed.date, changed.price], [102, '2026-11-07', 629])
+  assert.match(changed.title, /周末/)
+  assert.equal(cart.toRequest(env.store[cart.STORAGE_KEY]).items[0].productId, 102)
+  page.onDateChange({ currentTarget: { dataset: { key: page.data.lines[0].key } }, detail: { value: 0 } })
+  assert.equal(env.store[cart.STORAGE_KEY].items[0].productId, 101)
+  cleanup()
+})
+
 test('购物车页：改日期，价格换成新日期的价格，合计跟着变并存回本机', async () => {
   const env = setup()
   const page = await open(env)

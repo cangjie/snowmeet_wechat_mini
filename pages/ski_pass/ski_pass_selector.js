@@ -34,8 +34,9 @@ Page({
 
   onChange(e) {
     var that = this
-    var value = e.detail.index
-    that.setData({ groups: [], loaded: false, resort: that.data.resortArr[value] })
+    var value = Number(e.currentTarget.dataset.index)
+    if (!Number.isInteger(value) || value < 0 || value >= that.data.resortArr.length || value === that.data.activeTab) return
+    that.setData({ groups: [], loaded: false, activeTab: value, resort: that.data.resortArr[value] })
     that.GetData()
   },
 
@@ -93,16 +94,18 @@ Page({
 
   getResortArr() {
     var that = this
-    var getUrl = 'https://' + app.globalData.domainName + '/core/SkiPass/GetResorts'
+    var getUrl = 'https://' + app.globalData.domainName + '/core/SkiPass/GetResorts?sessionKey=' + encodeURIComponent(app.globalData.sessionKey || '')
     wx.request({
       url: getUrl,
       method: 'GET',
       success: (res) => {
         var resort = that.data.resort
-        var resortArr = [resort]
+        var resortArr = ['万龙']
         if (res.statusCode == 200 && Array.isArray(res.data)) {
           // 南山已关店（2026-09-30），小程序里的南山雪票代码已删除；服务端 GetResorts 仍会返回南山，这里剔除。
-          resortArr = res.data.filter(function (r) { return r != '南山' })
+          resortArr = res.data.filter(function (r) {
+            return r != '南山' && (r != '富龙' || !!app.globalData.staff)
+          })
         }
         if (resortArr.length == 0) {
           resortArr = ['万龙']
@@ -139,6 +142,7 @@ Page({
       url: getUrl,
       method: 'GET',
       success: (res) => {
+        if (that.data.resort !== resort) return
         if (res.statusCode != 200 || !Array.isArray(res.data)) {
           that.setData({ groups: [], loaded: true, loadFailed: true })
           return
@@ -149,6 +153,7 @@ Page({
         that.setData({ groups, loaded: true, loadFailed: false })
       },
       fail: () => {
+        if (that.data.resort !== resort) return
         that.setData({ groups: [], loaded: true, loadFailed: true })
       }
     })

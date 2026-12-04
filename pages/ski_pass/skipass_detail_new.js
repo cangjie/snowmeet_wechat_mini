@@ -36,6 +36,7 @@ Page({
     hasPrice: false,
     groupTitle: '',
     gearOptions: [],
+    selectedGearId: 0,
     productId: 0,
     productName: '',
     productImage: '',
@@ -148,7 +149,7 @@ Page({
     // 暂未上线的装备（含雪具）不作为默认选中；整组都没上线的才退回第一个，下单会被挡住
     var selectable = group.products.filter(function (p) { return !p.comingSoon })
     var candidates = selectable.length ? selectable : group.products
-    var product = candidates.find(function (p) { return String(p.id) === String(preferProductId) }) || candidates[0]
+    var product = candidates.find(function (p) { return String(p.id) === String(preferProductId) || (p.productIds || []).some(function (id) { return String(id) === String(preferProductId) }) }) || candidates[0]
     that.setData({
       loading: false,
       hasPrice: true,
@@ -169,7 +170,7 @@ Page({
     var date = dates.indexOf(keepDate) >= 0 ? keepDate : dates[0]
     var productImage = 'https://mini.snowmeet.top/images/' + (product.session == '日场' ? 'skipass_day.png' : 'skipass_eve.png')
     var source = product.source || ''
-    that.setData({ productId: product.id, productName: product.name, productImage, source })
+    that.setData({ selectedGearId: product.id, productId: product.id, productName: product.name, productImage, source })
     that.setDate(date)
   },
 
@@ -181,6 +182,9 @@ Page({
     var d = new Date(parseInt(date.slice(0, 4), 10), parseInt(date.slice(5, 7), 10) - 1, parseInt(date.slice(8, 10), 10))
     var summary = hit.price * that.data.count
     that.setData({
+      productId: hit.productId || product.id,
+      productName: hit.productName || product.name,
+      source: hit.source || product.source || '',
       selectedDate: date,
       selectedDateText: (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + WEEK_DAYS[d.getDay()],
       priceStr: skipassGroup.fmtPrice(hit.price),

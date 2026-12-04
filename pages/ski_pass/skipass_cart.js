@@ -56,7 +56,7 @@ Page({
           if (res.statusCode != 200 || !Array.isArray(res.data)) return
           skipassGroup.buildGroups(res.data, that._now()).forEach(function (g) {
             g.products.forEach(function (p) {
-              that._prices[p.id] = p.prices
+              ;(p.productIds || [p.id]).forEach(function (id) { that._prices[id] = p.prices })
             })
           })
           that._syncPrices()
@@ -126,7 +126,10 @@ Page({
     const options = line && this._prices[line.productId]
     const opt = options && options[Number(e.detail.value)]
     if (!opt || opt.date === line.date) return
-    this._apply(cartUtil.editLine(this._cart, key, { date: opt.date, price: opt.price }))
+    this._apply(cartUtil.editLine(this._cart, key, {
+      date: opt.date, price: opt.price, productId: opt.productId || line.productId,
+      title: opt.productName || line.title, source: opt.source || line.source
+    }))
   },
 
   // 改手机号：输入框失焦（或点完成）时校验保存；不合法提示并恢复原号码

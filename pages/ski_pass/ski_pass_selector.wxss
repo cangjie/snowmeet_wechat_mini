@@ -11,35 +11,9 @@ page{
     height: 100%;
 }
 
-.weui-tabs-bar__wrp {
-    border-bottom: 1px solid #eee;
-    margin-top: 10px;
-}
-
-.weui-tabs-swiper {
-    width: 100%;
-    height: 100px;
-}
-
-.tab-content {
-    height: 100px;
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    box-sizing: border-box;
-    padding: 40rpx;
-    font-size: 9pt;
-}
-
-.weui-tabs-bar__title {
-    margin: 0px 10px;
-}
-
-.tab-bar-title__selected {
-    font-size: 20px;
-    font-weight: bold;
-}
+.resort-tabs { display: flex; gap: 40rpx; border-bottom: 1rpx solid #e6e9f0; }
+.resort-tab { padding: 20rpx 8rpx; color: var(--on-surface-variant); font-size: 30rpx; border-bottom: 4rpx solid transparent; }
+.resort-tab--active { color: var(--primary); font-weight: 700; border-bottom-color: var(--primary); }
 
 .page-wrap {
     padding: 0 24rpx;

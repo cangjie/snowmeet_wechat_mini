@@ -103,6 +103,9 @@ function editLine(cart, key, changes) {
   }
   if (changes.date !== undefined) next.date = changes.date
   if (changes.price !== undefined) next.price = changes.price
+  if (changes.productId !== undefined) next.productId = changes.productId
+  if (changes.title !== undefined) next.title = changes.title
+  if (changes.source !== undefined) next.source = changes.source
   next.key = lineKey(next.productId, next.date, next.cell)
   const items = []
   let merged = false
