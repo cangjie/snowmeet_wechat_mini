@@ -54,8 +54,8 @@ function parseProductName(name) {
   let variant = ''
   const v = n.match(/限平日使用|限平日|全雪季通用|平日使用|周末使用/)
   if (v) variant = v[0]
-  // 富龙和云顶平日、周末是不同供应商商品，不能当成两种装备。
-  else if (/富龙|云顶/.test(n) && /平日|周末/.test(n)) variant = n.match(/平日|周末/)[0]
+  // 富龙、云顶和太舞平日、周末是不同供应商商品，不能当成两种装备。
+  else if (/富龙|云顶|太舞/.test(n) && /平日|周末/.test(n)) variant = n.match(/平日|周末/)[0]
 
   return { holiday, area, times, session, duration, gear, variant }
 }
@@ -132,7 +132,7 @@ function combineResortDates(products) {
   const used = new Set()
   products.forEach((p, i) => {
     if (used.has(i)) return
-    const resort = (p.name.match(/富龙|云顶/) || [])[0]
+    const resort = (p.name.match(/富龙|云顶|太舞/) || [])[0]
     const eligible = resort && p.gear === '自带板' && ['平日', '周末'].includes(p.variant)
     if (!eligible) { result.push(p); return }
     const matches = products.map((q, j) => ({ q, j })).filter(({ q, j }) =>
@@ -191,7 +191,7 @@ function buildGroups(products, now) {
     g.minPriceStr = fmtPrice(g.minPrice)
     g.gearCount = g.products.length
     const distinctGears = Array.from(new Set(g.products.map(p => p.gear)))
-    g.subtitle = g.gearCount > 1 && distinctGears.length === 1 && g.products.every(p => /富龙|云顶/.test(p.name))
+    g.subtitle = g.gearCount > 1 && distinctGears.length === 1 && g.products.every(p => /富龙|云顶|太舞/.test(p.name))
       ? g.products.map(p => p.variant).filter(Boolean).join('、') || g.products[0].gearLabel
       : g.gearCount > 1 ? g.gearCount + ' 种装备' : g.products[0].gearLabel
     return g

@@ -172,12 +172,12 @@ test('首页：点卡片进详情页，带分组键和雪场，保留 memberId�
   cleanup()
 })
 
-test('首页：店员可见云顶，南山被剔除', async () => {
+test('首页：店员可见云顶和太舞，南山被剔除', async () => {
   const env = setup({ staff: { id: 28 }, resorts: ['万龙', '南山', '云顶'] })
   const page = load(SELECTOR, env)
   page.onLoad({ resort: encodeURIComponent('万龙') })
   await settle()
-  assert.deepEqual(page.data.resortArr, ['万龙', '云顶'])
+  assert.deepEqual(page.data.resortArr, ['万龙', '云顶', '太舞'])
   assert.equal(page.data.showTabs, true)
   cleanup()
 })
@@ -187,7 +187,7 @@ test('首页：服务端向店员返回富龙时显示标签，顾客的旧链�
   const staffPage = load(SELECTOR, staff)
   staffPage.onLoad({})
   await settle()
-  assert.deepEqual(staffPage.data.resortArr, ['万龙', '富龙', '云顶'])
+  assert.deepEqual(staffPage.data.resortArr, ['万龙', '富龙', '云顶', '太舞'])
   assert.match(staff.requests.find(x => x.includes('GetResorts')), /sessionKey=sk%2520x/)
   staffPage.onChange({ currentTarget: { dataset: { index: 1 } } })
   assert.equal(staffPage.data.resort, '富龙')
@@ -210,7 +210,7 @@ test('首页：仅店员显示云顶，旧链接和错误返回均不能让会�
   const page = load(SELECTOR, staff)
   page.onLoad({ resort: encodeURIComponent('云顶') })
   await settle()
-  assert.deepEqual(page.data.resortArr, ['万龙', '富龙', '云顶'])
+  assert.deepEqual(page.data.resortArr, ['万龙', '富龙', '云顶', '太舞'])
   assert.equal(page.data.resort, '云顶')
   assert.ok(staff.requests.some(x => x.includes('resort=' + encodeURIComponent('云顶'))))
   cleanup()
@@ -221,6 +221,43 @@ test('首页：仅店员显示云顶，旧链接和错误返回均不能让会�
   assert.deepEqual(memberPage.data.resortArr, ['万龙'])
   assert.equal(memberPage.data.resort, '万龙')
   assert.ok(!member.requests.some(x => x.includes('resort=' + encodeURIComponent('云顶'))))
+  cleanup()
+})
+
+test('首页：仅店员显示太舞，旧链接和错误返回均不能让会员看到', async () => {
+  const staff = setup({ staff: { id: 28 }, resorts: ['万龙', '南山', '富龙'] })
+  const page = load(SELECTOR, staff)
+  page.onLoad({ resort: encodeURIComponent('太舞') })
+  await settle()
+  assert.deepEqual(page.data.resortArr, ['万龙', '富龙', '云顶', '太舞'])
+  assert.equal(page.data.resort, '太舞')
+  assert.ok(staff.requests.some(x => x.includes('resort=' + encodeURIComponent('太舞'))))
+  cleanup()
+  const member = setup({ resorts: ['万龙', '太舞'] })
+  const memberPage = load(SELECTOR, member)
+  memberPage.onLoad({ resort: encodeURIComponent('太舞') })
+  await settle()
+  assert.deepEqual(memberPage.data.resortArr, ['万龙'])
+  assert.equal(memberPage.data.resort, '万龙')
+  assert.ok(!member.requests.some(x => x.includes('resort=' + encodeURIComponent('太舞'))))
+  cleanup()
+})
+
+test('太舞平日和周末合并日历，按日期选择对应商品', async () => {
+  const products = [
+    { product_id: 301, source: '大好河山', name: '【太舞】平日日场1天自带板雪票', dailyPrice: rows([['2026-11-02', 286]]) },
+    { product_id: 302, source: '大好河山', name: '【太舞】周末日场1天自带板雪票', dailyPrice: rows([['2026-11-07', 378]]) }
+  ]
+  const env = setup({ staff: { id: 28 }, products })
+  const groups = require('../utils/skipass_group.js').buildGroups(products, NOW)
+  const page = await openDetail(env, { group: groups[0].key, resort: encodeURIComponent('太舞') })
+  assert.deepEqual(page.data.gearOptions.map(x => x.label), ['自带板'])
+  page.onSelectDay({ currentTarget: { dataset: { date: '2026-11-07' } } })
+  assert.equal(page.data.productId, 302)
+  assert.equal(page.data.priceStr, '378')
+  page.onAddToCart()
+  page.onConfirmAdd()
+  assert.equal(env.store.skipass_cart_v1.items[0].productId, 302)
   cleanup()
 })
 
