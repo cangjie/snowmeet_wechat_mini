@@ -52,6 +52,7 @@
     <block wx:for="{{order.cares}}" wx:for-item="care" wx:key="id">
       <view wx:if="{{index > 0}}" class="rental-divider"></view>
       <view class="row"><text class="label">装备</text><text class="value">{{care.displayName}}</text></view>
+      <view class="row" wx:if="{{care.mergedEquipment}}"><text class="label">合并提示</text><text class="value care-merged-note">原装备 #{{care.member_equipment_id}} 已合并，当前显示合并后装备信息</text></view>
       <view class="row"><text class="label">项目</text><text class="value">{{care.svcStr}}</text></view>
       <view class="row" wx:if="{{care.couponStr}}"><text class="label">优惠</text><text class="value">{{care.couponStr}}</text></view>
       <view class="row"><text class="label">金额</text><text class="value value--amount">{{care.amountStr}}</text></view>

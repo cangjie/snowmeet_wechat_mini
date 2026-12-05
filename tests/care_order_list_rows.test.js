@@ -1128,29 +1128,28 @@ test('卡类零售：多张购卡单累加、按分四舍五入；没有购卡�
   assert.equal(page.data.pageCardStr, '¥0.00')
 })
 
-test('全额退款的订单：装备金额和减免不计入应收 / 减免（资金流已归零）', () => {
+test('全额退款的订单：保留原装备金额和减免，退款单列以便核对净收款', () => {
   const page = loadList()
   page.renderOrders([
     // 正常订单：金额 230 减免 30，收 200
     summaryOrder(1, [careAmount(11, 230, 30)], 200),
     // 全额退款订单：金额 170 减免 20，收 0（150 − 150）
-    Object.assign(summaryOrder(2, [careAmount(21, 170, 20)], 0), { orderStatus: '全额退款' })
+    Object.assign(summaryOrder(2, [careAmount(21, 170, 20)], 0), { orderStatus: '全额退款', refundAmount: 150 })
   ], 2, 1, 50, 200)
-  // 应收只算正常订单的 230，不含全额退款订单的 170
-  assert.equal(page.data.pageChargeStr, '¥230.00')
-  // 减免只算正常订单的 30，不含全额退款订单的 20
-  assert.equal(page.data.pageDiscountStr, '¥30.00')
+  assert.equal(page.data.pageChargeStr, '¥400.00')
+  assert.equal(page.data.pageDiscountStr, '¥50.00')
+  assert.equal(page.data.allRefundStr, '¥150.00')
   assert.equal(page.data.totalEarnStr, '¥200.00')
 })
 
-test('全额退款的订单带 skipAmounts 标记（供模板置灰），正常订单不带', () => {
+test('全额退款订单金额计入汇总，不再标为不计入', () => {
   const page = loadList()
   page.renderOrders([
     summaryOrder(1, [careAmount(11, 230, 30)], 200),
     Object.assign(summaryOrder(2, [careAmount(21, 170, 20)], 0), { orderStatus: '全额退款' })
   ], 2, 1, 50, 200)
   assert.equal(page.data.orders[0].skipAmounts, false)
-  assert.equal(page.data.orders[1].skipAmounts, true)
+  assert.equal(page.data.orders[1].skipAmounts, false)
 })
 
 test('未支付的订单（待生成 / 待支付 / 订单关闭）：装备金额和减免不计入应收 / 减免', () => {
@@ -1164,16 +1163,15 @@ test('未支付的订单（待生成 / 待支付 / 订单关闭）：装备金�
   assert.equal(page.data.pageDiscountStr, '¥50.00')
 })
 
-test('部分退款的订单：未取消的装备金额和减免照常计入（部分退款反映在收款里）', () => {
+test('部分退款的订单：取消装备也保留退款前金额，退款反映在收款里', () => {
   const page = loadList()
   page.renderOrders([
     Object.assign(summaryOrder(1, [
       careAmount(11, 230, 30),
       careAmount(12, 100, 0, { is_cancel: true })   // 被取消的装备
-    ], 170), { orderStatus: '部分退款' })
-  ], 1, 1, 50, 170)
-  // 部分退款订单里没取消的装备 230/30 仍计入
-  assert.equal(page.data.pageChargeStr, '¥230.00')
+    ], 270), { orderStatus: '部分退款', refundAmount: 30 })
+  ], 1, 1, 50, 270)
+  assert.equal(page.data.pageChargeStr, '¥330.00')
   assert.equal(page.data.pageDiscountStr, '¥30.00')
 })
 
@@ -1187,7 +1185,7 @@ test('今日实际场景复现：00004 全额退款 + 00005 购卡单，汇总�
   // 00004：全额退款
   const order04 = Object.assign(
     summaryOrder(4, [careAmount(41, 170, 20)], 0),
-    { orderStatus: '全额退款' }
+    { orderStatus: '全额退款', refundAmount: 150 }
   )
   // 00005：购卡单（卡款 1200 + 装备金额 0）
   const order05 = Object.assign(
@@ -1195,18 +1193,18 @@ test('今日实际场景复现：00004 全额退款 + 00005 购卡单，汇总�
     { careCardAmount: 1200 }
   )
   page.renderOrders([...normalOrders, order04, order05], 4, 1, 50, 1650)
-  // 应收 = 150 + 300 + 0（00004 跳过）+ 0（00005 装备金额本身就是 0）= 450
-  assert.equal(page.data.pageChargeStr, '¥450.00')
-  // 减免 = 0 + 0 + 0（00004 跳过）+ 0 = 0
-  assert.equal(page.data.pageDiscountStr, '¥0.00')
+  // 原应收含全额退款单，原减免含 20，另外单列退款 150。
+  assert.equal(page.data.pageChargeStr, '¥620.00')
+  assert.equal(page.data.pageDiscountStr, '¥20.00')
+  assert.equal(page.data.allRefundStr, '¥150.00')
   // 卡类零售 = 1200
   assert.equal(page.data.pageCardStr, '¥1200.00')
   // 收款 = 150 + 300 + 0 + 1200 = 1650
   assert.equal(page.data.totalEarnStr, '¥1650.00')
-  // 公式验证：450 + 1200 - 0 = 1650 ✅
+  // 公式验证：620 + 1200 - 20 - 150 = 1650。
 })
 
-test('汇总行：统一显示全部筛选结果的「应收 · 卡类零售 · 减免 · 共计收款」，不再按页数退回「本页」，第二行显示总单数和页数', () => {
+test('汇总行：统一显示全部筛选结果的金额、退款及共计收款', () => {
   const bar = wxml.slice(wxml.indexOf('<!-- 统计行 + 分页 -->'), wxml.indexOf('<!-- 订单列表 -->'))
   const bars = [...bar.matchAll(/<view class="summary-bar">[\s\S]*?<\/view>/g)].map(m => m[0])
   assert.equal(bars.length, 2)
@@ -1216,11 +1214,13 @@ test('汇总行：统一显示全部筛选结果的「应收 · 卡类零售 · 
   assert.match(amountsBar, /应收 \{\{allChargeStr\}\}/)
   assert.match(amountsBar, /卡类零售 \{\{allCardStr\}\}/)
   assert.match(amountsBar, /减免 \{\{allDiscountStr\}\}/)
+  assert.match(amountsBar, /退款 \{\{allRefundStr\}\}/)
   assert.match(amountsBar, /共计收款 \{\{allEarnStr\}\}/)
   assert.ok(
     amountsBar.indexOf('应收') < amountsBar.indexOf('卡类零售')
     && amountsBar.indexOf('卡类零售') < amountsBar.indexOf('减免')
-    && amountsBar.indexOf('减免') < amountsBar.indexOf('共计收款')
+    && amountsBar.indexOf('减免') < amountsBar.indexOf('退款')
+    && amountsBar.indexOf('退款') < amountsBar.indexOf('共计收款')
   )
   const count = bars[1]
   assert.match(count, /共 \{\{total\}\} 单，\{\{totalPages\}\} 页/)
@@ -1258,4 +1258,52 @@ test('列表模板：双板 / 单板图标下面按装备行的 extras 画小图
   assert.match(col, /wx:for="\{\{cr\.extras\}\}"[^>]*class="care-extra"/)
   assert.ok(col.indexOf('care-kind') < col.indexOf('care-extra'), '小图标在双板 / 单板图标下面')
   assert.match(rule('.care-extra'), /width:\s*36rpx/)
+})
+
+test('已合并装备行带 isMerged 标记且模板显示「已合并」标签', () => {
+  const [merged, normal] = rows.buildCareRows([
+    care({ id: 1, member_equipment_id: 11, mergedEquipment: { sourceEquipmentId: 11, targetEquipmentId: 12 } }),
+    care({ id: 2, member_equipment_id: 12 })
+  ], '')
+  assert.equal(merged.isMerged, true)
+  assert.equal(normal.isMerged, false)
+  assert.match(cardBlock, /cr\.isMerged\}\}" class="care-merged-tag">已合并</)
+})
+
+test('品牌模式（brandId）：隐藏筛选项、按全时段营业单+brandId查 GetOrdersByStaffPaged，且支持 data.js 传 brandId', () => {
+  const calls = []
+  let titleSet = ''
+  global.getApp = () => ({ globalData: { sessionKey: 'sk' } })
+  global.wx = { setNavigationBarTitle: ({ title }) => { titleSet = title } }
+  const page = loadPage('pages/admin/care/care_order_list.js', {
+    IMAGE_HOST: 'https://img.example',
+    getRentOrdersByStaffPagedPromise: (...args) => { calls.push(args); return new Promise(() => {}) }
+  })
+
+  page.onLoad({ brandId: '42', brandName: encodeURIComponent('Yes'), brandType: encodeURIComponent('单板') })
+  delete global.getApp
+  delete global.wx
+  assert.equal(page.data.brandId, 42)
+  assert.equal(page.data.brandName, 'Yes')
+  assert.equal(page.data.brandType, '单板')
+  assert.equal(titleSet, 'Yes · 养护订单')
+
+  page.getData(2, 50)
+  assert.equal(calls.length, 1)
+  const a = calls[0]
+  assert.equal(a[4], '养护')
+  assert.equal(a[5], null)
+  assert.equal(a[6], null)
+  assert.equal(a[8], false)
+  assert.equal(a[25], 2)
+  assert.equal(a[26], 50)
+  assert.equal(a[28], 42)
+
+  const wxml = fs.readFileSync(path.join(__dirname, '..', 'pages/admin/care/care_order_list.wxml'), 'utf8')
+  assert.match(wxml, /wx:if="\{\{brandId\}\}" class="brand-banner"/)
+  assert.match(wxml, /wx:if="\{\{!brandId\}\}" class="filter-card"/)
+
+  const dataSrc = fs.readFileSync(path.join(__dirname, '..', 'utils/data.js'), 'utf8')
+  const fn = dataSrc.slice(dataSrc.indexOf('const getRentOrdersByStaffPagedPromise'), dataSrc.indexOf('const getOrderByStaffPromise'))
+  assert.match(fn, /if \(brandId != null\) \{ qUrl \+= '&brandId=' \+ brandId \}/)
 })

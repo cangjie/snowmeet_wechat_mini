@@ -55,3 +55,34 @@ test('标签在标题行（折叠时可见），逐项文字在展开区装备�
   assert.ok(at('class="equip-diff"') > at('class="info-grid"') && at('class="equip-diff"') < at('class="edit-panel"'))
   assert.match(body, /⚠ \{\{line\.text\}\}/)
 })
+
+test('源装备曾合并时展示合并标签与提示框，并保持显示原装备ID', () => {
+  const { page, done } = detail()
+  const c = rendered(page, {
+    member_equipment_id: 101,
+    equipment: '双板',
+    brand: 'Head/海德',
+    scale: '172',
+    mergedEquipment: {
+      sourceEquipmentId: 101,
+      targetEquipmentId: 205,
+      sourceSummary: '双板 · Atomic/阿托米克 · 165cm',
+      targetSummary: '双板 · Head/海德 · 172cm',
+    },
+  })
+  assert.equal(c.member_equipment_id, 101)
+  assert.ok(c._mergedNotice)
+  assert.equal(c._mergedNotice.sourceId, 101)
+  assert.equal(c._mergedNotice.targetId, 205)
+  assert.match(c._mergedNotice.title, /原装备 #101 → 现装备 #205/)
+  assert.match(c._mergedNotice.detail, /合并前原装备：双板 · Atomic/)
+
+  const plain = rendered(page, { member_equipment_id: 205, mergedEquipment: null })
+  assert.equal(plain._mergedNotice, null)
+  done()
+
+  const wxml = fs.readFileSync(path.join(__dirname, '..', PAGE.replace(/\.js$/, '.wxml')), 'utf8')
+  assert.match(wxml, /_mergedNotice\}\}" class="chip chip-merged">已合并</)
+  assert.match(wxml, /装备ID.*#\{\{care\.member_equipment_id\}\}/s)
+  assert.match(wxml, /class="equip-merged"/)
+})

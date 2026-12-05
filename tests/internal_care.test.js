@@ -236,3 +236,27 @@ test('内部开单在弹层里点「＋ 新增品牌」：弹层关掉，新增�
   assert.equal(page.data.addBrand.index, 1);
   assert.equal(page.data.addBrand.equipment, '单板');
 });
+
+test('内部养护列表和开单页不用原生 button，事件绑定有效且上传中防重入', t => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const listWxml = fs.readFileSync(path.join(__dirname, '..', 'pages/careadmin/internal_list/internal_list.wxml'), 'utf8');
+  const createWxml = fs.readFileSync(path.join(__dirname, '..', 'pages/careadmin/internal_create/internal_create.wxml'), 'utf8');
+  assert.doesNotMatch(listWxml, /<button\b/);
+  assert.doesNotMatch(createWxml, /<button\b/);
+
+  const oldApp = global.getApp;
+  global.getApp = () => ({ globalData: { sessionKey: 's', requestPrefix: 'https://example.test/' }, loginPromiseNew: Promise.resolve() });
+  t.after(() => { global.getApp = oldApp; });
+  const listPage = loadPage('pages/careadmin/internal_list/internal_list.js', {});
+  const listHandlers = [...listWxml.matchAll(/(?:bind|catch)(?:tap|input|touchmove|change)="(\w+)"/g)].map(m => m[1]);
+  for (const name of listHandlers) assert.equal(typeof listPage[name], 'function', name);
+  for (const name of ['create', 'detail', 'more']) assert.ok(listHandlers.includes(name), name + ' 没有绑定');
+
+  const { page } = openCreate(t);
+  let chosen = 0;
+  global.wx.chooseMedia = () => { chosen++; };
+  page.setData({ 'items[0].uploading': true });
+  page.photo(tap({ i: 0 }));
+  assert.equal(chosen, 0);
+});

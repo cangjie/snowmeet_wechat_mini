@@ -1,5 +1,330 @@
-.page{padding:24rpx;background:#f4f6f8}.card{background:#fff;border-radius:16rpx;padding:24rpx;margin-bottom:20rpx}.title{font-weight:600;font-size:32rpx}.remove{float:right;color:#d44;font-size:26rpx}.row{display:flex;align-items:center;flex-wrap:wrap;gap:12rpx;margin:20rpx 0}.chip{padding:10rpx 16rpx;border-radius:10rpx;background:#eee}.selected{background:#d7eef9;color:#006495}input{border-bottom:1px solid #eee;padding:18rpx 0}.photo{width:120rpx;height:120rpx;border-radius:8rpx}button{margin-top:20rpx}
-.field{border-bottom:1px solid #eee;padding:18rpx 0;min-height:1.4em}.placeholder{color:#999}
-.mask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:flex;align-items:center;justify-content:center}
-.dialog{width:600rpx;background:#fff;border-radius:20rpx;padding:30rpx;box-sizing:border-box}
-.dialog-foot{display:flex;justify-content:flex-end;gap:20rpx}.dialog-foot button{margin:30rpx 0 0}
+/* pages/careadmin/internal_create/internal_create.wxss
+   Alpine Operational Minimalist 风格，与 member_equips / care_order_detail 保持一致 */
+.page {
+  min-height: 100vh;
+  background: #f8f9ff;
+  padding: 20rpx 24rpx calc(48rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.card {
+  background: #ffffff;
+  border-radius: 22rpx;
+  border: 1rpx solid rgba(191, 199, 209, 0.32);
+  padding: 24rpx;
+  margin-bottom: 20rpx;
+  box-sizing: border-box;
+}
+
+/* 开单门店 */
+.shop-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  padding: 20rpx 24rpx;
+}
+
+.shop-label-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  flex-shrink: 0;
+}
+
+.shop-label {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #0b1c30;
+}
+
+.shop-picker-wrap {
+  flex: 1;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-width: 0;
+}
+
+/* 装备卡片头 */
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20rpx;
+}
+
+.section-title {
+  position: relative;
+  padding-left: 18rpx;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #0b1c30;
+}
+
+.section-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6rpx;
+  bottom: 6rpx;
+  width: 6rpx;
+  border-radius: 3rpx;
+  background: #006495;
+}
+
+.remove-btn {
+  height: 52rpx;
+  padding: 0 20rpx;
+  border-radius: 12rpx;
+  border: 1rpx solid rgba(186, 26, 26, 0.35);
+  background: #fdecec;
+  color: #ba1a1a;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 表单字段 */
+.field-group {
+  margin-bottom: 22rpx;
+}
+
+.field-group--last {
+  margin-bottom: 0;
+}
+
+.field-label {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #3f4850;
+  margin-bottom: 10rpx;
+}
+
+.req {
+  color: #ba1a1a;
+  font-weight: 700;
+}
+
+.field-input {
+  width: 100%;
+  height: 82rpx;
+  border-radius: 14rpx;
+  border: 1rpx solid rgba(191, 199, 209, 0.55);
+  background: #ffffff;
+  padding: 0 22rpx;
+  font-size: 28rpx;
+  color: #0b1c30;
+  box-sizing: border-box;
+}
+
+.field-input--gap {
+  margin-bottom: 16rpx;
+}
+
+.field-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.field-val {
+  color: #0b1c30;
+  font-size: 28rpx;
+}
+
+.field-ph {
+  color: #9ca3af;
+  font-size: 28rpx;
+}
+
+.field-arrow {
+  font-size: 34rpx;
+  color: #6f7881;
+  line-height: 1;
+  margin-left: 12rpx;
+}
+
+/* 分段选择器（单板 / 双板） */
+.seg {
+  display: flex;
+  background: #e8effa;
+  border-radius: 14rpx;
+  padding: 6rpx;
+  gap: 6rpx;
+}
+
+.seg-item {
+  flex: 1;
+  height: 68rpx;
+  border-radius: 11rpx;
+  font-size: 27rpx;
+  color: #3f4850;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.seg-item--on {
+  background: #ffffff;
+  color: #006495;
+  font-weight: 700;
+  box-shadow: 0 2rpx 6rpx rgba(0, 0, 0, 0.06);
+}
+
+/* 养护项目 chips */
+.chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.chip {
+  height: 64rpx;
+  padding: 0 24rpx;
+  border-radius: 999rpx;
+  background: #eff4ff;
+  border: 1rpx solid transparent;
+  color: #3f4850;
+  font-size: 25rpx;
+  font-weight: 500;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chip--on {
+  background: #e1edf7;
+  color: #006495;
+  font-weight: 700;
+  border-color: #006495;
+}
+
+/* 照片区 */
+.photo-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  align-items: center;
+}
+
+.photo-thumb {
+  width: 140rpx;
+  height: 140rpx;
+  border-radius: 14rpx;
+  background: #f1f4f9;
+}
+
+.photo-upload-btn {
+  height: 140rpx;
+  padding: 0 32rpx;
+  border-radius: 14rpx;
+  border: 2rpx dashed #8cb6d2;
+  background: #f0f7fc;
+  color: #006495;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  box-sizing: border-box;
+}
+
+.photo-plus {
+  font-size: 40rpx;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.photo-btn-txt {
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* 底部操作栏（flex 垂直居中，避免原生 button 截断） */
+.action-bar {
+  display: flex;
+  flex-direction: row;
+  gap: 18rpx;
+  margin-top: 8rpx;
+}
+
+.foot-btn {
+  flex: 1;
+  height: 86rpx;
+  border-radius: 18rpx;
+  font-size: 29rpx;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.foot-btn:active,
+.remove-btn:active,
+.photo-upload-btn:active {
+  opacity: 0.85;
+}
+
+.foot-btn--outline {
+  border: 2rpx solid #006495;
+  background: #ffffff;
+  color: #006495;
+}
+
+.foot-btn--ghost {
+  border: 1rpx solid rgba(191, 199, 209, 0.55);
+  background: #ffffff;
+  color: #3f4850;
+}
+
+.foot-btn--primary {
+  flex: 1.5;
+  background: #006495;
+  color: #ffffff;
+}
+
+.btn--disabled {
+  opacity: 0.5;
+}
+
+/* 新增品牌弹窗 */
+.mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 28, 48, 0.45);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dialog {
+  width: 600rpx;
+  background: #ffffff;
+  border-radius: 24rpx;
+  padding: 32rpx 28rpx;
+  box-sizing: border-box;
+}
+
+.dialog-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #0b1c30;
+  text-align: center;
+  margin-bottom: 24rpx;
+}
+
+.dialog-foot {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 28rpx;
+}

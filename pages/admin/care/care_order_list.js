@@ -52,11 +52,29 @@ Page({
     allChargeStr: '暂不可用',
     allDiscountStr: '暂不可用',
     allCardStr: '暂不可用',
+    allRefundStr: '暂不可用',
     querying: false,
-    aiQueryConditions: ''
+    aiQueryConditions: '',
+    brandId: null,
+    brandName: '',
+    brandType: ''
   },
 
   onLoad(options) {
+    if (options && options.brandId) {
+      var brandId = parseInt(options.brandId, 10) || null
+      var brandName = ''
+      var brandType = ''
+      try { brandName = options.brandName ? decodeURIComponent(options.brandName) : '' } catch (_) { brandName = options.brandName || '' }
+      try { brandType = options.brandType ? decodeURIComponent(options.brandType) : '' } catch (_) { brandType = options.brandType || '' }
+      if (brandId) {
+        this.setData({ brandId, brandName, brandType })
+        if (typeof wx !== 'undefined' && typeof wx.setNavigationBarTitle === 'function') {
+          wx.setNavigationBarTitle({ title: (brandName ? brandName + ' · ' : '') + '养护订单' })
+        }
+        return
+      }
+    }
     var aiState = adminAssistant.applyPageIntent('care_order.show_results', options)
     if (aiState) {
       this._ignoreInitialShopSelection = true
@@ -150,6 +168,30 @@ Page({
     var that = this
     page = page || that.data.page
     pageSize = pageSize || that.data.pageSize
+    if (that.data.brandId) {
+      data.getRentOrdersByStaffPagedPromise(
+        null, null, null, null, '养护', null, null,
+        null, false, null, null, null, null, null,
+        app.globalData.sessionKey, null, null, null, null, null,
+        null, null, null, null,
+        null,
+        page, pageSize, false, that.data.brandId
+      ).then(function (result) {
+        var items = (result && result.items) || []
+        var total = (result && result.total) || 0
+        that.renderOrders(items, total, page, pageSize, result && result.totalEarnAmount, {
+          totalChargeAmount: result && result.careChargeBeforeRefundAmount,
+          totalCardAmount: result && result.careCardBeforeRefundAmount,
+          totalDiscountAmount: result && result.careDiscountBeforeRefundAmount,
+          totalRefundAmount: result && result.totalRefundAmount
+        })
+        that.setData({ querying: false })
+      }).catch(function (exp) {
+        console.log('error', exp)
+        that.setData({ querying: false })
+      })
+      return
+    }
     var p = that._buildQueryParams()
     data.getRentOrdersByStaffPagedPromise(
       null, p.shop, null, null, '养护', p.startDate, p.endDate,
@@ -169,9 +211,10 @@ Page({
         items = kept
       }
       that.renderOrders(items, total, page, pageSize, result.totalEarnAmount, {
-        totalChargeAmount: result.totalChargeAmount,
-        totalCardAmount: result.totalCardAmount,
-        totalDiscountAmount: result.totalDiscountAmount
+        totalChargeAmount: result.careChargeBeforeRefundAmount,
+        totalCardAmount: result.careCardBeforeRefundAmount,
+        totalDiscountAmount: result.careDiscountBeforeRefundAmount,
+        totalRefundAmount: result.totalRefundAmount
       })
       that.setData({ querying: false })
     }).catch(function (exp) {
@@ -194,6 +237,8 @@ Page({
     var pageCharge = 0
     var pageDiscount = 0
     var pageCard = 0
+    var pageRefund = 0
+    var pageRefundKnown = true
     for (var i = 0; orders && i < orders.length; i++) {
       var order = orders[i]
       var bizDate = new Date(order.biz_date)
@@ -240,15 +285,15 @@ Page({
       // 所有装备（不含已取消的）都发板了：整张订单卡片换底色
       order.allCaresDone = careOrderRows.allCaresDone(order.careRows)
       // 应收 / 减免合计：每件装备卡上的「金额」「减免」加起来（招待 / 质保按标准价、减免到 0 元，与卡上显示一致）。
-      // 全额退款的订单资金流已归零（totalEarnAmount = 0），装备金额和减免不再计入，否则公式对不上；
+      // 退款单保留退款前装备金额和减免，再单列退款；收款使用后端已扣退款的 totalEarnAmount。
       // 未支付的订单（待生成 / 待支付 / 订单关闭）还没有收到钱，同样不计入。
       // 部分退款的订单：未取消的装备仍在服务，金额 / 减免照常计入（部分退款反映在 totalEarnAmount 里）。
-      // 已取消的装备（is_cancel）不会再收，不算。
-      var skipOrderAmounts = order.statusLabel === '全额退款' || order.unpaid
+      // 已退款的取消装备保留原金额，其余取消装备不算。
+      var skipOrderAmounts = order.unpaid
       order.skipAmounts = skipOrderAmounts
       if (!skipOrderAmounts) {
         for (var r = 0; r < order.careRows.length; r++) {
-          if (order.careRows[r].statusClass === 'cancel') continue
+          if (order.careRows[r].statusClass === 'cancel' && !(order.refundAmount > 0)) continue
           pageCharge += order.careRows[r].charge || 0
           pageDiscount += order.careRows[r].discount || 0
         }
@@ -264,6 +309,8 @@ Page({
       order.haveTicket = haveTicket
       if (!skipOrderAmounts) pageCard += order.careCardAmount || 0
       totalEarn += order.totalEarnAmount || 0
+      if (order.refundAmount == null) pageRefundKnown = false
+      else pageRefund += order.refundAmount
     }
     var moneyStr = function (v) { return util.showAmount(Math.round(v * 100) / 100) }
     var pageChargeStr = moneyStr(pageCharge)
@@ -287,7 +334,8 @@ Page({
       pageCardStr: pageCardStr,
       allChargeStr: allTotalStr(totals && totals.totalChargeAmount, pageChargeStr),
       allDiscountStr: allTotalStr(totals && totals.totalDiscountAmount, pageDiscountStr),
-      allCardStr: allTotalStr(totals && totals.totalCardAmount, pageCardStr)
+      allCardStr: allTotalStr(totals && totals.totalCardAmount, pageCardStr),
+      allRefundStr: allTotalStr(totals && totals.totalRefundAmount, pageRefundKnown ? moneyStr(pageRefund) : '暂不可用')
     })
   },
 

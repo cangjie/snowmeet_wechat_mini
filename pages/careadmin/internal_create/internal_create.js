@@ -69,6 +69,7 @@ Page({
   remove(e) { if (this.data.items.some(x => x.uploading)) return wx.showToast({ title: '请等待照片上传', icon: 'none' }); const items = this.data.items.slice(); items.splice(Number(e.currentTarget.dataset.i), 1); this.setData({ items: items.length ? items : [item()] }); },
   photo(e) {
     const i = Number(e.currentTarget.dataset.i);
+    if (this.data.items[i] && this.data.items[i].uploading) return;
     wx.chooseMedia({ count: 1, mediaType: ['image'], sourceType: ['camera', 'album'], success: res => {
       const f = res.tempFiles[0]; this.setData({ [`items[${i}].uploading`]: true });
       data.uploadFilePromise(null, f.tempFilePath, '内部养护开单', 'image', app.globalData.sessionKey)

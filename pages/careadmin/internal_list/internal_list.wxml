@@ -1,12 +1,58 @@
 <view class="page">
-  <button type="primary" bindtap="create">内部养护开单</button>
-  <view class="card"><text>待完成 {{pending}} 件　已完成 {{completed}} 件</text><view class="muted">内部养护单独统计</view></view>
-  <view class="card" wx:if="{{staffStats.length}}"><view class="title">员工工序统计（累计）</view><view wx:for="{{staffStats}}" wx:key="index">{{item.staff || '未记录员工'}} · {{item.task}}：{{item.count}}</view></view>
-  <view class="card" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" data-order="{{item.order_id}}" bindtap="detail">
-    <view class="title">{{item.task_flow_code}} <text class="status">{{item.status}}</text></view>
-    <view>{{item.equipment}} · {{item.brand}} · {{item.scale}} cm</view><view>编号：{{item.serials}}</view><view class="muted">{{item.shop}}</view>
-    <view class="muted"><text wx:for="{{item.tasks}}" wx:for-item="task" wx:key="task_name">{{task.task_name}}：{{task.status}}　</text></view>
+  <view class="primary-btn" bindtap="create">内部养护开单</view>
+
+  <view class="card">
+    <view class="stat-grid">
+      <view class="stat-cell">
+        <text class="stat-label">待完成</text>
+        <text class="stat-value stat-value--primary">{{pending}} 件</text>
+      </view>
+      <view class="stat-cell">
+        <text class="stat-label">已完成</text>
+        <text class="stat-value stat-value--done">{{completed}} 件</text>
+      </view>
+    </view>
+    <view class="stat-note">内部养护单独统计</view>
   </view>
-  <view wx:if="{{!loading && !items.length}}" class="empty">暂无内部养护任务</view>
-  <button wx:if="{{items.length < total}}" bindtap="more" loading="{{loading}}">加载更多</button>
+
+  <view class="card" wx:if="{{staffStats.length}}">
+    <view class="section-title">员工工序统计（累计）</view>
+    <view class="staff-list">
+      <view class="staff-row" wx:for="{{staffStats}}" wx:key="index">
+        <view class="staff-left">
+          <text class="staff-name">{{item.staff || '未记录员工'}}</text>
+          <text class="task-pill">{{item.task}}</text>
+        </view>
+        <text class="staff-count">{{item.count}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="card task-card" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" data-order="{{item.order_id}}" bindtap="detail">
+    <view class="task-head">
+      <text class="task-code">{{item.task_flow_code}}</text>
+      <text class="status-chip {{item.status === '已完成' ? 'status-chip--done' : ''}}">{{item.status}}</text>
+    </view>
+
+    <view class="equip-box">
+      <view class="equip-title-row">
+        <text class="type-badge {{item.equipment === '单板' ? 'type-badge--board' : 'type-badge--ski'}}">{{item.equipment}}</text>
+        <text class="equip-brand">{{item.brand}}</text>
+        <text class="equip-scale" wx:if="{{item.scale}}">{{item.scale}} cm</text>
+      </view>
+      <view class="equip-meta">编号：{{item.serials}}</view>
+      <view class="equip-meta" wx:if="{{item.shop}}">门店：{{item.shop}}</view>
+    </view>
+
+    <view class="task-chips" wx:if="{{item.tasks && item.tasks.length}}">
+      <text class="step-chip {{task.status === '已完成' ? 'step-chip--done' : ''}}" wx:for="{{item.tasks}}" wx:for-item="task" wx:key="task_name">{{task.task_name}} · {{task.status}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{!loading && !items.length}}" class="empty-tip">
+    <text class="empty-txt">暂无内部养护任务</text>
+    <text class="empty-sub">点击上方按钮新建内部养护单</text>
+  </view>
+
+  <view wx:if="{{items.length < total}}" class="more-btn {{loading ? 'btn--disabled' : ''}}" bindtap="more">{{loading ? '加载中…' : '加载更多'}}</view>
 </view>

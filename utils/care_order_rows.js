@@ -226,6 +226,7 @@ function buildCareRows(cares, imageHost) {
     return {
       id: care.id,
       title: equipmentTitle(care),
+      isMerged: !!(care && care.mergedEquipment && Number(care.mergedEquipment.targetEquipmentId) > 0),
       kind: equipmentKind(care),
       iconSrc: KIND_ICONS[equipmentKind(care)] || '',
       extras: equipmentExtras(care),

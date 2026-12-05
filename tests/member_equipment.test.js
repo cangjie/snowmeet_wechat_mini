@@ -488,6 +488,58 @@ test('会员装备管理页：加载分类计数、新增/编辑/删除装备及
   assert.equal(page.data.counts.all, 2)
 })
 
+test('member_equips 管理页支持合并装备（同类型优先排列、确认后调用合并接口并刷新）', async (t) => {
+  let store = [
+    { id: 10, member_id: 301, equipment: '单板', brand: 'Burton/伯顿', scale: '155', create_date: '2026-11-20T10:00:00' },
+    { id: 11, member_id: 301, equipment: '双板', brand: 'Atomic/阿托米克', scale: '165', serials: 'SN-1', create_date: '2026-11-21T10:00:00' },
+    { id: 12, member_id: 301, equipment: '双板', brand: 'Head/海德', scale: '170', create_date: '2026-11-22T10:00:00' },
+  ]
+  const mergeCalls = []
+  const oldApp = global.getApp
+  const oldWx = global.wx
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { sessionKey: 'sk' } })
+  global.wx = {
+    showToast: () => {},
+    showLoading: () => {},
+    hideLoading: () => {},
+    showModal: (o) => o.success && o.success({ confirm: true }),
+    previewImage: () => {}
+  }
+  t.after(() => { global.getApp = oldApp; global.wx = oldWx })
+
+  const page = loadPage(EQUIPS_PAGE, {
+    IMAGE_HOST: 'https://img.test',
+    getEquipBrandsPromise: async () => [],
+    getMemberEquipmentsByStaffPromise: async () => store.slice(),
+    mergeMemberEquipmentByStaffPromise: async (sourceId, targetId) => {
+      mergeCalls.push({ sourceId, targetId })
+      store = store.filter((x) => x.id !== sourceId)
+      return store.find((x) => x.id === targetId)
+    },
+  })
+
+  page.onLoad({ memberId: '301', memberName: encodeURIComponent('张三') })
+  await settle()
+  assert.equal(page.data.counts.all, 3)
+
+  // 从双板 #11 点合并：候选不包含 #11，同类型双板 #12 排在最前面
+  page.onOpenMerge(tap({ idx: 1 }))
+  assert.equal(page.data.merge.show, true)
+  assert.equal(page.data.merge.sourceId, 11)
+  assert.deepEqual(page.data.merge.targets.map((x) => x.id), [12, 10])
+
+  page.onPickMergeTarget({ currentTarget: { dataset: { id: 12 } } })
+  await settle()
+  assert.deepEqual(mergeCalls, [{ sourceId: 11, targetId: 12 }])
+  assert.equal(page.data.merge.show, false)
+  assert.equal(page.data.counts.all, 2)
+  assert.ok(!page.data.items.some((x) => x.id === 11))
+
+  const markup = fs.readFileSync(path.join(__dirname, '..', 'pages/careadmin/member_equips/member_equips.wxml'), 'utf8')
+  assert.match(markup, /bindtap="onOpenMerge"/)
+  assert.match(markup, /合并装备到…/)
+})
+
 test('会员详情页包含名下装备入口并注册在 careadmin 分包（不占主包页面配额）', () => {
   const detailWxml = fs.readFileSync(path.join(__dirname, '..', 'pages/admin/member/member_detail.wxml'), 'utf8')
   assert.match(detailWxml, /名下装备/)

@@ -473,7 +473,7 @@ const getOrdersByStaffPromise = function (orderId, shop, memberId, staffId, type
     })
   })
 }
-const getRentOrdersByStaffPagedPromise = function (orderId, shop, memberId, staffId, type, startDate, endDate, payOption, isTest, isEntertain, isPackage, isOnCredit, haveDiscount, status, sessionKey, cell, haveWarranty, retailType, keyword, isSummerCare, rentCategoryId, rentItemName, useCard, rentStatus, hasRetail, pageIndex, pageSize, crossShopOnly) {
+const getRentOrdersByStaffPagedPromise = function (orderId, shop, memberId, staffId, type, startDate, endDate, payOption, isTest, isEntertain, isPackage, isOnCredit, haveDiscount, status, sessionKey, cell, haveWarranty, retailType, keyword, isSummerCare, rentCategoryId, rentItemName, useCard, rentStatus, hasRetail, pageIndex, pageSize, crossShopOnly, brandId) {
   var qUrl = app.globalData.requestPrefix + 'Order/GetOrdersByStaffPaged?sessionKey=' + sessionKey
   if (orderId != null) { qUrl += '&orderId=' + orderId }
   if (shop != null) { qUrl += '&shop=' + encodeURIComponent(shop) }
@@ -499,6 +499,7 @@ const getRentOrdersByStaffPagedPromise = function (orderId, shop, memberId, staf
   if (useCard != null) { qUrl += '&useCard=' + useCard }
   if (hasRetail != null) { qUrl += '&hasRetail=' + hasRetail }
   if (crossShopOnly) { qUrl += '&crossShopOnly=true' }
+  if (brandId != null) { qUrl += '&brandId=' + brandId }
   qUrl += '&pageIndex=' + (pageIndex || 1)
   qUrl += '&pageSize=' + (pageSize || 10)
   return new Promise(function (resolve, reject) {
@@ -824,6 +825,10 @@ const updateMemberEquipmentByStaffPromise = function (payload, sessionKey) {
 const deleteMemberEquipmentByStaffPromise = function (id, sessionKey) {
   var url = app.globalData.requestPrefix + 'MemberEquipment/DeleteByStaff?sessionKey=' + encodeURIComponent(sessionKey || '')
   return util.performWebRequest(url, { id: id })
+}
+const mergeMemberEquipmentByStaffPromise = function (sourceId, targetId, sessionKey) {
+  var url = app.globalData.requestPrefix + 'MemberEquipment/MergeByStaff?sessionKey=' + encodeURIComponent(sessionKey || '')
+  return util.performWebRequest(url, { sourceId: sourceId, targetId: targetId })
 }
 const getMemberEquipmentHistoryByStaffPromise = function (id, sessionKey) {
   var getUrl = app.globalData.requestPrefix + 'MemberEquipment/GetHistoryByStaff?id=' + id
@@ -2271,6 +2276,7 @@ module.exports = {
   createMemberEquipmentByStaffPromise,
   updateMemberEquipmentByStaffPromise,
   deleteMemberEquipmentByStaffPromise,
+  mergeMemberEquipmentByStaffPromise,
   getMemberEquipmentHistoryByStaffPromise,
   getMemberCaredEquipmentsPromise,
   getMemberLatestSafeCheckPromise,

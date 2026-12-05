@@ -67,6 +67,14 @@ Page({
       equipTitle: '',
       rows: [],
     },
+
+    merge: {
+      show: false,
+      sourceId: 0,
+      sourceTitle: '',
+      targets: [],
+      submitting: false,
+    },
   },
 
   noop() {},
@@ -119,7 +127,7 @@ Page({
             _coverPhotoFullUrl: coverPhotoFullUrl,
             _brandText: it.brand || '未填品牌',
             _serialText: equipDiff.formatSerialsDisplay(it.serials),
-            _dateLine: lastCareStr ? ('最近养护 ' + lastCareStr) : ('建档日期 ' + createStr),
+            _dateLine: 'ID #' + it.id + ' · ' + (lastCareStr ? ('最近养护 ' + lastCareStr) : ('建档日期 ' + createStr)),
           };
         });
         const counts = {
@@ -449,5 +457,72 @@ Page({
 
   onCloseHistory() {
     this.setData({ 'history.show': false });
+  },
+
+  /* ---------- 合并装备 ---------- */
+  onOpenMerge(e) {
+    const idx = Number(e.currentTarget.dataset.idx);
+    const source = this.data.filteredItems[idx];
+    if (!source) return;
+    const targets = (this.data.items || [])
+      .filter((x) => x.id !== source.id)
+      .slice()
+      .sort((a, b) => {
+        const aSame = a.equipment === source.equipment ? 0 : 1;
+        const bSame = b.equipment === source.equipment ? 0 : 1;
+        return aSame - bSame;
+      });
+    if (targets.length === 0) {
+      wx.showToast({ title: '没有其他装备可合并到', icon: 'none' });
+      return;
+    }
+    const sourceTitle = [source.equipment, equipDiff.brandShortName(source.brand) || source._brandText, source.scale ? source.scale + 'cm' : '']
+      .filter(Boolean).join(' · ') + '（#' + source.id + '）';
+    this.setData({
+      merge: {
+        show: true,
+        sourceId: source.id,
+        sourceTitle,
+        targets,
+        submitting: false,
+      },
+    });
+  },
+
+  onCloseMerge() {
+    if (this.data.merge.submitting) return;
+    this.setData({ 'merge.show': false });
+  },
+
+  onPickMergeTarget(e) {
+    const merge = this.data.merge;
+    if (!merge.show || merge.submitting) return;
+    const targetId = Number(e.currentTarget.dataset.id);
+    const target = (merge.targets || []).find((x) => x.id === targetId);
+    if (!target || !merge.sourceId || targetId === merge.sourceId) return;
+    const targetTitle = [target.equipment, equipDiff.brandShortName(target.brand) || target._brandText, target.scale ? target.scale + 'cm' : '']
+      .filter(Boolean).join(' · ') + '（#' + target.id + '）';
+
+    wx.showModal({
+      title: '确认合并装备',
+      content: '确认将「' + merge.sourceTitle + '」合并到「' + targetTitle + '」？\n\n合并后源装备将在顾客装备列表中隐藏；历史订单仍保留原装备ID并显示合并后装备信息，此操作不可撤销。',
+      confirmColor: '#6d3fb5',
+      success: (res) => {
+        if (!res.confirm) return;
+        this.setData({ 'merge.submitting': true });
+        wx.showLoading({ title: '合并中…', mask: true });
+        data.mergeMemberEquipmentByStaffPromise(merge.sourceId, targetId, app.globalData.sessionKey)
+          .then(() => {
+            wx.hideLoading();
+            this.setData({ 'merge.show': false, 'merge.submitting': false });
+            wx.showToast({ title: '已合并', icon: 'success' });
+            this.loadList();
+          })
+          .catch(() => {
+            wx.hideLoading();
+            this.setData({ 'merge.submitting': false });
+          });
+      },
+    });
   },
 });

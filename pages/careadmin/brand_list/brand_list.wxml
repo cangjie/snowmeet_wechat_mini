@@ -5,7 +5,7 @@
       <view class="tab {{type === '双板' ? 'tab--on' : ''}}" data-type="双板" bindtap="onTabTap">双板</view>
     </view>
     <input class="search" placeholder="搜索：英文 / 中文 / 旧名字" value="{{keyword}}" bindinput="onSearchInput" />
-    <view wx:if="{{canManage}}" class="tip">点一个品牌：改名、合并、隐藏</view>
+    <view class="tip">{{canManage ? '点一个品牌：改名、合并、隐藏、查看所有订单' : '点一个品牌：查看所有订单'}}</view>
   </view>
 
   <scroll-view class="list" scroll-y>

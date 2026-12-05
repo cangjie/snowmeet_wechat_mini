@@ -63,17 +63,34 @@ Page({
   },
 
   onRowTap(e) {
-    if (!this.data.canManage) return
     const id = Number(e.currentTarget.dataset.id)
     const row = this.data.all.find(r => r.id === id)
     if (!row) return
+    if (this.data.canManage) {
+      wx.showActionSheet({
+        itemList: ['改名', '合并到…', row.hidden ? '取消隐藏' : '隐藏', '查看所有订单'],
+        success: res => {
+          if (res.tapIndex === 0) this.openRename(row)
+          else if (res.tapIndex === 1) this.openMerge(row)
+          else if (res.tapIndex === 2) this.setHidden(row, !row.hidden)
+          else if (res.tapIndex === 3) this.openOrders(row)
+        }
+      })
+      return
+    }
     wx.showActionSheet({
-      itemList: ['改名', '合并到…', row.hidden ? '取消隐藏' : '隐藏'],
+      itemList: ['查看所有订单'],
       success: res => {
-        if (res.tapIndex === 0) this.openRename(row)
-        else if (res.tapIndex === 1) this.openMerge(row)
-        else if (res.tapIndex === 2) this.setHidden(row, !row.hidden)
+        if (res.tapIndex === 0) this.openOrders(row)
       }
+    })
+  },
+
+  openOrders(row) {
+    wx.navigateTo({
+      url: '/pages/admin/care/care_order_list?brandId=' + row.id
+        + '&brandName=' + encodeURIComponent(row.displayedName || row.brand_name || '')
+        + '&brandType=' + encodeURIComponent(row.brand_type || this.data.type || '')
     })
   },
 

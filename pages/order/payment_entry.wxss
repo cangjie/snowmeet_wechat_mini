@@ -193,3 +193,4 @@
 }
 .care-member-required-title { font-size: 30rpx; font-weight: 600; color: #E64340; }
 .care-member-required-tip { margin-top: 16rpx; font-size: 24rpx; color: #8a4b4b; line-height: 1.5; }
+.care-merged-note { color: #6d3fb5; font-size: 24rpx; }

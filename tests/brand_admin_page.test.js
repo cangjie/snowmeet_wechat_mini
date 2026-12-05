@@ -47,7 +47,7 @@ function fakeData(options) {
 function fakeWx(options) {
   const o = options || {}
   // hides：微信里 hideLoading 会连提示气泡一起关掉，失败后调它，后端返回的原因就看不见了
-  const shown = { sheets: [], modals: [], toasts: [], hides: 0 }
+  const shown = { sheets: [], modals: [], toasts: [], navs: [], hides: 0 }
   global.wx = {
     showActionSheet({ itemList, success, fail }) {
       shown.sheets.push(itemList)
@@ -60,6 +60,9 @@ function fakeWx(options) {
       args.success({ confirm: o.confirm !== false, cancel: o.confirm === false })
     },
     showToast(args) { shown.toasts.push(args.title) },
+    navigateTo(args) { shown.navs.push(args.url) },
+    stopPullDownRefresh() {},
+    setNavigationBarTitle() {},
     showLoading() {},
     hideLoading() { shown.hides++ },
     hideToast() { shown.hides++ }
@@ -162,21 +165,34 @@ test('搜索框过滤当前页签', async () => {
   assert.deepStrictEqual(ids(page.data.rows), [1, 2, 3])
 })
 
-test('不能管理的人点一行没有反应', async () => {
+test('不能管理的人点一行只看到「查看所有订单」，看不到改名/合并/隐藏', async () => {
   const { page, data, shown } = await open({ canManage: false }, { choose: '改名' })
   page.onRowTap(tap({ id: 3 }))
   await settle()
-  assert.strictEqual(shown.sheets.length, 0)
+  assert.deepStrictEqual(shown.sheets, [['查看所有订单']])
   assert.strictEqual(page.data.rename.show, false)
   assert.strictEqual(data.calls.filter(c => c[0] !== 'list').length, 0)
 })
 
-test('点一行的菜单：显示中的品牌是“隐藏”，隐藏中的是“取消隐藏”', async () => {
+test('点一行的菜单：显示中的品牌是“隐藏”，隐藏中的是“取消隐藏”，都带“查看所有订单”', async () => {
   const { page, shown } = await open()
   page.onRowTap(tap({ id: 3 }))
   page.onRowTap(tap({ id: 1 }))
   await settle()
-  assert.deepStrictEqual(shown.sheets, [['改名', '合并到…', '隐藏'], ['改名', '合并到…', '取消隐藏']])
+  assert.deepStrictEqual(shown.sheets, [
+    ['改名', '合并到…', '隐藏', '查看所有订单'],
+    ['改名', '合并到…', '取消隐藏', '查看所有订单']
+  ])
+})
+
+test('点「查看所有订单」跳转到养护订单列表页并带品牌参数', async () => {
+  const { page, shown } = await open({}, { choose: '查看所有订单' })
+  page.onRowTap(tap({ id: 2 }))
+  await settle()
+  assert.deepStrictEqual(shown.navs, [
+    '/pages/admin/care/care_order_list?brandId=2&brandName=' + encodeURIComponent('Korua/科鲁亚')
+      + '&brandType=' + encodeURIComponent('单板')
+  ])
 })
 
 test('改名弹层带当前值，成功后关掉并重新拉列表', async () => {

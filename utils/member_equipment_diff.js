@@ -68,6 +68,20 @@ function formatEquipmentDiffs(diffs) {
     });
 }
 
+// 订单关联的原装备已合并时，在详情页展示「曾经合并」的提示；保留原 member_equipment_id。
+function formatMergedEquipmentNotice(mergedEquipment, memberEquipmentId) {
+  if (!mergedEquipment || !(Number(mergedEquipment.targetEquipmentId) > 0)) return null;
+  const sourceId = Number(mergedEquipment.sourceEquipmentId) || Number(memberEquipmentId) || 0;
+  const targetId = Number(mergedEquipment.targetEquipmentId);
+  const sourceSummary = normalizeText(mergedEquipment.sourceSummary);
+  return {
+    sourceId,
+    targetId,
+    title: '该装备曾合并：当前显示合并后装备信息（原装备 #' + sourceId + ' → 现装备 #' + targetId + '）',
+    detail: sourceSummary ? ('合并前原装备：' + sourceSummary) : '',
+  };
+}
+
 function brandShortName(brand) {
   const s = normalizeText(brand);
   return s ? s.split('/')[0] : '';
@@ -224,6 +238,7 @@ module.exports = {
   composeSerials,
   formatSerialsDisplay,
   formatEquipmentDiffs,
+  formatMergedEquipmentNotice,
   brandShortName,
   snapshotFromEquipment,
   diffCareAgainstOrigin,

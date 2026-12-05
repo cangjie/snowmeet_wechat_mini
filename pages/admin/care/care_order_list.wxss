@@ -6,6 +6,33 @@
   box-sizing: border-box;
 }
 
+/* ── 品牌模式头部 ─────────────────────────── */
+.brand-banner {
+  background: #fff;
+  border-radius: 8rpx;
+  margin: 0 16rpx 16rpx;
+  padding: 18rpx 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.brand-banner-name {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #0b1c30;
+  word-break: break-all;
+}
+.brand-banner-type {
+  flex-shrink: 0;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: #e1edf7;
+  color: #006495;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
 /* ── 筛选卡片 ─────────────────────────────── */
 .filter-card {
   background: #fff;
@@ -103,9 +130,9 @@
   padding: 8rpx 0 4rpx;
 }
 
-.summary-sep {
-  margin: 0 10rpx;
-  color: #ccc;
+.summary-item {
+  margin-right: 16rpx;
+  white-space: nowrap;
 }
 
 /* 翻页栏已抽成 list-pager 组件，样式在 components/list-pager/index.wxss */
@@ -392,6 +419,18 @@
   font-size: 24rpx;
   font-weight: 600;
   color: #222;
+}
+.care-merged-tag {
+  display: inline-block;
+  margin-left: 8rpx;
+  padding: 0 8rpx;
+  border-radius: 6rpx;
+  background: #eee6fa;
+  color: #6d3fb5;
+  font-size: 20rpx;
+  line-height: 30rpx;
+  font-weight: 600;
+  vertical-align: middle;
 }
 
 .care-services {
