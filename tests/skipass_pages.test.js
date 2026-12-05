@@ -172,8 +172,8 @@ test('首页：点卡片进详情页，带分组键和雪场，保留 memberId�
   cleanup()
 })
 
-test('首页：有多个雪场时才显示标签栏，南山被剔除', async () => {
-  const env = setup({ resorts: ['万龙', '南山', '云顶'] })
+test('首页：店员可见云顶，南山被剔除', async () => {
+  const env = setup({ staff: { id: 28 }, resorts: ['万龙', '南山', '云顶'] })
   const page = load(SELECTOR, env)
   page.onLoad({ resort: encodeURIComponent('万龙') })
   await settle()
@@ -187,7 +187,7 @@ test('首页：服务端向店员返回富龙时显示标签，顾客的旧链�
   const staffPage = load(SELECTOR, staff)
   staffPage.onLoad({})
   await settle()
-  assert.deepEqual(staffPage.data.resortArr, ['万龙', '富龙'])
+  assert.deepEqual(staffPage.data.resortArr, ['万龙', '富龙', '云顶'])
   assert.match(staff.requests.find(x => x.includes('GetResorts')), /sessionKey=sk%2520x/)
   staffPage.onChange({ currentTarget: { dataset: { index: 1 } } })
   assert.equal(staffPage.data.resort, '富龙')
@@ -202,6 +202,43 @@ test('首页：服务端向店员返回富龙时显示标签，顾客的旧链�
   await settle()
   assert.equal(customerPage.data.resort, '万龙')
   assert.equal(customerPage.data.showTabs, false)
+  cleanup()
+})
+
+test('首页：仅店员显示云顶，旧链接和错误返回均不能让会员看到', async () => {
+  const staff = setup({ staff: { id: 28 }, resorts: ['万龙', '南山', '富龙'] })
+  const page = load(SELECTOR, staff)
+  page.onLoad({ resort: encodeURIComponent('云顶') })
+  await settle()
+  assert.deepEqual(page.data.resortArr, ['万龙', '富龙', '云顶'])
+  assert.equal(page.data.resort, '云顶')
+  assert.ok(staff.requests.some(x => x.includes('resort=' + encodeURIComponent('云顶'))))
+  cleanup()
+  const member = setup({ resorts: ['万龙', '云顶'] })
+  const memberPage = load(SELECTOR, member)
+  memberPage.onLoad({ resort: encodeURIComponent('云顶') })
+  await settle()
+  assert.deepEqual(memberPage.data.resortArr, ['万龙'])
+  assert.equal(memberPage.data.resort, '万龙')
+  assert.ok(!member.requests.some(x => x.includes('resort=' + encodeURIComponent('云顶'))))
+  cleanup()
+})
+
+test('云顶平日和周末合并日历，按日期选择对应商品', async () => {
+  const products = [
+    { product_id: 201, source: '大好河山', name: '【云顶】平日日场1天自带板雪票', dailyPrice: rows([['2026-11-02', 328]]) },
+    { product_id: 202, source: '大好河山', name: '【云顶】周末日场1天自带板雪票', dailyPrice: rows([['2026-11-07', 388]]) }
+  ]
+  const env = setup({ staff: { id: 28 }, products })
+  const groups = require('../utils/skipass_group.js').buildGroups(products, NOW)
+  const page = await openDetail(env, { group: groups[0].key, resort: encodeURIComponent('云顶') })
+  assert.deepEqual(page.data.gearOptions.map(x => x.label), ['自带板'])
+  page.onSelectDay({ currentTarget: { dataset: { date: '2026-11-07' } } })
+  assert.equal(page.data.productId, 202)
+  assert.equal(page.data.priceStr, '388')
+  page.onAddToCart()
+  page.onConfirmAdd()
+  assert.equal(env.store.skipass_cart_v1.items[0].productId, 202)
   cleanup()
 })
 

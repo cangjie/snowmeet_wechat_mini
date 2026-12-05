@@ -54,8 +54,8 @@ function parseProductName(name) {
   let variant = ''
   const v = n.match(/限平日使用|限平日|全雪季通用|平日使用|周末使用/)
   if (v) variant = v[0]
-  // 富龙平日和周末是不同供应商商品，不能当成两种装备。
-  else if (/富龙/.test(n) && /平日|周末/.test(n)) variant = n.match(/平日|周末/)[0]
+  // 富龙和云顶平日、周末是不同供应商商品，不能当成两种装备。
+  else if (/富龙|云顶/.test(n) && /平日|周末/.test(n)) variant = n.match(/平日|周末/)[0]
 
   return { holiday, area, times, session, duration, gear, variant }
 }
@@ -126,17 +126,18 @@ function fmtPrice(n) {
   return Number.isInteger(n) ? String(n) : n.toFixed(2)
 }
 
-// 富龙常规自带板的平日、周末是不同供应商商品；日期不重叠时在同一个日历展示，保留每一天对应的真实商品。
-function combineFulongDates(products) {
+// 同一雪场的平日、周末自带板商品合并日历，保留每一天对应的真实商品。
+function combineResortDates(products) {
   const result = []
   const used = new Set()
   products.forEach((p, i) => {
     if (used.has(i)) return
-    const eligible = /富龙/.test(p.name) && p.gear === '自带板' && ['平日', '周末'].includes(p.variant)
+    const resort = (p.name.match(/富龙|云顶/) || [])[0]
+    const eligible = resort && p.gear === '自带板' && ['平日', '周末'].includes(p.variant)
     if (!eligible) { result.push(p); return }
     const matches = products.map((q, j) => ({ q, j })).filter(({ q, j }) =>
-      !used.has(j) && /富龙/.test(q.name) && q.gear === p.gear && q.source === p.source && ['平日', '周末'].includes(q.variant))
-    const related = products.filter(q => /富龙/.test(q.name) && q.gear === p.gear && ['平日', '周末'].includes(q.variant))
+      !used.has(j) && q.name.includes(resort) && q.gear === p.gear && q.source === p.source && ['平日', '周末'].includes(q.variant))
+    const related = products.filter(q => q.name.includes(resort) && q.gear === p.gear && ['平日', '周末'].includes(q.variant))
     const variants = new Set(matches.map(({ q }) => q.variant))
     const dates = matches.flatMap(({ q }) => q.prices.map(x => x.date))
     // 同一天存在多个候选或同类型商品时，不猜测该使用哪个商品。
@@ -184,13 +185,13 @@ function buildGroups(products, now) {
   })
   return Object.keys(groups).map(key => {
     const g = groups[key]
-    g.products = combineFulongDates(g.products)
+    g.products = combineResortDates(g.products)
     g.products.sort((a, b) => gearRank(a.gear) - gearRank(b.gear) || a.minPrice - b.minPrice || a.id - b.id)
     g.minPrice = Math.min.apply(null, g.products.map(p => p.minPrice))
     g.minPriceStr = fmtPrice(g.minPrice)
     g.gearCount = g.products.length
     const distinctGears = Array.from(new Set(g.products.map(p => p.gear)))
-    g.subtitle = g.gearCount > 1 && distinctGears.length === 1 && g.products.every(p => /富龙/.test(p.name))
+    g.subtitle = g.gearCount > 1 && distinctGears.length === 1 && g.products.every(p => /富龙|云顶/.test(p.name))
       ? g.products.map(p => p.variant).filter(Boolean).join('、') || g.products[0].gearLabel
       : g.gearCount > 1 ? g.gearCount + ' 种装备' : g.products[0].gearLabel
     return g

@@ -104,9 +104,11 @@ Page({
         if (res.statusCode == 200 && Array.isArray(res.data)) {
           // 南山已关店（2026-09-30），小程序里的南山雪票代码已删除；服务端 GetResorts 仍会返回南山，这里剔除。
           resortArr = res.data.filter(function (r) {
-            return r != '南山' && (r != '富龙' || !!app.globalData.staff)
+            return r != '南山' && (!['富龙', '云顶'].includes(r) || !!app.globalData.staff)
           })
         }
+        // 与「我的」页的管理员入口使用同一个 staff 状态。云顶当前仅在员工端测试。
+        if (app.globalData.staff && !resortArr.includes('云顶')) resortArr.push('云顶')
         if (resortArr.length == 0) {
           resortArr = ['万龙']
         }
