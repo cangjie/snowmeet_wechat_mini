@@ -397,9 +397,9 @@ Page({
       task._staffName = (t.staff && t.staff.name) || '';
       const done = t.status === '已完成' || t.status === '强行中止';
       task._done = done;
-      task._running = t.status === '已开始';
+      task._running = t.status === '已开始' && !care.is_cancel;
       task._isMine = !!(t.staff_id && myStaffId && t.staff_id === myStaffId);
-      task._current = (!done && !currentFound) || task._running;
+      task._current = !care.is_cancel && ((!done && !currentFound) || task._running);
       if (!done && !currentFound) currentFound = true;
       if (task._running && t.start_time) {
         task._elapsedStr = this._fmtDuration(now - new Date(t.start_time).valueOf());
@@ -497,6 +497,31 @@ Page({
   },
 
   _careIdx(e) { return Number(e.currentTarget.dataset.cidx); },
+
+  onCancelInternalCare(e) {
+    const care = this.data.cares[this._careIdx(e)];
+    if (!care || care.is_cancel || care._status === '已完成' || this._internalCancelPending) return;
+    wx.showModal({
+      title: '取消这件养护',
+      editable: true,
+      placeholderText: '请填写取消原因',
+      confirmText: '确认取消',
+      success: res => {
+        if (!res.confirm || this._internalCancelPending) return;
+        const reason = String(res.content || '').trim();
+        if (!reason || reason.length > 200) {
+          wx.showToast({ title: '请填写取消原因（最多200字）', icon: 'none' });
+          return;
+        }
+        this._internalCancelPending = true;
+        util.performWebRequest(app.globalData.requestPrefix + 'InternalCare/Cancel?sessionKey=' + encodeURIComponent(app.globalData.sessionKey),
+          { careId: care.id, reason }).then(() => {
+          wx.showToast({ title: '养护已取消', icon: 'success' });
+          this.loadOrder();
+        }).catch(() => {}).finally(() => { this._internalCancelPending = false; });
+      }
+    });
+  },
 
   /* ---------- 进行中任务计时（30s 一跳，不做高频 setData） ---------- */
   _fmtDuration(ms) {
@@ -1022,6 +1047,26 @@ Page({
     const that = this;
     const cidx = this._careIdx(e);
     const care = this.data.cares[cidx];
+    if (this.data.order.type === '内部养护') {
+      if (care._safeSubmitting) return;
+      const safeTask = (care.tasks || []).find((t) => t.task_name === '安全检查' && t.valid !== 0);
+      if (!safeTask) {
+        wx.showToast({ title: '缺少安检任务', icon: 'error' });
+        return;
+      }
+      this.setData({ ['cares[' + cidx + ']._safeSubmitting']: true });
+      data.updateCareTaskStatusPromise(safeTask.id, '已完成', '养护详情页安全检查',
+        app.globalData.sessionKey, null, null, care._safeMemoDraft || '').then(() => {
+        wx.showToast({ title: '安全确认完成', icon: 'success' });
+        that.loadOrder();
+      }).catch(() => {
+        wx.showToast({ title: '安全确认失败，请重试', icon: 'none' });
+      }).finally(() => {
+        const index = (that.data.cares || []).findIndex(item => item.id === care.id);
+        if (index >= 0) that.setData({ ['cares[' + index + ']._safeSubmitting']: false });
+      });
+      return;
+    }
     if (!String(care.brand || '').trim()) {
       wx.showToast({ title: '请先补全品牌', icon: 'none' });
       return;

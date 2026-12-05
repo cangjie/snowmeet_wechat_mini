@@ -100,7 +100,7 @@
   <view wx:if="{{total > 0}}" class="summary-section">
     <!-- 查询结果的全部页面汇总；共计收款已扣除退款 -->
     <view class="summary-bar">
-      <text class="summary-item">应收 {{allChargeStr}}</text>
+      <text class="summary-item">养护费用 {{allChargeStr}}</text>
       <text class="summary-item">卡类零售 {{allCardStr}}</text>
       <text class="summary-item">减免 {{allDiscountStr}}</text>
       <text class="summary-item">退款 {{allRefundStr}}</text>

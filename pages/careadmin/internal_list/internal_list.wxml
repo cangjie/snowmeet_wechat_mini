@@ -1,6 +1,25 @@
 <view class="page">
   <view class="primary-btn" bindtap="create">内部养护开单</view>
 
+  <view class="card filter-card">
+    <view class="filter-row">
+      <text class="filter-label">所属门店</text>
+      <shop-selector defaultShop="全部门店" bindShopSelected="shopSelected" />
+    </view>
+    <view class="filter-row filter-row--date">
+      <text class="filter-label">日期</text>
+      <date-range-picker startDate="{{startDate}}" endDate="{{endDate}}" bind:change="onDateRangeChange" />
+    </view>
+    <view class="filter-row filter-row--status">
+      <text class="filter-label">批次状态</text>
+      <view class="filter-statuses">
+        <text wx:for="{{statuses}}" wx:key="*this" class="filter-status {{status === item ? 'filter-status--selected' : ''}}"
+              data-value="{{item}}" bindtap="selectStatus">{{item}}</text>
+      </view>
+    </view>
+    <view class="filter-query {{loading ? 'btn--disabled' : ''}}" bindtap="query">{{loading ? '查询中…' : '查询'}}</view>
+  </view>
+
   <view class="card">
     <view class="stat-grid">
       <view class="stat-cell">
@@ -11,12 +30,16 @@
         <text class="stat-label">已完成</text>
         <text class="stat-value stat-value--done">{{completed}} 件</text>
       </view>
+      <view class="stat-cell" wx:if="{{cancelled}}">
+        <text class="stat-label">已取消</text>
+        <text class="stat-value">{{cancelled}} 件</text>
+      </view>
     </view>
-    <view class="stat-note">内部养护单独统计</view>
+    <view class="stat-note">筛选结果中的装备数</view>
   </view>
 
   <view class="card" wx:if="{{staffStats.length}}">
-    <view class="section-title">员工工序统计（累计）</view>
+    <view class="section-title">员工工序统计（筛选结果）</view>
     <view class="staff-list">
       <view class="staff-row" wx:for="{{staffStats}}" wx:key="index">
         <view class="staff-left">
@@ -28,31 +51,40 @@
     </view>
   </view>
 
-  <view class="card task-card" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" data-order="{{item.order_id}}" bindtap="detail">
+  <view class="card task-card" wx:for="{{items}}" wx:key="id" data-order="{{item.id}}" bindtap="batchDetail">
     <view class="task-head">
-      <text class="task-code">{{item.task_flow_code}}</text>
-      <text class="status-chip {{item.status === '已完成' ? 'status-chip--done' : ''}}">{{item.status}}</text>
+      <text class="task-code">批次号 {{item.code || ('#' + item.id)}}</text>
+      <text class="status-chip {{item.statusLabel === '已完成' ? 'status-chip--done' : ''}}">{{item.statusLabel}}</text>
     </view>
-
-    <view class="equip-box">
-      <view class="equip-title-row">
-        <text class="type-badge {{item.equipment === '单板' ? 'type-badge--board' : 'type-badge--ski'}}">{{item.equipment}}</text>
-        <text class="equip-brand">{{item.brand}}</text>
-        <text class="equip-scale" wx:if="{{item.scale}}">{{item.scale}} cm</text>
+    <view class="batch-meta">所属门店：{{item.shop || '--'}}</view>
+    <view class="batch-meta" wx:if="{{item.dateStr}}">日期：{{item.dateStr}}</view>
+    <view class="batch-toggle" data-index="{{index}}" catchtap="toggleBatch">
+      <text>装备 {{item.boards.length}} 件</text>
+      <text class="toggle-link">{{item.expanded ? '收起' : '展开'}} {{item.expanded ? '⌃' : '⌄'}}</text>
+    </view>
+    <block wx:if="{{item.expanded}}">
+      <view class="board-row" wx:for="{{item.boards}}" wx:for-item="board" wx:for-index="bi" wx:key="id" data-id="{{board.id}}" data-order="{{item.id}}" catchtap="detail">
+        <image wx:if="{{board.iconSrc}}" class="board-kind" src="{{board.iconSrc}}" mode="aspectFit" />
+        <view class="board-info">
+          <view class="board-title">{{board.title}}</view>
+          <view class="board-serial">编号：{{board.serials || '--'}}</view>
+          <view class="board-services" wx:if="{{board.services.length}}">
+            <text class="service-chip" wx:for="{{board.services}}" wx:for-item="service" wx:key="text">{{service.text}}</text>
+          </view>
+          <view class="task-chips">
+            <text class="status-chip {{board.statusLabel === '已完成' ? 'status-chip--done' : ''}}">{{board.statusLabel}}</text>
+            <text class="step-chip {{task.status === '已完成' ? 'step-chip--done' : ''}}" wx:for="{{board.tasks}}" wx:for-item="task" wx:key="task_name">{{task.task_name}} · {{board.statusLabel === '已取消' && task.status !== '已完成' ? '已取消' : task.status}}</text>
+          </view>
+        </view>
+        <image wx:if="{{board.thumb}}" class="board-photo" src="{{board.thumb}}" mode="aspectFill" data-index="{{index}}" data-board="{{bi}}" catchtap="preview" />
       </view>
-      <view class="equip-meta">编号：{{item.serials}}</view>
-      <view class="equip-meta" wx:if="{{item.shop}}">门店：{{item.shop}}</view>
-    </view>
-
-    <view class="task-chips" wx:if="{{item.tasks && item.tasks.length}}">
-      <text class="step-chip {{task.status === '已完成' ? 'step-chip--done' : ''}}" wx:for="{{item.tasks}}" wx:for-item="task" wx:key="task_name">{{task.task_name}} · {{task.status}}</text>
-    </view>
+    </block>
   </view>
 
   <view wx:if="{{!loading && !items.length}}" class="empty-tip">
-    <text class="empty-txt">暂无内部养护任务</text>
-    <text class="empty-sub">点击上方按钮新建内部养护单</text>
+    <text class="empty-txt">没有符合条件的内部养护批次</text>
+    <text class="empty-sub">调整筛选条件后重新查询，或点击上方按钮开单</text>
   </view>
 
-  <view wx:if="{{items.length < total}}" class="more-btn {{loading ? 'btn--disabled' : ''}}" bindtap="more">{{loading ? '加载中…' : '加载更多'}}</view>
+  <view wx:if="{{items.length < batchTotal}}" class="more-btn {{loading ? 'btn--disabled' : ''}}" bindtap="more">{{loading ? '加载中…' : '加载更多'}}</view>
 </view>

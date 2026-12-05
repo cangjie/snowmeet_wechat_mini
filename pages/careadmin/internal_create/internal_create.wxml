@@ -1,7 +1,7 @@
 <view class="page">
   <view class="card shop-card">
     <view class="shop-label-wrap">
-      <text class="shop-label">开单门店</text>
+      <text class="shop-label">所属门店</text>
       <text class="req">*</text>
     </view>
     <view class="shop-picker-wrap">
@@ -10,11 +10,18 @@
   </view>
 
   <view class="card" wx:for="{{items}}" wx:key="index" wx:for-index="i">
-    <view class="card-head">
-      <view class="section-title">装备 {{i + 1}}</view>
-      <view class="remove-btn" data-i="{{i}}" bindtap="remove">删除</view>
+    <view class="card-head {{expandedIndex === i ? 'card-head--expanded' : ''}}" data-i="{{i}}" bindtap="toggleEquipment">
+      <view class="card-head-info">
+        <view class="section-title">装备 {{i + 1}}</view>
+        <view wx:if="{{expandedIndex !== i}}" class="card-summary">{{item.equipment || '未选类型'}}{{item.brand ? ' · ' + item.brand : ''}}{{item.scale ? ' · ' + item.scale + 'cm' : ''}}{{item.serials ? ' · ' + item.serials : ''}}</view>
+      </view>
+      <view class="card-head-actions">
+        <text class="card-toggle">{{expandedIndex === i ? '收起' : '展开'}}</text>
+        <view class="remove-btn" data-i="{{i}}" catchtap="remove">删除</view>
+      </view>
     </view>
 
+    <block wx:if="{{expandedIndex === i}}">
     <view class="field-group">
       <view class="field-label">装备类型 <text class="req">*</text></view>
       <view class="seg">
@@ -63,20 +70,33 @@
     </view>
 
     <view class="field-group" wx:if="{{item.repair}}">
-      <view class="field-label">维修内容 <text class="req">*</text></view>
-      <input class="field-input" placeholder="请输入维修内容" placeholder-class="field-ph" value="{{item.repairMemo}}" data-i="{{i}}" data-key="repairMemo" bindinput="change" />
+      <view class="field-label">维修项目 <text class="req">*</text></view>
+      <view wx:if="{{!item.equipment}}" class="repair-hint">请先选择装备类型</view>
+      <view wx:elif="{{item.repairLoading}}" class="repair-hint">维修项目加载中…</view>
+      <view wx:elif="{{item.repairLoadFailed}}" class="repair-hint repair-retry" data-i="{{i}}" bindtap="retryRepair">维修项目加载失败，点击重试</view>
+      <view class="chip-grid repair-options">
+        <view wx:for="{{item.repairOptions}}" wx:for-item="svc" wx:key="name"
+              class="chip {{svc.selected ? 'chip--on' : ''}}" data-i="{{i}}" data-name="{{svc.name}}" bindtap="repairToggle">{{svc.name}}</view>
+      </view>
+      <input class="field-input" placeholder="其它维修项目（输入后添加）" placeholder-class="field-ph"
+             value="{{item.repairInput}}" data-i="{{i}}" data-key="repairInput" bindinput="change" bindblur="appendRepair" bindconfirm="appendRepair" />
+      <view class="repair-add" data-i="{{i}}" bindtap="appendRepair">添加其他项目</view>
     </view>
 
     <view class="field-group field-group--last">
       <view class="field-label">装备照片 <text class="req">*</text></view>
       <view class="photo-grid">
-        <image wx:for="{{item.images}}" wx:key="*this" src="{{item}}" mode="aspectFill" class="photo-thumb" />
+        <view wx:for="{{item.images}}" wx:for-item="photo" wx:for-index="photoIndex" wx:key="*this" class="photo-item">
+          <image src="{{photo}}" mode="aspectFill" class="photo-thumb" data-i="{{i}}" data-photo-index="{{photoIndex}}" bindtap="previewPhoto" />
+          <view class="photo-delete" data-i="{{i}}" data-photo-index="{{photoIndex}}" catchtap="deletePhoto" aria-label="删除照片">×</view>
+        </view>
         <view class="photo-upload-btn {{item.uploading ? 'btn--disabled' : ''}}" data-i="{{i}}" bindtap="photo">
           <text class="photo-plus">+</text>
           <text class="photo-btn-txt">{{item.uploading ? '上传中…' : '拍照 / 选照片'}}</text>
         </view>
       </view>
     </view>
+    </block>
   </view>
 
   <view class="action-bar">

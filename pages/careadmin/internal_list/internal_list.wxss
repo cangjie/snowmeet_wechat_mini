@@ -35,6 +35,15 @@
   box-sizing: border-box;
 }
 
+.filter-row { display: flex; align-items: center; gap: 12rpx; padding: 14rpx 0; border-bottom: 1rpx solid #edf0f4; }
+.filter-label { width: 120rpx; flex-shrink: 0; font-size: 25rpx; color: #3f4850; }
+.filter-row--date, .filter-row--status { align-items: flex-start; }
+.filter-row--date .filter-label, .filter-row--status .filter-label { padding-top: 10rpx; }
+.filter-statuses { flex: 1; display: flex; flex-wrap: wrap; gap: 10rpx; }
+.filter-status { padding: 8rpx 14rpx; border-radius: 10rpx; background: #f0f4f9; color: #576675; font-size: 23rpx; }
+.filter-status--selected { background: #dceefa; color: #006495; font-weight: 700; }
+.filter-query { margin: 20rpx auto 0; width: 180rpx; height: 66rpx; line-height: 66rpx; text-align: center; border-radius: 12rpx; background: #006495; color: #fff; font-size: 26rpx; font-weight: 700; }
+
 /* 顶部统计 */
 .stat-grid {
   display: flex;
@@ -162,6 +171,21 @@
   color: #0b1c30;
   word-break: break-all;
 }
+
+.batch-meta { color: #6f7881; font-size: 24rpx; margin-top: 8rpx; }
+.batch-toggle { display: flex; justify-content: space-between; align-items: center; margin-top: 20rpx; padding: 20rpx 0 4rpx; border-top: 1rpx solid #e7ebf0; color: #6f7881; font-size: 24rpx; }
+.toggle-link { color: #006495; }
+.board-row { display: flex; gap: 12rpx; align-items: stretch; margin-top: 16rpx; padding: 14rpx; background: #f6f9fc; border-radius: 12rpx; }
+.board-kind { width: 38rpx; height: 38rpx; flex-shrink: 0; }
+.board-info { flex: 1; min-width: 0; }
+.board-title { font-size: 27rpx; font-weight: 700; color: #0b1c30; word-break: break-all; }
+.board-serial { font-size: 23rpx; color: #6f7881; margin-top: 6rpx; word-break: break-all; }
+.board-services { display: flex; flex-wrap: wrap; gap: 6rpx; margin-top: 8rpx; }
+.service-chip { padding: 4rpx 8rpx; background: #e1edf7; color: #006495; border-radius: 6rpx; font-size: 21rpx; }
+.board-photo { width: 76rpx; height: 132rpx; flex-shrink: 0; border-radius: 8rpx; background: #e7ebf0; }
+.board-row .task-chips { margin-top: 8rpx; gap: 6rpx; }
+.board-row .step-chip { font-size: 20rpx; padding: 4rpx 8rpx; }
+.board-row .status-chip { font-size: 20rpx; padding: 4rpx 8rpx; }
 
 .status-chip {
   flex-shrink: 0;

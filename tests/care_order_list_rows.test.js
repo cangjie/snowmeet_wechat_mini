@@ -1211,13 +1211,13 @@ test('汇总行：统一显示全部筛选结果的金额、退款及共计收�
   assert.doesNotMatch(bar, /本页|pageChargeStr|pageCardStr|pageDiscountStr|totalEarnStr/)
   assert.doesNotMatch(bar, /totalPages\s*<=\s*1/)
   const amountsBar = bars[0]
-  assert.match(amountsBar, /应收 \{\{allChargeStr\}\}/)
+  assert.match(amountsBar, /养护费用 \{\{allChargeStr\}\}/)
   assert.match(amountsBar, /卡类零售 \{\{allCardStr\}\}/)
   assert.match(amountsBar, /减免 \{\{allDiscountStr\}\}/)
   assert.match(amountsBar, /退款 \{\{allRefundStr\}\}/)
   assert.match(amountsBar, /共计收款 \{\{allEarnStr\}\}/)
   assert.ok(
-    amountsBar.indexOf('应收') < amountsBar.indexOf('卡类零售')
+    amountsBar.indexOf('养护费用') < amountsBar.indexOf('卡类零售')
     && amountsBar.indexOf('卡类零售') < amountsBar.indexOf('减免')
     && amountsBar.indexOf('减免') < amountsBar.indexOf('退款')
     && amountsBar.indexOf('退款') < amountsBar.indexOf('共计收款')

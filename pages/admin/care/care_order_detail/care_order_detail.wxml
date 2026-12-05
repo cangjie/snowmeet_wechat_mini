@@ -19,7 +19,7 @@
     <view class="section-title">{{order.type === '内部养护' ? '内部养护信息' : '订单信息'}}</view>
     <view class="info-grid">
       <view class="info-cell">
-        <text class="info-label">订单号</text>
+        <text class="info-label">{{order.type === '内部养护' ? '批次号' : '订单号'}}</text>
         <text class="info-value">{{order.code || order.id}}</text>
       </view>
       <view class="info-cell">
@@ -277,7 +277,12 @@
         </view>
 
         <!-- 任务时间线 -->
-        <view class="section-title section-title--sub">养护任务</view>
+        <view class="sub-title-row">
+          <view class="section-title section-title--sub">养护任务</view>
+          <view wx:if="{{order.type === '内部养护' && !care.is_cancel && care._status !== '已完成'}}"
+                class="btn btn--sm btn--danger-plain" data-cidx="{{cidx}}" catchtap="onCancelInternalCare">取消养护</view>
+        </view>
+        <view wx:if="{{order.type === '内部养护' && care.is_cancel}}" class="task-hint task-hint--left">已取消 · 原因：{{care.cancel_reason || '（未填写）'}}</view>
         <view class="task-list">
           <block wx:for="{{care._tasks}}" wx:key="id" wx:for-item="task" wx:for-index="tidx">
 
@@ -289,7 +294,7 @@
               <text wx:if="{{task.task_name === '修刃'}}" class="edge-log-link"
                     data-cidx="{{cidx}}" catchtap="onShowEdgeHistory">角度记录</text>
               <text wx:if="{{task.status === '强行中止'}}" class="task-done-flag">中止</text>
-              <view wx:if="{{order.type === '内部养护' && task.status === '强行中止'}}" class="btn btn--sm btn--primary"
+              <view wx:if="{{order.type === '内部养护' && !care.is_cancel && task.status === '强行中止'}}" class="btn btn--sm btn--primary"
                     data-cidx="{{cidx}}" data-task-id="{{task.id}}" data-task-name="{{task.task_name}}" catchtap="onTaskStart">重新开始</view>
               <text class="task-done-meta">{{task._durationStr ? task._durationStr + ' · ' : ''}}{{task._staffName ? task._staffName + ' · ' : ''}}{{task._endStr}}</text>
             </view>
@@ -299,7 +304,7 @@
               <view class="task-main">
                 <view class="task-name-wrap">
                   <text class="task-name">{{task._title}}</text>
-                  <view class="chip {{task.status === '已开始' ? 'chip-primary' : 'chip-muted'}}">{{task.status}}</view>
+                  <view class="chip {{!care.is_cancel && task.status === '已开始' ? 'chip-primary' : 'chip-muted'}}">{{care.is_cancel ? '已取消' : task.status}}</view>
                   <view wx:if="{{task.task_name === '修刃' && care._edgeEditable}}" class="edge-edit"
                         data-cidx="{{cidx}}" catchtap="onEditEdgeDegree">改角度</view>
                   <text wx:if="{{task.task_name === '修刃'}}" class="edge-log-link"
@@ -377,7 +382,7 @@
 
             <!-- 安全检查录入区 -->
             <view wx:if="{{task.task_name === '安全检查' && task._current && care._safeChecking}}" class="task-panel">
-                <view class="kv-grid">
+                <view wx:if="{{order.type !== '内部养护'}}" class="kv-grid">
                   <view class="kv-item">
                     <text class="info-label">身高(cm) *</text>
                     <input class="panel-input" type="digit" value="{{care.height || ''}}"
@@ -419,21 +424,21 @@
                   </block>
                 </view>
                 <!-- 装备无照片时可在此直接补传（上传即落库），不必等点「确认安全」才被拦下 -->
-                <view wx:if="{{care._photos.length === 0}}" class="edit-block">
+                <view wx:if="{{order.type !== '内部养护' && care._photos.length === 0}}" class="edit-block">
                   <view class="edit-block-head"><text class="info-label">装备照片 *</text></view>
                   <van-uploader file-list="{{care._safePhotoFiles}}" max-count="1" deletable="{{false}}"
                                 data-cidx="{{cidx}}" bind:after-read="onSafePhotoRead"/>
                   <view class="task-hint task-hint--left">该装备尚无照片，确认安全前请先拍摄上传</view>
                 </view>
                 <view class="edit-block">
-                  <view class="edit-block-head"><text class="info-label">安全检查备注</text></view>
-                  <textarea class="panel-input panel-input--wide safe-memo-textarea" placeholder="选填，如顾客体态/特殊注意事项等"
+                  <view class="edit-block-head"><text class="info-label">安全检查备注{{order.type === '内部养护' ? '（选填）' : ''}}</text></view>
+                  <textarea class="panel-input panel-input--wide safe-memo-textarea" placeholder="{{order.type === '内部养护' ? '如果雪板有损坏迹象，请在此填写。' : '选填，如顾客体态/特殊注意事项等'}}"
                             value="{{care._safeMemoDraft || ''}}" maxlength="200"
                             data-cidx="{{cidx}}" bindblur="onSafeMemoBlur"/>
                 </view>
-                <view class="btn btn--warning btn--block" data-cidx="{{cidx}}" catchtap="onSafeCheck">确认安全</view>
+                <view class="btn btn--warning btn--block" data-cidx="{{cidx}}" catchtap="onSafeCheck">{{care._safeSubmitting ? '提交中…' : '确认安全'}}</view>
                 <view class="task-hint">确认后您将成为本次养护的安全负责人</view>
-              <view wx:if="{{task._hint}}" class="task-hint">{{task._hint}}</view>
+              <view wx:if="{{order.type !== '内部养护' && task._hint}}" class="task-hint">{{task._hint}}</view>
             </view>
 
             <!-- 寄存或快递（非雪季） -->

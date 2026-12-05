@@ -16,7 +16,7 @@
   box-sizing: border-box;
 }
 
-/* 开单门店 */
+/* 所属门店 */
 .shop-card {
   display: flex;
   align-items: center;
@@ -51,8 +51,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16rpx;
+}
+
+.card-head--expanded {
   margin-bottom: 20rpx;
 }
+
+.card-head-info { flex: 1; min-width: 0; }
+.card-summary { margin: 8rpx 0 0 18rpx; color: #6f7881; font-size: 23rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-head-actions { display: flex; flex-shrink: 0; align-items: center; gap: 18rpx; }
+.card-toggle { color: #006495; font-size: 24rpx; }
 
 .section-title {
   position: relative;
@@ -205,6 +214,11 @@
   border-color: #006495;
 }
 
+.repair-options { margin-bottom: 12rpx; }
+.repair-hint { color: #6f7881; font-size: 24rpx; margin-bottom: 12rpx; }
+.repair-retry, .repair-add { color: #006495; }
+.repair-add { display: inline-block; padding: 12rpx 0; font-size: 24rpx; font-weight: 600; }
+
 /* 照片区 */
 .photo-grid {
   display: flex;
@@ -213,11 +227,31 @@
   align-items: center;
 }
 
+.photo-item {
+  position: relative;
+  width: 140rpx;
+  height: 140rpx;
+}
+
 .photo-thumb {
   width: 140rpx;
   height: 140rpx;
   border-radius: 14rpx;
   background: #f1f4f9;
+}
+
+.photo-delete {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 0 12rpx 0 12rpx;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 32rpx;
+  line-height: 44rpx;
+  text-align: center;
 }
 
 .photo-upload-btn {
