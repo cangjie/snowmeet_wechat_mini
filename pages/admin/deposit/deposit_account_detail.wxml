@@ -31,7 +31,7 @@
           <text class="flow-amount {{item.isCharge ? 'flow-amount--in' : 'flow-amount--out'}}">{{item.amountStr}}</text>
           <text wx:if="{{item.isCharge}}" class="flow-chip flow-chip--in">{{item.bizType || '充值'}}</text>
           <text wx:else class="flow-chip flow-chip--out">消费</text>
-          <text class="flow-time">{{item.timeStr}}</text>
+          <view class="flow-meta"><text class="flow-balance">余额 {{item.balanceStr}}</text><text class="flow-time">{{item.timeStr}}</text></view>
         </view>
         <view wx:if="{{item.isCharge && item.bizId}}" class="flow-sub">七色米订单号：{{item.bizId}}</view>
         <view wx:if="{{item.isCharge && item.memo}}" class="flow-sub">备注：{{item.memo}}</view>

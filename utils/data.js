@@ -1961,7 +1961,7 @@ const getCouponTemplatesPromise = function (sessionKey) {
 const searchDepositAccountsByStaffPromise = function (cell, pageIndex, pageSize, sessionKey) {
   var url = app.globalData.requestPrefix + 'MemberAdmin/SearchDepositAccountsByStaff?sessionKey=' + sessionKey
     + '&pageIndex=' + pageIndex + '&pageSize=' + pageSize
-  if (cell) url += '&cell=' + cell
+  if (cell) url += '&cell=' + encodeURIComponent(cell)
   return new Promise(function (resolve, reject) {
     util.performWebRequest(url, null).then(function (r) { resolve(r) }).catch(function (e) { reject(e) })
   })

@@ -70,6 +70,7 @@ Page({
 
     // 会员合并（当前会员 → 搜索选中的目标会员），仅系统管理员（title_level >= 300）可操作
     isAdmin: false,
+    canViewDeposits: false,
     mergeShow: false,
     mergeKeyword: '',
     mergeResults: [],
@@ -84,7 +85,7 @@ Page({
     this._loadTagLibrary()
     Promise.resolve(app.loginPromiseNew).then(function () {
       var staff = app.globalData.staff
-      that.setData({ isAdmin: !!(staff && staff.title_level >= 300) })
+      that.setData({ isAdmin: !!(staff && staff.title_level >= 300), canViewDeposits: !!(staff && staff.title_level >= 200) })
     }).catch(function () {})
   },
   onShow() {
@@ -344,6 +345,50 @@ Page({
     wx.navigateTo({
       url: '/pages/careadmin/member_equips/member_equips?memberId=' + this.data.memberId
         + '&memberName=' + encodeURIComponent(name)
+    })
+  },
+
+  gotoDepositDetails() {
+    var that = this
+    var member = this.data.member
+    if (!this.data.memberId || !member || this._loadingDepositDetails) return
+    this._loadingDepositDetails = true
+    wx.showLoading({ title: '加载中', mask: true })
+    var memberId = this.data.memberId
+    var cell = (member.phone || '').trim()
+    var pageSize = 100
+    function findAccounts(page) {
+      return data.searchDepositAccountsByStaffPromise(cell, page, pageSize, app.globalData.sessionKey).then(function (r) {
+        var items = (r && r.items) || []
+        var match = items.find(function (item) { return Number(item.memberId) === memberId })
+        if (match) return match.accounts || []
+        if (items.length && page * pageSize < (r.total || 0)) return findAccounts(page + 1)
+        return []
+      })
+    }
+    function openAccount(account) {
+      wx.navigateTo({ url: '/pages/admin/deposit/deposit_account_detail?accountId=' + account.id })
+    }
+    function chooseAccount(accounts, offset) {
+      var page = accounts.slice(offset, offset + 5)
+      var labels = page.map(function (a) {
+        return (a.type || '储值') + ' #' + a.id + ' ' + util.showAmount(a.available || 0)
+      })
+      if (offset + page.length < accounts.length) labels.push('更多账户')
+      wx.showActionSheet({ itemList: labels, success: function (res) {
+        if (res.tapIndex < page.length) openAccount(page[res.tapIndex])
+        else chooseAccount(accounts, offset + page.length)
+      } })
+    }
+    findAccounts(1).then(function (accounts) {
+      wx.hideLoading()
+      that._loadingDepositDetails = false
+      if (!accounts.length) wx.showToast({ title: '暂无储值账户', icon: 'none' })
+      else if (accounts.length === 1) openAccount(accounts[0])
+      else chooseAccount(accounts, 0)
+    }).catch(function () {
+      wx.hideLoading()
+      that._loadingDepositDetails = false
     })
   },
 

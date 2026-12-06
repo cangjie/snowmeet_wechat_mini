@@ -59,6 +59,8 @@
 .asset-cell--r { text-align: right; }
 .asset-label { font-size: 23rpx; color: #6f7881; display: block; margin-bottom: 6rpx; }
 .asset-big { font-size: 48rpx; font-weight: 800; color: #006495; }
+.asset-amount { display: flex; align-items: baseline; flex-wrap: wrap; gap: 20rpx; }
+.asset-link { color: #006495; font-size: 25rpx; padding: 10rpx 0; }
 .asset-points { font-size: 40rpx; font-weight: 800; color: #9a6a00; }
 
 /* 标签 */

@@ -30,14 +30,15 @@
 .flow-title { font-size: 28rpx; font-weight: 700; color: #0b1c30; display: block; margin-bottom: 10rpx; }
 .flow-row { padding: 20rpx 0; border-bottom: 1rpx solid rgba(191,199,209,.2); }
 .flow-row:last-of-type { border-bottom: none; }
-.flow-line1 { display: flex; align-items: center; gap: 14rpx; }
+.flow-line1 { display: flex; align-items: center; flex-wrap: wrap; gap: 14rpx; }
 .flow-amount { font-size: 30rpx; font-weight: 700; }
 .flow-amount--in { color: #15803d; }
 .flow-amount--out { color: #b91c1c; }
 .flow-chip { font-size: 21rpx; font-weight: 600; padding: 2rpx 12rpx; border-radius: 8rpx; }
 .flow-chip--in { background: #dff2e7; color: #15803d; }
 .flow-chip--out { background: #fee2e2; color: #b91c1c; }
-.flow-time { margin-left: auto; font-size: 22rpx; color: #6f7881; }
+.flow-meta { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 14rpx; }
+.flow-balance, .flow-time { font-size: 22rpx; color: #6f7881; white-space: nowrap; }
 .flow-sub { font-size: 24rpx; color: #3f4850; margin-top: 8rpx; word-break: break-all; }
 .flow-empty { padding: 60rpx 0; text-align: center; color: #6f7881; font-size: 26rpx; }
 

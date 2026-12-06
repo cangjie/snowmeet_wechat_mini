@@ -31,7 +31,7 @@
       <view class="asset-row">
         <view class="asset-cell">
           <text class="asset-label">储值合计（C 类）</text>
-          <text class="asset-big">{{member.depositTotalStr}}</text>
+          <view class="asset-amount"><text class="asset-big">{{member.depositTotalStr}}</text><text wx:if="{{canViewDeposits}}" class="asset-link" bindtap="gotoDepositDetails">查看明细 ›</text></view>
         </view>
         <view class="asset-cell asset-cell--r" wx:if="{{showPoints}}">
           <text class="asset-label">可用龙珠</text>

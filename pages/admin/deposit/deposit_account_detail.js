@@ -42,12 +42,19 @@ Page({
       a.incomeStr = util.showAmount(a.income || 0)
       a.consumeStr = util.showAmount(a.consume || 0)
       a.availableStr = util.showAmount(a.available || 0)
+      // 流水按 ID 倒序返回：从当前可用余额逐笔倒推，按分计算避免浮点误差。
+      var balanceCents = a.available == null || !Number.isFinite(Number(a.available))
+        ? null : Math.round(Number(a.available) * 100)
       var balances = (r.balances || []).map(function (b) {
         var abs = Math.abs(b.amount || 0)
+        var balanceStr = balanceCents == null ? '—' : util.showAmount(balanceCents / 100)
+        if (b.amount == null || !Number.isFinite(Number(b.amount))) balanceCents = null
+        else if (balanceCents != null) balanceCents -= Math.round(Number(b.amount) * 100)
         return {
           id: b.id,
           isCharge: !!b.isCharge,
           amountStr: (b.isCharge ? '+' : '-') + util.showAmount(abs),
+          balanceStr: balanceStr,
           bizType: b.bizType || '',
           bizId: b.bizId || '',
           memo: b.memo || '',
