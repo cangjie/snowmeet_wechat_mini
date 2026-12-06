@@ -88,6 +88,74 @@ test('店员可以多选桌号，逐桌填写金额', async () => {
   await page.confirm()
   assert.deepEqual(saved, { id: 9, tables: [{ tableNo: '厅1', amount: 20.25 }, { tableNo: '厅2', amount: 30 }] })
 })
+test('测试订单勾选确认后立即保存，旧轮询不会覆盖结果', async () => {
+  let resolveSave; let modal; const calls = []
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { member: { cell: '13800000000' } } })
+  global.wx = { showToast() {}, showModal(o) { modal = o } }
+  const page = pageWithApi('pages/restaurant/self_pay_tables/index.js', { setTestOrder: (id, value) => {
+    calls.push([id, value]); return new Promise(resolve => { resolveSave = resolve })
+  } })
+  page.onLoad({ id: '9' }); page.apply({ isTest: false, testLocked: false })
+  page.onTestChange({ detail: { value: ['test'] } }); assert.equal(page.data.isTest, false)
+  modal.success({ confirm: true }); assert.equal(page.data.testBusy, true)
+  page.apply({ isTest: false }, 0); assert.equal(page.data.isTest, true)
+  resolveSave({ isTest: true, testLocked: false }); await settle()
+  assert.deepEqual(calls, [[9, true]]); assert.equal(page.data.isTest, true); assert.equal(page.data.testBusy, false)
+  page.apply({ isTest: false }, 0); assert.equal(page.data.isTest, true)
+})
+test('取消勾选确认或保存失败不会把订单标成测试', async () => {
+  let modal; let calls = 0
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { member: { cell: '13800000000' } } })
+  global.wx = { showToast() {}, showModal(o) { modal = o } }
+  const page = pageWithApi('pages/restaurant/self_pay_tables/index.js', { setTestOrder: async () => { calls++; throw new Error('network') } })
+  page.onLoad({ id: '9' }); page.apply({ isTest: false })
+  page.onTestChange({ detail: { value: ['test'] } }); modal.success({ confirm: false })
+  assert.equal(calls, 0); assert.equal(page.data.isTest, false)
+  page.onTestChange({ detail: { value: ['test'] } }); modal.success({ confirm: true }); await settle()
+  assert.equal(calls, 1); assert.equal(page.data.isTest, false); assert.equal(page.data.testBusy, false)
+})
+test('先选多桌时第一桌等待总额，其余桌为零，并保存默认分配方式', async () => {
+  let saved
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
+  global.wx = { showToast() {} }
+  const page = pageWithApi('pages/restaurant/self_pay_tables/index.js', { tables: async (id, tables, mode) => {
+    saved = { id, tables, mode }; return { tablesSelected: true, tables, allocationMode: mode, stage: 'ready', totalAmount: null }
+  } })
+  page.onLoad({ id: '9' }); page.areaTap(tap({ area: '厅' })); page.numberTap(tap({ number: 1 })); page.numberTap(tap({ number: 2 }))
+  assert.deepEqual(page.data.tables.map(t => t.amount), ['', '0'])
+  await page.confirm()
+  assert.deepEqual(saved, { id: 9, tables: [{ tableNo: '厅1', amount: null }, { tableNo: '厅2', amount: 0 }], mode: 'first' })
+  page.apply({ tablesSelected: true, allocationMode: 'first', stage: 'payment', totalAmount: 45.5, tables: [{ tableNo: '厅1', amount: 45.5 }, { tableNo: '厅2', amount: 0 }] })
+  assert.deepEqual(page.data.tables.map(t => t.amount), ['45.5', '0'])
+})
+test('顾客已填金额时首桌默认全额，手工分配不被轮询覆盖且合计须一致', async () => {
+  let saved; let toast = ''
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
+  global.wx = { showToast(o) { toast = o.title } }
+  const page = pageWithApi('pages/restaurant/self_pay_tables/index.js', { tables: async (id, tables, mode) => {
+    saved = { tables, mode }; return { tablesSelected: true, tables, allocationMode: mode, totalAmount: 100 }
+  } })
+  page.onLoad({ id: '9' }); page.apply({ totalAmount: 100 }); page.areaTap(tap({ area: '厅' }))
+  page.numberTap(tap({ number: 1 })); page.numberTap(tap({ number: 2 }))
+  assert.deepEqual(page.data.tables.map(t => t.amount), ['100', '0'])
+  page.amountInput({ currentTarget: { dataset: { index: 1 } }, detail: { value: '30' } })
+  page.apply({ totalAmount: 100, tablesSelected: false })
+  assert.deepEqual(page.data.tables.map(t => t.amount), ['100', '30'])
+  await page.confirm(); assert.match(toast, /合计/); assert.equal(saved, undefined)
+  page.amountInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '70' } })
+  await page.confirm()
+  assert.equal(saved.mode, 'manual'); assert.deepEqual(saved.tables.map(t => t.amount), [70, 30])
+})
+test('编辑默认桌号时顾客填入金额，首桌随之更新；删除首桌后顺延', () => {
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
+  global.wx = { showToast() {} }
+  const page = pageWithApi('pages/restaurant/self_pay_tables/index.js', {})
+  page.onLoad({ id: '9' }); page.areaTap(tap({ area: '厅' })); page.numberTap(tap({ number: 1 })); page.numberTap(tap({ number: 2 }))
+  page.apply({ totalAmount: 20.25, tablesSelected: false })
+  assert.deepEqual(page.data.tables.map(t => t.amount), ['20.25', '0'])
+  page.remove(tap({ index: 0 }))
+  assert.deepEqual(page.data.tables, [{ tableNo: '厅2', amount: '20.25' }])
+})
 test('店员只在桌号已关联且支付成功后自动进入订单详情', () => {
   const redirects = []
   global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })

@@ -9,7 +9,8 @@ module.exports = {
   scan: code => request('Scan', { code, flowVersion: 2 }),
   customer: code => request('CustomerStatus', undefined, '&code=' + encodeURIComponent(code)),
   staff: id => request('StaffStatus', undefined, '&id=' + encodeURIComponent(id)),
-  tables: (id, tables) => request('SelectTables', { id, tables, independent: true }),
+  tables: (id, tables, allocationMode) => request('SelectTables', { id, tables, independent: true, allocationMode }),
+  setTestOrder: (id, isTest) => request('SetTestOrder', { id, isTest }),
   phone: (code, detail) => request('VerifyPhone', { code, encData: detail.encryptedData, iv: detail.iv }),
   submit: (code, totalAmount) => request('Submit', { code, totalAmount })
 }
