@@ -1155,3 +1155,11 @@
 .rent-list-empty { padding: 24rpx 16rpx; text-align: center; color: #a0a8ad; font-size: 24rpx; }
 .rent-list-footnote { padding: 16rpx 0; color: #89939a; font-size: 21rpx; }
 .rent-list-done { text-align: center; padding: 18rpx; background: #006495; color: #fff; border-radius: 12rpx; font-size: 27rpx; }
+.rental-start-actions { display: flex; flex-wrap: wrap; gap: 14rpx; margin-top: 8rpx; }
+.rental-start-action { font-size: 21rpx; color: #006495; }
+.start-edit-label { margin-top: 24rpx; color: #687780; font-size: 25rpx; }
+.start-edit-time { padding: 20rpx 0; color: #24343f; font-size: 28rpx; }
+.start-edit-hint { margin: 20rpx 0; color: #78858d; font-size: 23rpx; }
+.start-history-scroll { max-height: 60vh; }
+.start-history-row { padding: 20rpx 0; border-bottom: 1rpx solid #edf0f2; color: #43525b; font-size: 24rpx; }
+.start-history-change { margin-top: 10rpx; color: #006495; word-break: break-all; }

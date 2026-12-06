@@ -297,6 +297,10 @@
                 <text class="rental-showcase-time-tag">{{item.realStartDate ? '起租' : '预约起租'}}</text>
                 <text class="rental-showcase-time-date">{{item.start_dateDateStr}}</text>
                 <text class="rental-showcase-time-time">{{item.start_dateTimeStr}}</text>
+                <view class="rental-start-actions">
+                  <text wx:if="{{_canCloseOrder && item._canEditStart}}" class="rental-start-action" data-ridx="{{ridx}}" catchtap="onEditStartDate">修改</text>
+                  <text wx:if="{{_startHistoryByRental[item.id]}}" class="rental-start-action" data-id="{{item.id}}" catchtap="onStartHistory">修改记录</text>
+                </view>
               </view>
               <text class="rental-showcase-time-arrow">→</text>
               <view class="rental-showcase-time-card rental-showcase-time-card--end">
@@ -644,6 +648,30 @@
 </view>
 <view wx:else class="page-loading">
   <text>加载中…</text>
+</view>
+
+<view wx:if="{{_startEditShow}}" class="dc-mask">
+  <view class="rent-list-dialog">
+    <view class="rent-list-header"><text class="rent-list-title">修改起租时间</text><text class="rent-list-close" bindtap="onStartEditCancel">关闭</text></view>
+    <view class="start-edit-label">起租日期</view>
+    <date-range-picker mode="single" date="{{_startEditDate}}" allow-future="{{true}}" bind:change="onStartEditDateChange" />
+    <view class="start-edit-label">起租时间</view>
+    <picker mode="time" value="{{_startEditTime}}" bindchange="onStartEditTimeChange"><view class="start-edit-time">{{_startEditTime}}</view></picker>
+    <view class="start-edit-hint">修改后会重新计算租金和减免。</view>
+    <view class="rent-list-done" bindtap="onStartEditConfirm">确认修改</view>
+  </view>
+</view>
+
+<view wx:if="{{_startHistoryShow}}" class="dc-mask">
+  <view class="rent-list-dialog">
+    <view class="rent-list-header"><text class="rent-list-title">起租时间修改记录</text><text class="rent-list-close" bindtap="onStartHistoryClose">关闭</text></view>
+    <scroll-view class="start-history-scroll" scroll-y>
+      <view wx:for="{{_startHistoryRows}}" wx:key="index" class="start-history-row">
+        <view>{{item.changedAt}} · {{item.staffName}}</view>
+        <view class="start-history-change">{{item.previous}} → {{item.current}}</view>
+      </view>
+    </scroll-view>
+  </view>
 </view>
 
 <!-- 更换租赁物弹窗 -->

@@ -123,6 +123,12 @@ Page({
     _dayChargeOvertimeOrig: '',
     _dayChargeDiscountOrig: '',
     _dayChargeWaived: false,
+    _startHistoryByRental: {},
+    _startHistoryShow: false,
+    _startHistoryRows: [],
+    _startEditShow: false,
+    _startEditDate: '',
+    _startEditTime: '',
 
     // 赔偿金额编辑弹窗（与租金明细弹窗同款）
     _repairShow: false,
@@ -261,6 +267,7 @@ Page({
           that.setData({ order, allValid }, function () {
             that.applyDeepLinkExpand(order)
             that.loadCloseHistory()
+            that.loadStartDateHistory()
             if (typeof afterData === 'function') afterData()
           })
         }
@@ -360,6 +367,11 @@ Page({
         rental.start_dateDateStr = '——'
         rental.start_dateTimeStr = '——'
       }
+      rental._canEditStart = !!(order.create_date && util.formatDate(new Date(order.create_date)) === util.formatDate(new Date())
+        && order.valid == 1 && order.closed != 1 && rental.valid == 1 && rental.settled != 1
+        && (rental.rentItems || []).some(function (i) {
+          return i.valid == 1 && !i.noNeed && (i.status === '已发放' || i.status === '暂存' || i.status === '已暂存')
+        }))
       // 退租时间在下方 rentItems 循环后按归还事件派生：rental.end_date 列在新租赁流程从不写入
       // （仅旧 RentOrder 模型会写），不能作为退租依据。改为「相关租赁物全部归还时取最晚归还时间」。
 
@@ -516,6 +528,12 @@ Page({
         if ((rd.charge_type || '').trim() == '租金' && rd.valid == 1 && new Date(rd.rental_date) <= todayEnd) {
           rentToNow += parseFloat(rd.amount) || 0
         }
+      }
+      // 起租日改到未来时，后端已生成首日有效租金并计入小计；卡片也显示该已生成的金额。
+      if (rental.start_date && new Date(rental.start_date) > todayEnd) {
+        rentToNow = (rental.details || []).reduce(function (sum, d) {
+          return (d.charge_type || '').trim() === '租金' && d.valid == 1 ? sum + (parseFloat(d.amount) || 0) : sum
+        }, 0)
       }
       rental._rentToNow = rentToNow
       rental._rentToNowStr = util.showAmount(rentToNow)
@@ -901,6 +919,63 @@ Page({
   },
   onDayChargeWaivedToggle() {
     this.setData({ _dayChargeWaived: !this.data._dayChargeWaived })
+  },
+  loadStartDateHistory() {
+    var that = this
+    if (!that.data._canCloseOrder) return
+    var orderId = that.data.id
+    // 旧后端尚未部署此接口时不打断详情页。
+    wx.request({ url: app.globalData.requestPrefix + 'Rent/GetRentalStartDateHistory?orderId=' + orderId
+        + '&sessionKey=' + encodeURIComponent(app.globalData.sessionKey), method: 'GET',
+      success: function (res) {
+        if (that.data.id !== orderId || res.statusCode !== 200 || !res.data || res.data.code !== 0) return
+        var byRental = {}
+        ;(res.data.data || []).forEach(function (row) {
+          if (!byRental[row.rentalId]) byRental[row.rentalId] = []
+          byRental[row.rentalId].push(row)
+        })
+        that.setData({ _startHistoryByRental: byRental })
+      }
+    })
+  },
+  onStartHistory(e) {
+    var rows = this.data._startHistoryByRental[e.currentTarget.dataset.id] || []
+    function fmt(s) { return s ? String(s).replace('T', ' ').substring(0, 19) : '未设置' }
+    this.setData({ _startHistoryShow: true, _startHistoryRows: rows.map(function (r) {
+      return { changedAt: fmt(r.changedAt), staffName: r.staffName || '未知员工', previous: fmt(r.previous), current: fmt(r.current) }
+    }) })
+  },
+  onStartHistoryClose() { this.setData({ _startHistoryShow: false }) },
+  onEditStartDate(e) {
+    var ridx = e.currentTarget.dataset.ridx
+    var rental = this.data.order && this.data.order.rentals && this.data.order.rentals[ridx]
+    if (!rental || !rental._canEditStart) return
+    var d = rental.start_date ? new Date(rental.start_date) : new Date()
+    this.setData({ _startEditShow: true, _startEditRidx: ridx, _startEditExpected: rental.start_date || null,
+      _startEditDate: util.formatDate(d), _startEditTime: util.formatTimeStr(d).substring(0, 5) })
+  },
+  onStartEditCancel() { this.setData({ _startEditShow: false }) },
+  onStartEditDateChange(e) { this.setData({ _startEditDate: e.detail.date }) },
+  onStartEditTimeChange(e) { this.setData({ _startEditTime: e.detail.value }) },
+  onStartEditConfirm() {
+    var that = this
+    if (that._savingStart) return
+    if (that.data._startEditDate < util.formatDate(new Date())) {
+      wx.showToast({ title: '请选择今天或以后的日期', icon: 'none' }); return
+    }
+    var rental = that.data.order && that.data.order.rentals[that.data._startEditRidx]
+    if (!rental) return
+    var start = that.data._startEditDate + 'T' + that.data._startEditTime + ':00'
+    wx.showModal({ title: '确认修改起租时间', content: '修改后会重新计算该商品的租金和减免。', success: function (r) {
+      if (!r.confirm) return
+      that._savingStart = true
+      wx.showLoading({ title: '保存中' })
+      util.performWebRequest(app.globalData.requestPrefix + 'Rent/ChangeRentalStartDateByStaff/' + rental.id
+        + '?sessionKey=' + encodeURIComponent(app.globalData.sessionKey),
+        { expectedStart: that.data._startEditExpected, start: start }).then(function () {
+          that._savingStart = false; wx.hideLoading(); that.setData({ _startEditShow: false }); that.getData()
+        }).catch(function () { that._savingStart = false; wx.hideLoading() })
+    } })
   },
   noop() {},
 
