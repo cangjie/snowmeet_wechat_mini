@@ -95,6 +95,17 @@ test('老顾客扫码：直接显示会员信息，不弹窗，资料一致时�
   cleanup(page)
 })
 
+test('优惠券检查失败时提醒店员，仍可进入顾客信息', async () => {
+  const result = { code: 0, data: { ...VERIFIED.data, couponWarning: '老顾客券检查失败，请重新扫码重试' } }
+  const env = setup(() => result)
+  await openVerified(env)
+  assert.equal(env.page.data.waitingPhone, false)
+  assert.equal(env.page.data.member.id, 42)
+  assert.equal(env.modals.length, 1)
+  assert.match(env.modals[0].content, /老顾客券检查失败/)
+  cleanup(env.page)
+})
+
 test('新顾客扫码：授权前不能开单，授权后弹窗提示店员，再选店铺和业务进开单', async () => {
   let result = { code: 0, data: { stage: 'need_phone' } }
   const { page, nav, modals, toasts, storage } = setup(() => result)

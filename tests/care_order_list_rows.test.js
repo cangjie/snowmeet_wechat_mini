@@ -917,6 +917,17 @@ test('详情页：订单页上每件装备卡的 id 是 care-装备id，滚动�
 // ---- 筛选「招待」那一行的第四个选项：质保 ----
 const entertainRow = wxml.slice(wxml.indexOf('<!-- 招待 -->'), wxml.indexOf('<!-- 减免 -->'))
 
+test('招待默认选全部，界面选中状态和实际查询条件一致', () => {
+  const page = loadList()
+  assert.equal(page.data.queryOptions[1].value, null)
+  assert.deepEqual([page._buildQueryParams().isEntertain, page._buildQueryParams().haveWarranty], [null, null])
+  assert.match(entertainRow, /value="null" checked="\{\{queryOptions\[1\]\.value === null\}\}"/)
+  page.setQueryOptionValue('isEntertain', 'true')
+  assert.equal(page._buildQueryParams().isEntertain, true)
+  page.setQueryOptionValue('isEntertain', 'false')
+  assert.equal(page._buildQueryParams().isEntertain, false)
+})
+
 test('招待那一行：正常 / 招待 / 质保 / 全部，质保排在招待和全部之间，和其它选项一样在手机 / 备注搜索时禁用', () => {
   const labels = [...entertainRow.matchAll(/<label class="radio-item"><radio ([^>]*)\/>([^<]+)<\/label>/g)].map(m => [m[2], (m[1].match(/value="([^"]*)"/) || [])[1]])
   assert.deepEqual(labels, [['正常', 'false'], ['招待', 'true'], ['质保', 'warranty'], ['全部', 'null']])

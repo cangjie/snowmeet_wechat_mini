@@ -142,10 +142,12 @@ Page({
     if (this._announceOnVerify) {
       wx.showModal({
         title: '顾客已授权手机号',
-        content: '顾客已经授权了手机号 ' + (view.maskedCell || '') + '，请选择店铺和业务开单。',
+        content: '顾客已经授权了手机号 ' + (view.maskedCell || '') + '，请选择店铺和业务开单。' + (view.couponWarning ? '\n' + view.couponWarning : ''),
         showCancel: false,
         confirmText: '知道了',
       });
+    } else if (view.couponWarning) {
+      wx.showModal({ title: '优惠券提醒', content: view.couponWarning, showCancel: false, confirmText: '知道了' });
     }
   },
 

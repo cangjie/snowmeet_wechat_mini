@@ -29,7 +29,7 @@ Page({
   data: {
     queryOptions: [
       { key: 'isTest', value: false },
-      { key: 'isEntertain', value: false },
+      { key: 'isEntertain', value: null },
       { key: 'haveDiscount', value: null },
       { key: 'summer', value: null },
       { key: 'useCard', value: null }
