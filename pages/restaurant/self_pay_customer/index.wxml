@@ -2,8 +2,8 @@
   <view wx:if="{{stage === 'loading'}}" class="card">正在连接，请稍候…</view>
   <view wx:elif="{{stage === 'error' || stage === 'expired'}}" class="card"><view>{{message || '二维码已失效，请让店员重新出码'}}</view><button wx:if="{{stage === 'error'}}" class="self-pay-btn self-pay-btn--secondary retry" bindtap="retry">重试</button></view>
   <block wx:else>
-    <view class="card"><view class="title">餐饮支付</view><view class="hint" wx:if="{{stage === 'waiting_tables'}}">已扫码，请稍候，店员正在选择桌号。</view>
-      <block wx:if="{{stage === 'ready'}}"><view class="hint">{{locked ? '金额已确认，请继续支付。' : '请核对桌号，填写或确认每桌金额。'}}</view><view class="row" wx:for="{{tables}}" wx:key="tableNo"><text>{{item.tableNo}}</text><input type="digit" placeholder="请输入金额" value="{{item.amount}}" disabled="{{locked}}" data-index="{{index}}" bindinput="amountInput"/><text>元</text></view></block>
+    <view class="card"><view class="title">餐饮支付</view>
+      <block wx:if="{{stage === 'ready'}}"><view class="hint">{{locked ? '金额已确认，请继续支付。' : '请输入需要支付的餐饮总金额。'}}</view><view class="row"><text>付款金额</text><input type="digit" placeholder="请输入金额" value="{{amount}}" disabled="{{locked}}" bindinput="amountInput"/><text>元</text></view></block>
     </view><button wx:if="{{stage === 'ready'}}" class="self-pay-btn {{busy || phonePrompt ? 'self-pay-btn--disabled' : ''}}" disabled="{{busy || phonePrompt}}" bindtap="submit">确认金额并支付</button>
   </block>
   <view wx:if="{{phonePrompt && stage !== 'expired' && stage !== 'error'}}" class="overlay"><view class="modal"><view class="title">验证手机号</view><view class="hint">验证手机号，方便识别您的会员身份。您也可以跳过。</view><button class="self-pay-btn {{busy ? 'self-pay-btn--disabled' : ''}}" open-type="getPhoneNumber" bindgetphonenumber="phone" disabled="{{busy}}">微信手机号一键验证</button><button class="self-pay-btn self-pay-btn--secondary skip {{busy ? 'self-pay-btn--disabled' : ''}}" bindtap="skipPhone" disabled="{{busy}}">跳过</button></view></view>

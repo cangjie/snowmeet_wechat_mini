@@ -5,11 +5,11 @@ function request(action, body, query) {
   return util.performWebRequest(url, body)
 }
 module.exports = {
-  create: () => request('Create', {}),
-  scan: code => request('Scan', { code }),
+  create: () => request('Create', { flowVersion: 2 }),
+  scan: code => request('Scan', { code, flowVersion: 2 }),
   customer: code => request('CustomerStatus', undefined, '&code=' + encodeURIComponent(code)),
   staff: id => request('StaffStatus', undefined, '&id=' + encodeURIComponent(id)),
-  tables: (id, tables) => request('SelectTables', { id, tables }),
+  tables: (id, tables) => request('SelectTables', { id, tables, independent: true }),
   phone: (code, detail) => request('VerifyPhone', { code, encData: detail.encryptedData, iv: detail.iv }),
-  submit: (code, amounts) => request('Submit', { code, amounts })
+  submit: (code, totalAmount) => request('Submit', { code, totalAmount })
 }
