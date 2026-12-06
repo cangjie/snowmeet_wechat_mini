@@ -40,6 +40,12 @@ Page({
     }
     this._pollTimer = null
     this._leaving = false
+    // Reuse the registered ordinary-link QR route; the token selects the independent restaurant flow.
+    if (code.indexOf('rs_') === 0) {
+      this._leaving = true
+      wx.redirectTo({ url: '/pages/restaurant/self_pay_customer/index?code=' + encodeURIComponent(code) })
+      return
+    }
     this.setData({ code: code })
   },
 

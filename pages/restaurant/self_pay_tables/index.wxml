@@ -1,0 +1,14 @@
+<view class="page">
+  <view wx:if="{{stage === 'expired'}}" class="card">扫码已失效，请返回重新出码。</view>
+  <block wx:elif="{{!saved}}">
+    <view class="card"><view class="title">选择桌号</view><view class="hint">顾客已扫码，可选择多桌并预填每桌金额。</view>
+      <view class="label">选择区域</view><view class="grid"><view wx:for="{{areas}}" wx:key="*this" class="chip {{area === item ? 'selected' : ''}}" data-area="{{item}}" bindtap="areaTap">{{item}}</view></view>
+      <view wx:if="{{numbers.length}}"><view class="label">选择号码</view><view class="grid"><view wx:for="{{numbers}}" wx:key="*this" class="chip" data-number="{{item}}" bindtap="numberTap">{{item}}</view></view></view>
+      <view wx:if="{{area === '自定义'}}" class="custom"><input placeholder="输入自定义桌号" maxlength="30" value="{{custom}}" bindinput="customInput"/><button class="self-pay-btn self-pay-btn--small" bindtap="addCustom">添加</button></view>
+    </view>
+    <view class="card"><view class="title">已选桌号</view><view wx:if="{{!tables.length}}" class="hint">请选择桌号</view>
+      <view wx:for="{{tables}}" wx:key="tableNo" class="table"><text>{{item.tableNo}}</text><input type="digit" placeholder="金额（可不填）" value="{{item.amount}}" data-index="{{index}}" bindinput="amountInput"/><text class="remove" data-index="{{index}}" bindtap="remove">删除</text></view>
+    </view><button class="self-pay-btn {{busy || !tables.length ? 'self-pay-btn--disabled' : ''}}" disabled="{{busy || !tables.length}}" bindtap="confirm">确认桌号</button>
+  </block>
+  <view wx:else class="card"><view class="title">{{stage === 'paid' ? '顾客已支付' : '等待顾客支付'}}</view><view wx:for="{{tables}}" wx:key="tableNo" class="hint">{{item.tableNo}}{{item.amount !== '' ? ' · ¥' + item.amount : ''}}</view><button wx:if="{{orderId}}" class="self-pay-btn self-pay-btn--secondary" bindtap="orderDetail">查看订单</button></view>
+</view>

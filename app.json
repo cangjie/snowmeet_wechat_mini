@@ -106,7 +106,7 @@
     {
       "root": "pages/restaurant",
       "name": "restaurant",
-      "pages": ["order_list/index", "order_detail/index"]
+      "pages": ["order_list/index", "order_detail/index", "self_pay_staff/index", "self_pay_tables/index", "self_pay_customer/index"]
     },
     {
       "root": "pages/careadmin",

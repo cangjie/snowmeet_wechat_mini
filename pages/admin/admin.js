@@ -287,6 +287,9 @@ Page({
       case 'supplement':
         path = '/pages/admin/sale/supplement'
         break
+      case 'restaurant_self_pay':
+        path = '/pages/restaurant/self_pay_staff/index'
+        break
       case 'restaurant_order_list':
         path = '/pages/restaurant/order_list/index'
         break

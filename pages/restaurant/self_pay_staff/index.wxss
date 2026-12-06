@@ -1,0 +1,2 @@
+@import '../self_pay_button.wxss';
+page{background:#f4f7f9;color:#192b35}.page{padding:32rpx}.card{background:#fff;border-radius:24rpx;padding:40rpx;text-align:center}.title{font-size:38rpx;font-weight:600}.hint{font-size:27rpx;color:#647781;margin:24rpx 0}.qr{width:440rpx;height:440rpx}.message{margin:20rpx 0 30rpx;color:#006495}
