@@ -62,6 +62,16 @@
       </radio-group>
     </view>
 
+    <!-- 储值支付 -->
+    <view class="filter-row">
+      <text class="filter-label">储值</text>
+      <radio-group id="hasDeposit" class="radio-group" bindchange="setQueryOptions">
+        <label class="radio-item"><radio checked="{{queryOptions[8].value == null}}" value="null" disabled="{{querying}}"/>全部</label>
+        <label class="radio-item"><radio checked="{{queryOptions[8].value === true}}" value="true" disabled="{{querying}}"/>含储值</label>
+        <label class="radio-item"><radio checked="{{queryOptions[8].value === false}}" value="false" disabled="{{querying}}"/>不含储值</label>
+      </radio-group>
+    </view>
+
     <!-- 零售子订单（如退押金顺带卖的次卡） -->
     <view class="filter-row">
       <text class="filter-label">零售</text>

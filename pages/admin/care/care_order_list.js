@@ -32,7 +32,8 @@ Page({
       { key: 'isEntertain', value: null },
       { key: 'haveDiscount', value: null },
       { key: 'summer', value: null },
-      { key: 'useCard', value: null }
+      { key: 'useCard', value: null },
+      { key: 'hasDeposit', value: null }
     ],
     cell: null,
     keyword: null,
@@ -128,7 +129,7 @@ Page({
   },
 
   _buildQueryParams() {
-    var isTest = null, isEntertain = null, haveDiscount = null, isSummerCare = null, useCard = null, haveWarranty = null
+    var isTest = null, isEntertain = null, haveDiscount = null, isSummerCare = null, useCard = null, haveWarranty = null, hasDeposit = null
     var queryOptions = this.data.queryOptions
     for (var i = 0; i < queryOptions.length; i++) {
       switch (queryOptions[i].key) {
@@ -137,6 +138,7 @@ Page({
         case 'haveDiscount': haveDiscount = queryOptions[i].value; break
         case 'summer':       isSummerCare = queryOptions[i].value; break
         case 'useCard':      useCard      = queryOptions[i].value; break
+        case 'hasDeposit':   hasDeposit   = queryOptions[i].value; break
       }
     }
     if (isEntertain === WARRANTY_OPTION) {
@@ -161,7 +163,7 @@ Page({
       isSummerCare = null
       useCard = null
     }
-    return { shop, startDate, endDate, cell, keyword, isTest, isEntertain, haveWarranty, haveDiscount, isSummerCare, useCard }
+    return { shop, startDate, endDate, cell, keyword, isTest, isEntertain, haveWarranty, haveDiscount, isSummerCare, useCard, hasDeposit }
   },
 
   getData(page, pageSize) {
@@ -199,7 +201,7 @@ Page({
       app.globalData.sessionKey, p.cell, p.haveWarranty, null, p.keyword, p.isSummerCare,
       null, null, p.useCard, null,
       null,
-      page, pageSize
+      page, pageSize, false, null, p.hasDeposit
     ).then(function (result) {
       var items = result.items || []
       var total = result.total || 0
@@ -219,6 +221,10 @@ Page({
       that.setData({ querying: false })
     }).catch(function (exp) {
       console.log('error', exp)
+      if (exp && exp.code === 'DEPOSIT_FILTER_UNAVAILABLE') {
+        that.setData({ orders: [], total: 0, totalPages: 0 })
+        wx.showToast({ title: exp.message, icon: 'none' })
+      }
       that.setData({ querying: false })
     })
   },

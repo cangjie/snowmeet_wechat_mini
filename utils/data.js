@@ -473,7 +473,7 @@ const getOrdersByStaffPromise = function (orderId, shop, memberId, staffId, type
     })
   })
 }
-const getRentOrdersByStaffPagedPromise = function (orderId, shop, memberId, staffId, type, startDate, endDate, payOption, isTest, isEntertain, isPackage, isOnCredit, haveDiscount, status, sessionKey, cell, haveWarranty, retailType, keyword, isSummerCare, rentCategoryId, rentItemName, useCard, rentStatus, hasRetail, pageIndex, pageSize, crossShopOnly, brandId) {
+const getRentOrdersByStaffPagedPromise = function (orderId, shop, memberId, staffId, type, startDate, endDate, payOption, isTest, isEntertain, isPackage, isOnCredit, haveDiscount, status, sessionKey, cell, haveWarranty, retailType, keyword, isSummerCare, rentCategoryId, rentItemName, useCard, rentStatus, hasRetail, pageIndex, pageSize, crossShopOnly, brandId, hasDeposit) {
   var qUrl = app.globalData.requestPrefix + 'Order/GetOrdersByStaffPaged?sessionKey=' + sessionKey
   if (orderId != null) { qUrl += '&orderId=' + orderId }
   if (shop != null) { qUrl += '&shop=' + encodeURIComponent(shop) }
@@ -500,10 +500,17 @@ const getRentOrdersByStaffPagedPromise = function (orderId, shop, memberId, staf
   if (hasRetail != null) { qUrl += '&hasRetail=' + hasRetail }
   if (crossShopOnly) { qUrl += '&crossShopOnly=true' }
   if (brandId != null) { qUrl += '&brandId=' + brandId }
+  if (hasDeposit != null) { qUrl += '&hasDeposit=' + hasDeposit }
   qUrl += '&pageIndex=' + (pageIndex || 1)
   qUrl += '&pageSize=' + (pageSize || 10)
   return new Promise(function (resolve, reject) {
     util.performWebRequest(qUrl, null).then(function (result) {
+      if (hasDeposit != null && (!result || result.depositFilterApplied !== true)) {
+        var error = new Error('后端尚未支持储值筛选')
+        error.code = 'DEPOSIT_FILTER_UNAVAILABLE'
+        reject(error)
+        return
+      }
       resolve(result)
     }).catch(function (exp) {
       reject(exp)

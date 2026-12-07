@@ -26,7 +26,8 @@ const DOMAINS = {
       { key: 'rentItemName', from: null },
       { key: 'useCard', from: 'use_card' },
       { key: 'status', from: 'rent_status' },
-      { key: 'hasRetail', from: 'has_retail' }
+      { key: 'hasRetail', from: 'has_retail' },
+      { key: 'hasDeposit', from: null }
     ],
     labels: {
       shop: '门店', rent_status: '状态', is_test: '测试', is_entertain: '招待',
@@ -49,7 +50,8 @@ const DOMAINS = {
       { key: 'isEntertain', from: 'is_entertain' },
       { key: 'haveDiscount', from: 'have_discount' },
       { key: 'summer', from: 'is_summer_care' },
-      { key: 'useCard', from: 'use_card' }
+      { key: 'useCard', from: 'use_card' },
+      { key: 'hasDeposit', from: null }
     ],
     labels: {
       shop: '门店', is_test: '测试', is_entertain: '招待', have_discount: '减免',

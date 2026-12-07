@@ -79,6 +79,16 @@
       </radio-group>
     </view>
 
+    <!-- 储值支付 -->
+    <view class="filter-row">
+      <text class="filter-label">储值</text>
+      <radio-group id="hasDeposit" class="radio-group" bindchange="setQueryOptions">
+        <label class="radio-item"><radio checked="{{queryOptions[5].value == null}}" value="null" disabled="{{querying}}"/>全部</label>
+        <label class="radio-item"><radio checked="{{queryOptions[5].value === true}}" value="true" disabled="{{querying}}"/>含储值</label>
+        <label class="radio-item"><radio checked="{{queryOptions[5].value === false}}" value="false" disabled="{{querying}}"/>不含储值</label>
+      </radio-group>
+    </view>
+
     <!-- 手机 -->
     <view class="filter-row">
       <text class="filter-label">手机</text>

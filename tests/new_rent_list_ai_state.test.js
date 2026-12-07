@@ -37,7 +37,7 @@ test('AI 租赁列表解码完整条件，显示条件摘要并原样生成分�
     assert.match(loaded.instance.data.aiQueryConditions, /零售子单：包含/)
     assert.match(loaded.instance.data.aiQueryConditions, /手机号后缀：7788/)
     assert.match(loaded.instance.data.aiQueryConditions, /关键词：雪板/)
-    assert.deepEqual(loaded.instance._buildQueryParams(), { shop: '万龙', startDate: '2026-04-01', endDate: '2026-04-30', cell: '7788', keyword: '雪板', isTest: false, isEntertain: true, haveDiscount: false, rentCategoryId: null, rentItemName: null, useCard: true, rentStatus: '未支付', hasRetail: true })
+    assert.deepEqual(loaded.instance._buildQueryParams(), { shop: '万龙', startDate: '2026-04-01', endDate: '2026-04-30', cell: '7788', keyword: '雪板', isTest: false, isEntertain: true, haveDiscount: false, rentCategoryId: null, rentItemName: null, useCard: true, rentStatus: '未支付', hasRetail: true, hasDeposit: null })
   } finally { loaded.restore() }
 })
 
