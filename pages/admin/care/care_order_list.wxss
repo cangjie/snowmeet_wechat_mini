@@ -227,6 +227,7 @@
 .tag--warranty  { background: #cffafe; color: #0e7490; }
 .tag--summer    { background: #fef3c7; color: #b45309; }
 .tag--card      { background: #dbeafe; color: #1e40af; }
+.tag--deposit   { background: #ffedd5; color: #c2410c; }
 .tag--ticket    { background: #ffedd5; color: #c2410c; }
 .tag--new       { background: #ecfccb; color: #3f6212; }
 
