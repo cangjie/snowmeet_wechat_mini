@@ -114,6 +114,17 @@ test('取消勾选确认或保存失败不会把订单标成测试', async () =>
   page.onTestChange({ detail: { value: ['test'] } }); modal.success({ confirm: true }); await settle()
   assert.equal(calls, 1); assert.equal(page.data.isTest, false); assert.equal(page.data.testBusy, false)
 })
+test('默认勾选的测试订单可以取消并保存', async () => {
+  const calls = []
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
+  global.wx = { showToast() {} }
+  const page = pageWithApi('pages/restaurant/self_pay_tables/index.js', { setTestOrder: async (id, value) => {
+    calls.push([id, value]); return { isTest: value, testLocked: false }
+  } })
+  page.onLoad({ id: '9' }); page.apply({ isTest: true, testLocked: false })
+  await page.onTestChange({ detail: { value: [] } })
+  assert.deepEqual(calls, [[9, false]]); assert.equal(page.data.isTest, false)
+})
 test('先选多桌时第一桌等待总额，其余桌为零，并保存默认分配方式', async () => {
   let saved
   global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
