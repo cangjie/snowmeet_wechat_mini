@@ -121,8 +121,10 @@ function annotateTicket(ticket, tab){
   else{
     ticket.rich = false
     // 过滤掉空条目：模板 16「老顾客优惠券」的 memo 是空串，直接 split 会得到 ['']，
-    // 渲染出一个孤零零的「· 」。库里 86% 的券都是这种，必须挡掉。
-    ticket.usage = memo.split(';').filter(function (s){ return (s || '').trim() !== '' })
+    // 渲染出一个孤零零的「· 」。同时兼容数据库换行和旧数据里的分号分隔。
+    ticket.usage = memo.split(/[\r\n;]+/).map(function (s){
+      return (s || '').trim()
+    }).filter(Boolean)
   }
   // 有说明才显示「使用说明」那一行折叠入口
   ticket.hasUsage = ticket.rich || ticket.usage.length > 0

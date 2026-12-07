@@ -88,6 +88,29 @@ test('没有券名的券按模板 id 分，不会全混成一组', () => {
   assert.deepEqual(groups.map(g => g.count), [2, 1])
 })
 
+test('使用说明按数据库换行逐行显示，并兼容旧分号与空行', () => {
+  const ticket = helper.annotateTicket(T('food', {
+    name: '多呆一会儿吧餐券',
+    template_id: 24
+  }, {
+    memo: '  第一行  \r\n\r\n第二行\n第三行\r第四行;第五行；第六行  '
+  }), 'pending')
+  assert.equal(ticket.rich, false)
+  assert.deepEqual(ticket.usage, ['第一行', '第二行', '第三行', '第四行', '第五行；第六行'])
+  assert.equal(ticket.usageCount, 5)
+  assert.equal(ticket.hasUsage, true)
+})
+
+test('使用说明中的富文本不按换行拆分', () => {
+  const memo = '<p>第一行</p>\n<p>第二行</p>'
+  const ticket = helper.annotateTicket(T('rich', WAX, { memo }), 'pending')
+  assert.equal(ticket.rich, true)
+  assert.equal(ticket.memo, memo)
+  assert.deepEqual(ticket.usage, [])
+  assert.equal(ticket.hasUsage, true)
+  assert.equal(ticket.usageCount, 0)
+})
+
 test('buildRows：收起的组只有一行组头；展开后组头后面跟着每一张；单张的券直接一行', () => {
   const list = [T('a1', WAX), T('a2', WAX), T('e1', EDGE)]
   const collapsed = helper.buildRows(helper.groupTickets(list, {}, 'pending'))
