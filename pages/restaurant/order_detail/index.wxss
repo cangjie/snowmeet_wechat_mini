@@ -73,3 +73,15 @@
 .refund-item-input { margin-top: 12rpx; }
 .refund-suggestion, .refund-total { margin-top: 14rpx; font-size: 25rpx; color: #53627b; }
 .refund-total { font-weight: 600; color: #15243b; }
+
+.line-swipe + .line-swipe { border-top: 1rpx solid #edf0f5; }
+.line-voucher-actions { display: flex; justify-content: flex-end; gap: 16rpx; padding: 8rpx 0 4rpx; }
+.voucher-button { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 168rpx; height: 56rpx; box-sizing: border-box; margin: 0; padding: 0; background: #fff; color: #006495; border: 1rpx solid #006495; font-size: 24rpx; line-height: normal; }
+.voucher-button--solid { background: #006495; color: #fff; }
+.voucher-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-top: 8rpx; padding: 10rpx 16rpx; border-radius: 8rpx; background: #f3f8fb; }
+.voucher-row-text { flex: 1; min-width: 0; font-size: 24rpx; line-height: 1.7; color: #15243b; word-break: break-all; }
+.voucher-code { font-weight: 600; }
+.voucher-meta { color: #65738a; font-size: 23rpx; line-height: 1.7; }
+.voucher-revoke { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 96rpx; height: 56rpx; box-sizing: border-box; margin: 0; padding: 0; background: #fff; color: #c63333; border: 1rpx solid #c63333; font-size: 24rpx; line-height: normal; }
+.voucher-confirm-name { margin-top: 20rpx; font-size: 28rpx; color: #53627b; }
+.voucher-confirm-holder { font-size: 34rpx; font-weight: 600; color: #15243b; line-height: 1.6; }

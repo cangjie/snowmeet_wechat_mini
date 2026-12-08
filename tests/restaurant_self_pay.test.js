@@ -194,3 +194,51 @@ test('先选桌时等待支付及订单处理完成再跳转', () => {
   page.apply({ ...state, paymentSucceeded: true, orderReady: true })
   assert.deepEqual(redirects, ['/pages/restaurant/order_detail/index?id=77'])
 })
+test('店员选桌后点本单 0 元：确认后保存桌号、生成 0 元单并进入订单详情', async () => {
+  const calls = [], redirects = []; let confirm = false
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
+  global.wx = { showToast() {}, showModal(o) { o.success({ confirm }) }, redirectTo(o) { redirects.push(o.url) } }
+  const view = { tablesSelected: true, allocationMode: 'first', tables: [{ tableNo: '厅1', amount: null }, { tableNo: '厅2', amount: 0 }] }
+  const page = pageWithApi('pages/restaurant/self_pay_tables/index.js', {
+    tables: async (id, tables, mode) => { calls.push(['tables', tables, mode]); return { ...view, stage: 'ready', totalAmount: null } },
+    free: async id => { calls.push(['free', id]); return { ...view, stage: 'free', free: true, totalAmount: 0, orderId: 88, orderReady: true, tablesApplied: true } }
+  })
+  page.onLoad({ id: '9' }); page.areaTap(tap({ area: '厅' })); page.numberTap(tap({ number: 1 })); page.numberTap(tap({ number: 2 }))
+  await page.freeOrder()
+  assert.deepEqual(calls, []); assert.equal(page.data.busy, false)
+  confirm = true
+  await page.freeOrder()
+  assert.deepEqual(calls, [['tables', [{ tableNo: '厅1', amount: null }, { tableNo: '厅2', amount: 0 }], 'first'], ['free', 9]])
+  assert.deepEqual(redirects, ['/pages/restaurant/order_detail/index?id=88'])
+})
+test('已确认桌号后点本单 0 元不重复保存；顾客已提交金额时不能改 0 元', async () => {
+  const calls = []; let modal
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
+  global.wx = { showToast() {}, showModal(o) { modal = o }, redirectTo() {} }
+  const page = pageWithApi('pages/restaurant/self_pay_tables/index.js', {
+    tables: async () => { calls.push('tables'); return {} }, free: async () => { calls.push('free'); return {} }
+  })
+  page.onLoad({ id: '9' })
+  page.apply({ stage: 'ready', tablesSelected: true, allocationMode: 'first', totalAmount: null, tables: [{ tableNo: '厅1', amount: null }] })
+  const first = page.freeOrder(); modal.success({ confirm: true }); await first
+  assert.deepEqual(calls, ['free'])
+  const second = page.freeOrder()
+  page.apply({ stage: 'payment', tablesSelected: true, totalAmount: 30, tables: [{ tableNo: '厅1', amount: 30 }] })
+  modal.success({ confirm: true }); await second
+  modal = undefined; await page.freeOrder()
+  assert.deepEqual(calls, ['free']); assert.equal(modal, undefined)
+})
+test('店员确认 0 元后，顾客页显示无需支付并停止轮询', async () => {
+  let redirect = ''
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
+  global.wx = { showToast() {}, redirectTo(o) { redirect = o.url } }
+  const page = pageWithApi('pages/restaurant/self_pay_customer/index.js', {
+    scan: async () => ({ stage: 'waiting_tables', hasPhone: false }),
+    customer: async () => ({ stage: 'free', free: true, totalAmount: 0, paymentId: null, hasPhone: false })
+  })
+  page.onLoad({ code: 'rs_vfree' }); await page.scan()
+  assert.equal(page.data.phonePrompt, true)
+  await page.poll()
+  assert.equal(page.data.stage, 'free'); assert.equal(page.data.phonePrompt, false)
+  assert.equal(page._timer, null); assert.equal(redirect, '')
+})

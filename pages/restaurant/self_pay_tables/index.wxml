@@ -13,16 +13,18 @@
     <view class="card"><view class="title">已选桌号</view><view wx:if="{{!tables.length}}" class="hint">请选择桌号</view>
       <view wx:for="{{tables}}" wx:key="tableNo" class="table"><text>{{item.tableNo}}</text><input type="digit" placeholder="{{index === 0 ? '等待顾客填写金额' : '请输入金额'}}" value="{{item.amount}}" data-index="{{index}}" bindinput="amountInput"/><text class="remove" data-index="{{index}}" bindtap="remove">删除</text></view>
     </view><button class="self-pay-btn {{busy || testBusy || !tables.length ? 'self-pay-btn--disabled' : ''}}" disabled="{{busy || testBusy || !tables.length}}" bindtap="confirm">确认桌号</button>
+    <button wx:if="{{totalAmount === null}}" class="self-pay-btn self-pay-btn--secondary free-btn {{busy || testBusy || !tables.length ? 'self-pay-btn--disabled' : ''}}" disabled="{{busy || testBusy || !tables.length}}" bindtap="freeOrder">本单 0 元</button>
   </block>
   <view wx:elif="{{stage !== 'expired'}}" class="card">
-    <view class="title">{{paymentSucceeded ? '顾客已支付' : '等待顾客支付'}}</view>
-    <view wx:if="{{totalAmount !== null}}" class="hint">顾客付款金额：¥{{totalAmount}}</view>
+    <view class="title">{{free ? '本单 0 元，无需支付' : paymentSucceeded ? '顾客已支付' : '等待顾客支付'}}</view>
+    <view wx:if="{{totalAmount !== null && !free}}" class="hint">顾客付款金额：¥{{totalAmount}}</view>
     <view wx:for="{{tables}}" wx:key="tableNo" class="hint">{{item.tableNo}}{{item.amount !== '' ? ' · ¥' + item.amount : ''}}</view>
     <view wx:if="{{allocationError}}" class="error">{{allocationError}}</view>
     <view wx:elif="{{!tablesApplied && totalAmount !== null}}" class="hint">正在关联桌号，请稍候</view>
-    <view wx:elif="{{paymentSucceeded && !orderReady}}" class="hint">正在处理订单，请稍候</view>
-    <view wx:else class="hint">{{paymentSucceeded ? '即将打开订单详情' : '支付成功后自动打开订单详情'}}</view>
+    <view wx:elif="{{(paymentSucceeded || free) && !orderReady}}" class="hint">正在处理订单，请稍候</view>
+    <view wx:else class="hint">{{paymentSucceeded || free ? '即将打开订单详情' : '支付成功后自动打开订单详情'}}</view>
     <button wx:if="{{!tablesApplied}}" class="self-pay-btn self-pay-btn--secondary" bindtap="edit">修改桌号和金额</button>
-    <button wx:if="{{paymentSucceeded && tablesApplied && orderReady}}" class="self-pay-btn self-pay-btn--secondary" disabled="{{testBusy}}" bindtap="orderDetail">查看订单</button>
+    <button wx:if="{{totalAmount === null}}" class="self-pay-btn self-pay-btn--secondary free-btn" disabled="{{busy || testBusy}}" bindtap="freeOrder">本单 0 元</button>
+    <button wx:if="{{(paymentSucceeded || free) && tablesApplied && orderReady}}" class="self-pay-btn self-pay-btn--secondary" disabled="{{testBusy}}" bindtap="orderDetail">查看订单</button>
   </view>
 </view>

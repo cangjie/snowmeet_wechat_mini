@@ -43,6 +43,19 @@
             <view wx:if="{{line.payment_state === '部分支付'}}">部分支付 {{line.allocatedPaidStr}}</view>
             <view>金额 {{line.amountStr}}　减免 {{line.discountStr}}</view>
             <view>结账时间 {{line.checkoutStr}}</view><view wx:if="{{line.memo}}">备注 {{line.memo}}</view>
+            <view wx:for="{{vouchers.byLine[line.id]}}" wx:for-item="voucher" wx:key="id" class="voucher-row">
+              <view class="voucher-row-text">
+                <view class="voucher-code">已核销餐券 {{voucher.code}}</view>
+                <view>持券人 {{voucher.holderStr}}</view>
+                <view wx:if="{{voucher.memo}}">兑换 {{voucher.memo}}</view>
+                <view class="voucher-meta">{{voucher.timeStr}}　经办 {{voucher.staffName}}</view>
+              </view>
+              <button class="voucher-revoke" data-id="{{voucher.id}}" catchtap="onRevokeVoucher">撤销</button>
+            </view>
+            <view wx:if="{{vouchers.canRedeem}}" class="line-voucher-actions">
+              <button class="voucher-button" data-line="{{line.id}}" catchtap="onScanVoucher" disabled="{{voucherScanning}}">扫码核销</button>
+              <button wx:if="{{vouchers.own}}" class="voucher-button voucher-button--solid" data-line="{{line.id}}" catchtap="onRedeemOwn">核销本人券</button>
+            </view>
           </view>
         </view>
       </view>
@@ -70,6 +83,20 @@
     </view>
   </view>
   <view wx:if="{{!order && !loading}}" class="empty">订单未加载</view>
+  <van-popup show="{{voucherPopup.show}}" position="center" round bind:close="onCloseVoucher" close-on-click-overlay="{{!voucherPopup.busy}}">
+    <view class="refund-modal">
+      <view class="modal-title">确认核销</view>
+      <view class="voucher-confirm-name">{{voucherPopup.name}}</view>
+      <view class="voucher-confirm-holder">持券人 {{voucherPopup.holderName}}</view>
+      <view class="voucher-confirm-holder">{{voucherPopup.holderCellTail ? '手机尾号 ' + voucherPopup.holderCellTail : '未验证手机号'}}</view>
+      <view class="voucher-meta">券码 {{voucherPopup.code}}<text wx:if="{{voucherPopup.expireStr}}">　有效期至 {{voucherPopup.expireStr}}</text></view>
+      <view class="voucher-meta">此券限本人使用，请当面核对持券人。</view>
+      <view class="voucher-meta">记到明细：{{voucherPopup.lineStr}}</view>
+      <view class="modal-label">兑换的菜品或饮品（选填）</view>
+      <input class="modal-input" maxlength="100" placeholder="如：招牌奶茶" value="{{voucherPopup.memo}}" bindinput="onVoucherMemo" disabled="{{voucherPopup.busy}}" />
+      <view class="modal-actions"><button bindtap="onCloseVoucher" disabled="{{voucherPopup.busy}}">取消</button><button class="memo-save" bindtap="onConfirmVoucher" loading="{{voucherPopup.busy}}" disabled="{{voucherPopup.busy}}">确认核销</button></view>
+    </view>
+  </van-popup>
   <van-popup show="{{refundPopup.show}}" position="center" round bind:close="onCloseRefund" close-on-click-overlay="{{!refundPopup.refunding}}">
     <view class="refund-modal">
       <view class="modal-title">订单退款</view>

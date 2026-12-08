@@ -10,7 +10,7 @@ Page({
   start() { if (!this._timer) this._timer = setInterval(() => this.poll(), 2000) },
   async scan() {
     if (!this.data.code) return this.setData({ stage: 'error', message: '二维码参数缺失，请重新扫码' })
-    try { await app.loginPromiseNew; const v = await api.scan(this.data.code); this.apply(v); if (!this._leaving && v.stage !== 'expired') this.start() }
+    try { await app.loginPromiseNew; const v = await api.scan(this.data.code); this.apply(v); if (!this._leaving && v.stage !== 'expired' && !v.free) this.start() }
     catch (err) { this.setData({ stage: 'error', message: typeof err === 'string' && err ? err : '扫码失败，请让店员重新出码' }) }
   },
   async poll() { try { const v = await api.customer(this.data.code); this.apply(v) } catch (_) {} },
@@ -18,6 +18,8 @@ Page({
     if (!v || this._leaving) return
     if (v.stage === 'expired') { this.stop(); this.setData({ stage: 'expired' }); return }
     if (v.paymentId) { this.goPay(v.paymentId); return }
+    // 店员确认本单 0 元：顾客不用填金额和付款
+    if (v.free) { this.stop(); this.setData({ stage: 'free', phonePrompt: false }); return }
     let patch = { stage: 'ready' }
     if (!this._phoneDecided) {
       if (v.hasPhone) this._phoneDecided = true

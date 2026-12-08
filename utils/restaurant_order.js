@@ -7,7 +7,8 @@ function display(order) {
     .map(p => new Date(p.paid_date)).filter(d => !Number.isNaN(d.getTime()))
     .sort((a, b) => b.getTime() - a.getTime())
   let latest = payments[0]
-  if (!latest && order.haveEntertain && Number(order.dealed) === 1) {
+  // 招待单和 0 元单没有付款记录，用结账时间
+  if (!latest && Number(order.dealed) === 1 && (order.haveEntertain || Number(order.totalCharge) === 0)) {
     const checkoutTime = order.restaurantInfo && order.restaurantInfo.checkout_time
     const time = checkoutTime || order.create_date
     const date = time ? new Date(time) : null

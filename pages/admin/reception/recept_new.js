@@ -565,7 +565,7 @@ Page({
       return;
     }
     if (this._restaurantOrderId) {
-      wx.navigateTo({ url: this._restaurantOrderIsEntertain ? '/pages/restaurant/order_detail/index?id=' + this._restaurantOrderId : '/pages/payment/settle/index?orderId=' + this._restaurantOrderId });
+      wx.navigateTo({ url: this._restaurantOrderNoPay ? '/pages/restaurant/order_detail/index?id=' + this._restaurantOrderId : '/pages/payment/settle/index?orderId=' + this._restaurantOrderId });
       return;
     }
     const lines = [];
@@ -623,8 +623,9 @@ Page({
         wx.showToast({ title: '后端未确认招待，请核查订单', icon: 'none' });
         return;
       }
-      this._restaurantOrderIsEntertain = allEntertain;
-      wx.navigateTo({ url: this._restaurantOrderIsEntertain ? '/pages/restaurant/order_detail/index?id=' + order.id : '/pages/payment/settle/index?orderId=' + order.id });
+      // 招待单，以及下单即生效的 0 元单，没有要收的钱，直接看订单
+      this._restaurantOrderNoPay = allEntertain || (Number(order.dealed) === 1 && order.paying_amount != null && Number(order.paying_amount) === 0);
+      wx.navigateTo({ url: this._restaurantOrderNoPay ? '/pages/restaurant/order_detail/index?id=' + order.id : '/pages/payment/settle/index?orderId=' + order.id });
     } catch (err) {
       console.warn('restaurant order failed', err);
       wx.showToast({ title: typeof err === 'string' && err ? err : '下单失败，请重试', icon: 'none' });

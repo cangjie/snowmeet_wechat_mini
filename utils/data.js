@@ -1005,6 +1005,21 @@ const getRestaurantMemoHistoryPromise = function (orderId, sessionKey) {
   const url = app.globalData.requestPrefix + 'RestaurantOrder/GetMemoHistory/' + orderId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
   return util.performWebRequest(url)
 }
+const restaurantVoucherUrl = function (action, orderId, sessionKey) {
+  return app.globalData.requestPrefix + 'RestaurantOrder/' + action + '/' + orderId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
+}
+const getRestaurantVouchersPromise = function (orderId, sessionKey) {
+  return util.performWebRequest(restaurantVoucherUrl('GetVouchers', orderId, sessionKey))
+}
+const checkRestaurantVoucherPromise = function (orderId, lineId, code, sessionKey) {
+  return util.performWebRequest(restaurantVoucherUrl('CheckVoucher', orderId, sessionKey) + '&lineId=' + lineId + '&code=' + encodeURIComponent(code))
+}
+const redeemRestaurantVoucherPromise = function (orderId, lineId, code, memo, sessionKey) {
+  return util.performWebRequest(restaurantVoucherUrl('RedeemVoucher', orderId, sessionKey), { lineId, code, memo })
+}
+const revokeRestaurantVoucherPromise = function (orderId, redemptionId, sessionKey) {
+  return util.performWebRequest(restaurantVoucherUrl('RevokeVoucher', orderId, sessionKey), { redemptionId })
+}
 const getRestaurantLinesPromise = function (orderId, sessionKey) {
   const url = app.globalData.requestPrefix + 'RestaurantOrder/GetLines/' + orderId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
   return util.performWebRequest(url)
@@ -2297,6 +2312,10 @@ module.exports = {
   updateRestaurantMemoPromise,
   getRestaurantMemoHistoryPromise,
   getRestaurantLinesPromise,
+  getRestaurantVouchersPromise,
+  checkRestaurantVoucherPromise,
+  redeemRestaurantVoucherPromise,
+  revokeRestaurantVoucherPromise,
   deleteRestaurantLinePromise,
   updateRentalPromise,
   updateRentalGuarantyPromise,

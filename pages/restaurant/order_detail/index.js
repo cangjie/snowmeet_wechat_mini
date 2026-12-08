@@ -3,8 +3,17 @@ const data = require('../../../utils/data.js')
 const util = require('../../../utils/util.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
 
+const emptyVoucherPopup = { show: false, lineId: 0, lineStr: '', code: '', name: '', holderName: '', holderCellTail: '', expireStr: '', memo: '', busy: false }
+function dateTimeStr(value) {
+  const date = value ? new Date(value) : null
+  return date && !Number.isNaN(date.getTime()) ? util.formatDate(date) + ' ' + util.formatTimeStr(date).slice(0, 5) : '--'
+}
+function holderText(row) {
+  return (row.holderName || '未留昵称') + (row.holderCellTail ? ' · 手机尾号 ' + row.holderCellTail : ' · 未验证手机号')
+}
+
 Page({
-  data: { order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
+  data: { vouchers: null, voucherPopup: emptyVoucherPopup, voucherScanning: false, order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
   async onLoad(options) {
     const id = Number(options.id)
     if (!Number.isSafeInteger(id) || id <= 0) { wx.showToast({ title: '订单编号无效', icon: 'none' }); return }
@@ -26,6 +35,7 @@ Page({
       displayed.excessAmount = excess
       displayed.excessAmountStr = util.showAmount(excess)
       this.setData({ order: displayed })
+      if (data.getRestaurantVouchersPromise) await this.loadVouchers()
       if (data.getRestaurantLinesPromise) {
         try {
           const lines = await data.getRestaurantLinesPromise(this._orderId, app.globalData.sessionKey)
@@ -51,6 +61,76 @@ Page({
       }
     } catch (err) { wx.showToast({ title: '订单加载失败，请重试', icon: 'none' }) }
     finally { this.setData({ loading: false }) }
+  },
+  async loadVouchers() {
+    try { this.applyVouchers(await data.getRestaurantVouchersPromise(this._orderId, app.globalData.sessionKey)) }
+    catch (err) { this.setData({ vouchers: null }) }
+  },
+  applyVouchers(state) {
+    if (!state) return this.setData({ vouchers: null })
+    const redeemed = (state.redeemed || []).map(row => Object.assign({}, row, { holderStr: holderText(row), timeStr: dateTimeStr(row.time) }))
+    const own = (state.memberVouchers || [])[0] || null
+    // 券记在餐饮明细上，页面按明细分组显示；一条明细可以有多张
+    const byLine = {}
+    redeemed.forEach(row => { (byLine[row.lineId] || (byLine[row.lineId] = [])).push(row) })
+    this.setData({ vouchers: { canRedeem: !!state.canRedeem, redeemed, byLine,
+      own: own ? Object.assign({}, own, { holderStr: holderText(own) }) : null } })
+  },
+  voucherTargetLine(e) {
+    if (!this.data.vouchers || !this.data.vouchers.canRedeem) return null
+    const id = Number(e.currentTarget.dataset.line)
+    return this.data.restaurantLines.find(line => line.id === id) || null
+  },
+  openVoucherPopup(voucher, line) {
+    const date = voucher.expireDate ? new Date(voucher.expireDate) : null
+    this.setData({ voucherPopup: { show: true, lineId: line.id,
+      lineStr: (line.is_original ? '原单' : '追加') + ' · ' + line.table_no + ' · ' + line.amountStr, code: voucher.code, name: voucher.name, holderName: voucher.holderName || '未留昵称',
+      holderCellTail: voucher.holderCellTail || '', expireStr: date && !Number.isNaN(date.getTime()) ? util.formatDate(date) : '',
+      memo: '', busy: false } })
+  },
+  onRedeemOwn(e) {
+    const line = this.voucherTargetLine(e)
+    if (line && this.data.vouchers.own) this.openVoucherPopup(this.data.vouchers.own, line)
+  },
+  async onScanVoucher(e) {
+    const line = this.voucherTargetLine(e)
+    if (this.data.voucherScanning || !line) return
+    this.setData({ voucherScanning: true })
+    try {
+      const scanned = await new Promise(resolve => wx.scanCode({ success: r => resolve((r.result || '').trim()), fail: () => resolve('') }))
+      if (!scanned) return
+      // 能不能核销、持券人是谁由服务器判断；不能核销时请求层会弹出原因
+      this.openVoucherPopup(await data.checkRestaurantVoucherPromise(this._orderId, line.id, scanned, app.globalData.sessionKey), line)
+    } catch (err) {} finally { this.setData({ voucherScanning: false }) }
+  },
+  onVoucherMemo(e) { this.setData({ 'voucherPopup.memo': e.detail.value || '' }) },
+  onCloseVoucher() { if (!this.data.voucherPopup.busy) this.setData({ 'voucherPopup.show': false }) },
+  async onConfirmVoucher() {
+    const popup = this.data.voucherPopup
+    if (popup.busy || !popup.show) return
+    this.setData({ 'voucherPopup.busy': true })
+    try {
+      this.applyVouchers(await data.redeemRestaurantVoucherPromise(this._orderId, popup.lineId, popup.code, popup.memo.trim(), app.globalData.sessionKey))
+      this.setData({ 'voucherPopup.show': false })
+      wx.showToast({ title: '已核销', icon: 'success' })
+    } catch (err) {
+      this.setData({ 'voucherPopup.show': false })
+      await this.loadVouchers()
+    } finally { this.setData({ 'voucherPopup.busy': false }) }
+  },
+  async onRevokeVoucher(e) {
+    const id = Number(e.currentTarget.dataset.id)
+    const row = this.data.vouchers && this.data.vouchers.redeemed.find(item => item.id === id)
+    if (this._revokingVoucher || !row) return
+    this._revokingVoucher = true
+    try {
+      const confirmed = await new Promise(resolve => wx.showModal({ title: '撤销核销',
+        content: '撤销后券 ' + row.code + ' 恢复为未使用。确认撤销？', success: r => resolve(!!r.confirm), fail: () => resolve(false) }))
+      if (!confirmed) return
+      this.applyVouchers(await data.revokeRestaurantVoucherPromise(this._orderId, id, app.globalData.sessionKey))
+      wx.showToast({ title: '已撤销', icon: 'success' })
+    } catch (err) { await this.loadVouchers() }
+    finally { this._revokingVoucher = false }
   },
   onAppend() { if (this.data.linesLoaded) wx.navigateTo({ url: '/pages/admin/reception/recept_new?appendOrderId=' + this._orderId }) },
   onEditLine(e) {

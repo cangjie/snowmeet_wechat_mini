@@ -11,7 +11,7 @@ function isTesterStaff() {
 }
 Page({
   data: { id: 0, areas: Object.keys(counts).concat('自定义'), area: '', numbers: [], custom: '', tables: [], saved: false,
-    stage: '', busy: false, totalAmount: null, paymentSucceeded: false, tablesApplied: false, orderReady: false, allocationError: '',
+    stage: '', busy: false, totalAmount: null, free: false, paymentSucceeded: false, tablesApplied: false, orderReady: false, allocationError: '',
     isTest: false, testReady: false, testBusy: false, testLocked: false },
   onLoad(options) { this.setData({ id: Number(options.id) }); this._timer = null; this._editing = false; this._leaving = false; this._defaultAllocation = true; this._testRevision = 0 },
   onShow() { if (!this._leaving) { this.poll(); this._timer = setInterval(() => this.poll(), 2000) } },
@@ -24,7 +24,7 @@ Page({
   apply(v, revision) {
     if (!v || this._leaving) return
     const patch = { stage: v.stage, orderId: v.orderId, totalAmount: v.totalAmount,
-      paymentSucceeded: !!v.paymentSucceeded, tablesApplied: !!v.tablesApplied,
+      free: !!v.free, paymentSucceeded: !!v.paymentSucceeded, tablesApplied: !!v.tablesApplied,
       orderReady: !!v.orderReady, allocationError: v.allocationError || '' }
     if (revision === undefined || (revision === this._testRevision && !this.data.testBusy)) {
       if (typeof v.isTest === 'boolean') { patch.isTest = v.isTest; patch.testLocked = !!v.testLocked; patch.testReady = true }
@@ -38,7 +38,7 @@ Page({
     }
     this.setData(patch)
     if (v.stage === 'expired') this.stop()
-    if (v.paymentSucceeded && v.orderReady && v.tablesApplied && v.orderId && !this.data.testBusy && !this._testPrompt) this.orderDetail()
+    if ((v.paymentSucceeded || v.free) && v.orderReady && v.tablesApplied && v.orderId && !this.data.testBusy && !this._testPrompt) this.orderDetail()
   },
   areaTap(e) { this._editing = true; const area = e.currentTarget.dataset.area; this.setData({ area, numbers: Array.from({ length: counts[area] || 0 }, (_, i) => i + 1), custom: '' }) },
   numberTap(e) { this.add(this.data.area + e.currentTarget.dataset.number) },
@@ -87,8 +87,26 @@ Page({
       this._editing = false; this.setData({ saved: true }); this.apply(v)
     } catch (_) {} finally { this.setData({ busy: false }) }
   },
+  // 本单 0 元（不是招待）：先把桌号存成“金额随总额”，再由后端按 0 元生成订单
+  async freeOrder() {
+    if (this.data.busy || this.data.testBusy || this.data.totalAmount != null) return
+    if (!this.data.tables.length) return wx.showToast({ title: '请选择桌号', icon: 'none' })
+    this.setData({ busy: true })
+    try {
+      const confirmed = await new Promise(resolve => wx.showModal({ title: '本单 0 元',
+        content: '顾客无需付款，订单立即生效（不记为招待）。确认？', success: r => resolve(!!(r && r.confirm)), fail: () => resolve(false) }))
+      if (!confirmed) return
+      // 弹窗期间顾客可能已经提交了金额
+      if (this.data.totalAmount != null) return wx.showToast({ title: '顾客已提交付款金额', icon: 'none' })
+      if (!this.data.saved || this.data.tables.some(t => Number(t.amount) > 0)) {
+        const saved = await api.tables(this.data.id, this.data.tables.map((t, i) => ({ tableNo: t.tableNo, amount: i === 0 ? null : 0 })), 'first')
+        this._editing = false; this._defaultAllocation = true; this.setData({ saved: true }); this.apply(saved)
+      }
+      this.apply(await api.free(this.data.id))
+    } catch (_) {} finally { this.setData({ busy: false }) }
+  },
   orderDetail() {
-    if (this._leaving || this.data.testBusy || this._testPrompt || !this.data.orderId || !this.data.paymentSucceeded || !this.data.tablesApplied || !this.data.orderReady) return
+    if (this._leaving || this.data.testBusy || this._testPrompt || !this.data.orderId || !(this.data.paymentSucceeded || this.data.free) || !this.data.tablesApplied || !this.data.orderReady) return
     this._leaving = true; this.stop()
     wx.redirectTo({ url: '/pages/restaurant/order_detail/index?id=' + this.data.orderId,
       fail: () => { this._leaving = false; wx.showToast({ title: '打开订单失败，请重试', icon: 'none' }); this._timer = setInterval(() => this.poll(), 2000) } })

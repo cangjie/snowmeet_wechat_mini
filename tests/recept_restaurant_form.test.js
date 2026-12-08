@@ -200,6 +200,26 @@ test('重复点击下单不会创建两次', async t => {
 })
 
 
+test('非招待的 0 元单下单即生效，直接进订单详情；旧后端仍未生效时照旧去结算页', async t => {
+  for (const [order, expected] of [
+    [{ id: 700, dealed: 1, paying_amount: 0 }, '/pages/restaurant/order_detail/index?id=700'],
+    [{ id: 701, dealed: 0, paying_amount: 0 }, '/pages/payment/settle/index?orderId=701']
+  ]) {
+    const { page, nav } = setup(t)
+    await page.onLoad({ bizType: 'restaurant', shop: '多呆一会儿吧' })
+    page.onRestaurantAreaTap({ currentTarget: { dataset: { area: '厅' } } })
+    page.onRestaurantNumberTap({ currentTarget: { dataset: { number: 1 } } })
+    page.onRestaurantAmountInput({ detail: { value: '0' } })
+    let submitted
+    page._createRestaurantOrder = async body => { submitted = body; return order }
+    await page.onRestaurantSubmit()
+    await page.onRestaurantSubmit()
+    assert.equal(submitted.amount, 0)
+    assert.ok(!submitted.entertain)
+    assert.deepEqual(nav, [expected, expected])
+  }
+})
+
 test('请求失败后重试沿用原请求号', async t => {
   const { page, nav } = setup(t)
   await page.onLoad({ bizType: 'restaurant', shop: '多呆一会儿吧' })

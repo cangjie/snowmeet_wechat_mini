@@ -11,6 +11,7 @@ module.exports = {
   staff: id => request('StaffStatus', undefined, '&id=' + encodeURIComponent(id)),
   tables: (id, tables, allocationMode) => request('SelectTables', { id, tables, independent: true, allocationMode }),
   setTestOrder: (id, isTest) => request('SetTestOrder', { id, isTest }),
+  free: id => request('Free', { id }),
   phone: (code, detail) => request('VerifyPhone', { code, encData: detail.encryptedData, iv: detail.iv }),
   submit: (code, totalAmount) => request('Submit', { code, totalAmount })
 }
