@@ -136,7 +136,7 @@
 <template name="recipients">
   <view class="report-recipients">
     <view wx:for="{{recipients}}" wx:key="code" class="report-recipient">
-      <view class="card-row"><text class="grow report-person">{{item.name}}<text wx:if="{{item.phone}}"> · {{item.phone}}</text></text><text class="tag {{item.status === '已使用' || item.status === '已领取' ? 'ok' : 'muted'}}">{{item.status}}</text></view>
+      <view class="card-row"><view class="grow report-person"><text>{{item.name}}</text><text wx:if="{{item.phone}}"> · {{item.phone}}</text><phone-copy phone="{{item.phone}}" /></view><text class="tag {{item.status === '已使用' || item.status === '已领取' ? 'ok' : 'muted'}}">{{item.status}}</text></view>
       <view class="card-meta">领取时间 {{item.claimed}}<text wx:if="{{item.code}}"> · {{item.code}}</text></view>
     </view>
     <view wx:if="{{recipientLoading}}" class="card-meta">正在加载领取人…</view>

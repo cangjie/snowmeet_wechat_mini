@@ -144,7 +144,7 @@ function stripAttributes(line) {
 
 const PHONE_BINDING = /\{\{[^}]*(cell|Cell|phone|Phone|mobile|Mobile|contact_num)[^}]*\}\}/g
 // 显示出来的不是完整号码，或者变量名里的 cell 是别的意思：不需要复制按钮
-const NOT_A_FULL_NUMBER = /[Mm]asked|[Tt]ail|phoneLabel|\bcell\.(day|empty|enabled|priceStr)|job_phone/
+const NOT_A_FULL_NUMBER = /[Mm]asked|[Tt]ail|phoneLabel|\bcell\.(day|empty|enabled|priceStr)|\bcancelled\b|job_phone/
 
 function uncoveredPhoneLines(rel) {
   const lines = fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, '')).split('\n')
@@ -172,10 +172,10 @@ test('扫描规则自检：已知的地方确实被识别为「显示手机号�
   const rentDetail = fs.readFileSync(path.join(ROOT, 'pages/admin/rent/rent_order_detail/rent_order_detail.wxml'), 'utf8')
   assert.match(rentDetail, /<phone-copy phone="\{\{order\.customerCell\}\}"/, '租赁订单明细的手机号后面要有复制按钮')
 
-  const sample = '<text>{{item.customerCell}}</text><text>{{item._proxyCellMasked}}</text><input value="{{cell}}" />'
+  const sample = '<text>{{item.customerCell}}</text><text>{{item._proxyCellMasked}}</text><text>{{cancelled}}</text><input value="{{cell}}" />'
   const stripped = stripAttributes(sample)
   const bindings = stripped.match(PHONE_BINDING) || []
-  assert.deepEqual(bindings, ['{{item.customerCell}}', '{{item._proxyCellMasked}}'], '输入框的 value 不算显示')
+  assert.deepEqual(bindings, ['{{item.customerCell}}', '{{item._proxyCellMasked}}', '{{cancelled}}'], '输入框的 value 不算显示')
   assert.deepEqual(bindings.filter(b => !NOT_A_FULL_NUMBER.test(b)), ['{{item.customerCell}}'])
 })
 
