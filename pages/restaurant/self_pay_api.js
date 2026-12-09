@@ -13,5 +13,9 @@ module.exports = {
   setTestOrder: (id, isTest) => request('SetTestOrder', { id, isTest }),
   free: id => request('Free', { id }),
   phone: (code, detail) => request('VerifyPhone', { code, encData: detail.encryptedData, iv: detail.iv }),
-  submit: (code, totalAmount) => request('Submit', { code, totalAmount })
+  submit: (code, totalAmount) => request('Submit', { code, totalAmount }),
+  meituanUnpaid: (tableNo, refresh) => util.performWebRequest(
+    app.globalData.requestPrefix + 'MeituanCollector/TableUnpaidOrders?sessionKey='
+    + encodeURIComponent(app.globalData.sessionKey) + '&tableNo=' + encodeURIComponent(tableNo || '')
+    + (refresh ? '&refresh=1' : ''))
 }

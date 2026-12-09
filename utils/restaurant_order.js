@@ -54,6 +54,27 @@ function display(order) {
   result.refundHasPending = result.refundRecords.some(r => r.pending)
   result.refundHasUnconfirmed = result.refundRecords.some(r => r.statusText !== '成功')
   result.hasRefund = refunded > 0 || result.refundHasPending
+  const ms = order.meituanSummary
+  result.meituanLinked = !!(ms && ms.linkedCount > 0)
+  result.meituanHasGift = !!(ms && ms.hasGift)
+  result.meituanOrderNoStr = ms && ms.orderNos && ms.orderNos.length ? ms.orderNos.join('、') : ''
+  result.meituanStatusStr = (ms && ms.firstStatusName) || ''
+  result.meituanReceivableStr = ms ? util.showAmount(Number(ms.totalReceivable) || 0) : ''
+  result.meituanPayedStr = ms ? util.showAmount(Number(ms.totalPayed) || 0) : ''
+  result.meituanHasDiff = !!(ms && ms.hasAmountDiff)
+  const mtDiff = ms ? Number(ms.totalAmountDiff) || 0 : 0
+  result.meituanDiffStr = Math.abs(mtDiff) > 0.005 ? (mtDiff > 0 ? '+' : '-') + util.showAmount(Math.abs(mtDiff)) : ''
+  result.hasVoucher = order.hasRestaurantVoucher === true
+    || (order.discounts || []).some(d => d && Number(d.valid) === 1 && String(d.biz_type || '').trim() === '餐饮券')
+  const payStaffNames = []
+  for (const p of (order.availablePayments || [])) {
+    if (!p || p.status !== '支付成功') continue
+    const name = p.staff && p.staff.name ? String(p.staff.name).trim() : ''
+    if (name && !payStaffNames.includes(name)) payStaffNames.push(name)
+  }
+  const fallbackStaff = (order.staff && order.staff.name ? String(order.staff.name).trim() : '')
+    || (order.staffName ? String(order.staffName).trim() : '')
+  result.payeeNameStr = payStaffNames.length ? payStaffNames.join('、') : (fallbackStaff || '--')
   return result
 }
 
@@ -100,4 +121,72 @@ function lineSummary(lines, order) {
       : difference < 0 ? '多收 ' + util.showAmount(-difference / 100) : '' }
 }
 
-module.exports = { display, allocateRefund, lineSummary, REFUND_METHODS }
+function formatCount(count) {
+  const n = Number(count)
+  if (!Number.isFinite(n)) return '1'
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100)
+}
+
+function formatMeituanOrder(item) {
+  if (!item) return null
+  const amount = Number(item.amount) || 0
+  const discount = Number(item.discount) || 0
+  const receivable = Number(item.receivable) || 0
+  const payed = Number(item.payed) || 0
+  const diff = Number(item.amountDiff) || 0
+  const hasDiff = Math.abs(diff) > 0.005
+  const dishes = (item.dishes || []).map((d, idx) => {
+    const unitPrice = Number(d.unitPrice) || 0
+    const totalPrice = Number(d.totalPrice) || 0
+    const countStr = formatCount(d.count)
+    return {
+      idx,
+      name: d.name || '',
+      metaStr: [d.specs, d.attrsText].filter(Boolean).join(' · '),
+      qtyStr: '×' + countStr + (d.unit || ''),
+      unitPriceStr: util.showAmount(unitPrice),
+      totalPriceStr: util.showAmount(totalPrice),
+      isGift: !!d.isGift,
+      isReturned: !!d.isReturned,
+      noteStr: [d.reason ? '退菜：' + d.reason : '', d.comment || ''].filter(Boolean).join('；')
+    }
+  })
+  const discountsStr = (item.discounts || [])
+    .filter(d => d && Number(d.amount))
+    .map(d => (d.name || '优惠') + ' -' + util.showAmount(Number(d.amount)))
+    .join('；')
+  return {
+    linkId: item.linkId || 0,
+    meituanId: item.meituanId || 0,
+    orderId: item.orderId || 0,
+    restaurantOrderId: item.restaurantOrderId || 0,
+    matchTier: item.matchTier || '',
+    matchReason: item.matchReason || '',
+    hasDiff,
+    diffStr: hasDiff ? (diff > 0 ? '+' : '-') + util.showAmount(Math.abs(diff)) : '',
+    orderNo: item.orderNo || '',
+    businessDate: item.businessDate || '',
+    status: Number(item.status) || 0,
+    statusName: item.statusName || (Number(item.status) === 200 ? '未结账' : '已结账'),
+    isUnpaid: Number(item.status) === 200,
+    tableNo: item.tableNo || '',
+    peopleCount: item.peopleCount || 0,
+    amountStr: util.showAmount(amount),
+    discountStr: util.showAmount(discount),
+    hasDiscount: discount > 0.005,
+    receivableStr: util.showAmount(receivable),
+    receivableInputStr: String(Math.round(receivable * 100) / 100),
+    payedStr: util.showAmount(payed),
+    payTypeNames: item.payTypeNames || '',
+    comment: item.comment || '',
+    orderTimeStr: item.orderTime || '--',
+    checkoutTimeStr: item.checkoutTime || '--',
+    currentVersion: item.currentVersion || 1,
+    normalDishCount: item.normalDishCount != null ? item.normalDishCount : dishes.filter(d => !d.isReturned).length,
+    returnedDishCount: item.returnedDishCount != null ? item.returnedDishCount : dishes.filter(d => d.isReturned).length,
+    dishes,
+    discountsStr
+  }
+}
+
+module.exports = { display, allocateRefund, lineSummary, formatMeituanOrder, REFUND_METHODS }

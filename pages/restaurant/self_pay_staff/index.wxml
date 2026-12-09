@@ -15,4 +15,51 @@
     </block>
     <view wx:else class="hint">{{!tables.length ? '选桌号并填账单金额，就会显示收款二维码' : billError ? '账单金额格式不对' : bill ? '点“确定”生成收款二维码' : '请填写美团账单金额'}}</view>
   </view>
+  <view wx:if="{{tables.length}}" class="card meituan-card">
+    <view class="meituan-card-head">
+      <view class="meituan-card-title">美团未结账订单（{{tables[0].tableNo}}）</view>
+      <button class="meituan-refresh-btn" bindtap="refreshMeituan" disabled="{{meituanRefreshing}}">{{meituanRefreshing ? '刷新中…' : '刷新'}}</button>
+    </view>
+    <view wx:if="{{meituanMeta && (meituanMeta.lastRoundAt || meituanMeta.message || meituanMeta.refreshWarning)}}" class="meituan-meta-bar">
+      <text wx:if="{{meituanMeta.lastRoundAt}}">最近同步 {{meituanMeta.lastRoundAt}}</text>
+      <text wx:if="{{meituanMeta.message}}" class="meituan-warn"> {{meituanMeta.message}}</text>
+      <text wx:if="{{meituanMeta.refreshWarning}}" class="meituan-warn"> {{meituanMeta.refreshWarning}}</text>
+    </view>
+    <view wx:if="{{meituanLoading}}" class="hint">正在查询美团未结账订单…</view>
+    <view wx:elif="{{!meituanOrders.length}}" class="hint">当前桌号暂无美团未结账订单</view>
+    <view wx:for="{{meituanOrders}}" wx:key="orderNo" class="meituan-order">
+      <view class="meituan-order-top">
+        <view>
+          <view class="meituan-order-no">单号 {{item.orderNo}}</view>
+          <view class="meituan-order-sub">下单 {{item.orderTimeStr}}<text wx:if="{{item.peopleCount}}"> · {{item.peopleCount}}人</text></view>
+        </view>
+        <button class="meituan-fill-btn" data-amount="{{item.receivableInputStr}}" bindtap="fillMeituanBill">填入应收 ¥{{item.receivableInputStr}}</button>
+      </view>
+      <view class="meituan-amounts">
+        <text>原价 {{item.amountStr}}</text>
+        <text wx:if="{{item.hasDiscount}}">优惠 -{{item.discountStr}}</text>
+        <text class="meituan-strong">应收 {{item.receivableStr}}</text>
+      </view>
+      <view wx:if="{{item.comment}}" class="meituan-order-sub">整单备注：{{item.comment}}</view>
+      <view wx:if="{{item.dishes.length}}" class="meituan-dishes">
+        <view class="meituan-dishes-title">菜品明细（{{item.normalDishCount}}道<text wx:if="{{item.returnedDishCount}}">，退{{item.returnedDishCount}}</text>）</view>
+        <view wx:for="{{item.dishes}}" wx:for-item="dish" wx:key="idx" class="meituan-dish {{dish.isReturned ? 'meituan-dish--returned' : ''}}">
+          <view class="meituan-dish-main">
+            <view class="meituan-dish-left">
+              <text class="meituan-dish-name">{{dish.name}}</text>
+              <text wx:if="{{dish.isGift}}" class="meituan-tag meituan-tag--gift">赠</text>
+              <text wx:if="{{dish.isReturned}}" class="meituan-tag meituan-tag--ret">退</text>
+              <text wx:if="{{dish.metaStr}}" class="meituan-dish-spec">{{dish.metaStr}}</text>
+            </view>
+            <view class="meituan-dish-right">
+              <text class="meituan-dish-qty">{{dish.qtyStr}}</text>
+              <text class="meituan-dish-price">{{dish.totalPriceStr}}</text>
+            </view>
+          </view>
+          <view wx:if="{{dish.noteStr}}" class="meituan-dish-note">{{dish.noteStr}}</view>
+        </view>
+        <view wx:if="{{item.discountsStr}}" class="meituan-discounts">优惠明细：{{item.discountsStr}}</view>
+      </view>
+    </view>
+  </view>
 </view>

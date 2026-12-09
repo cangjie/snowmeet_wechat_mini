@@ -4,7 +4,7 @@ const data = require('../../../utils/data.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
 
 Page({
-  data: { staff: null, orders: [], total: 0, page: 1, pageSize: 50, totalPages: 0, isTest: false, isEntertain: null, querying: false, startDate: '', endDate: '', summary: { charge: '暂不可用', discount: '暂不可用', entertain: '暂不可用', earned: '暂不可用', refunded: '暂不可用', balance: '暂不可用' } },
+  data: { staff: null, orders: [], total: 0, page: 1, pageSize: 50, totalPages: 0, isTest: false, isEntertain: null, hasGift: null, hasVoucher: null, querying: false, startDate: '', endDate: '', summary: { charge: '暂不可用', discount: '暂不可用', entertain: '暂不可用', earned: '暂不可用', refunded: '暂不可用', balance: '暂不可用' }, meituanExpanded: {}, meituanLoading: {}, meituanDetails: {}, meituanErrors: {} },
   onLoad() {
     const today = util.formatDate(new Date())
     this.setData({ startDate: today, endDate: today })
@@ -23,6 +23,14 @@ Page({
     const value = e.detail.value
     this.setData({ isEntertain: value === 'all' ? null : value === 'true' })
   },
+  onGiftChange(e) {
+    const value = e.detail.value
+    this.setData({ hasGift: value === 'all' ? null : value === 'true' })
+  },
+  onVoucherChange(e) {
+    const value = e.detail.value
+    this.setData({ hasVoucher: value === 'all' ? null : value === 'true' })
+  },
   async getData(page, pageSize) {
     if (this.data.querying) return
     this.setData({ querying: true })
@@ -30,7 +38,8 @@ Page({
       const result = await data.getRentOrdersByStaffPagedPromise(
         null, '多呆一会儿吧', null, null, '餐饮', this.data.startDate, this.data.endDate,
         null, this.data.isTest, this.data.isEntertain, null, null, null, null,
-        app.globalData.sessionKey, null, null, null, null, null, null, null, null, null, null, page, pageSize)
+        app.globalData.sessionKey, null, null, null, null, null, null, null, null, null, null, page, pageSize,
+        null, null, null, this.data.hasGift, this.data.hasVoucher)
       this.renderOrders(result.items || [], result.total || 0, page, pageSize, result)
     } catch (err) {
       wx.showToast({ title: '订单查询失败，请重试', icon: 'none' })
@@ -41,10 +50,39 @@ Page({
     const summary = { charge: money(result.restaurantTotalAmount), discount: money(result.restaurantDiscountAmount),
       entertain: money(result.restaurantEntertainAmount), earned: money(result.restaurantPaidAmount),
       refunded: money(result.restaurantRefundAmount), balance: money(result.restaurantBalanceAmount) }
-    this.setData({ orders: orders.map(restaurantOrder.display), total, page, pageSize, totalPages: Math.ceil(total / pageSize), summary })
+    this.setData({ orders: orders.map(restaurantOrder.display), total, page, pageSize, totalPages: Math.ceil(total / pageSize), summary,
+      meituanExpanded: {}, meituanLoading: {}, meituanDetails: {}, meituanErrors: {} })
   },
   query() { return this.getData(1, this.data.pageSize) },
   onPagerChange(e) { return this.getData(e.detail.page, e.detail.pageSize) },
+  noop() {},
+  async onToggleMeituan(e) {
+    const id = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id)
+    if (!Number.isSafeInteger(id) || id <= 0) return
+    if (this.data.meituanExpanded[id]) {
+      this.setData({ ['meituanExpanded.' + id]: false })
+      return
+    }
+    this.setData({ ['meituanExpanded.' + id]: true })
+    if (this.data.meituanDetails[id] || this.data.meituanLoading[id]) return
+    return this.loadMeituanDetail(id)
+  },
+  async onRetryMeituan(e) {
+    const id = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id)
+    if (!Number.isSafeInteger(id) || id <= 0 || this.data.meituanLoading[id]) return
+    return this.loadMeituanDetail(id)
+  },
+  async loadMeituanDetail(id) {
+    if (!data.getRestaurantMeituanOrdersPromise) return
+    this.setData({ ['meituanLoading.' + id]: true, ['meituanErrors.' + id]: '' })
+    try {
+      const raw = await data.getRestaurantMeituanOrdersPromise(id, app.globalData.sessionKey)
+      const list = (raw || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
+      this.setData({ ['meituanDetails.' + id]: list, ['meituanLoading.' + id]: false })
+    } catch (_) {
+      this.setData({ ['meituanLoading.' + id]: false, ['meituanErrors.' + id]: '美团明细加载失败，点击重试' })
+    }
+  },
   gotoDetail(e) {
     const id = Number(e.currentTarget.dataset.id)
     if (Number.isSafeInteger(id) && id > 0) wx.navigateTo({ url: '/pages/restaurant/order_detail/index?id=' + id })

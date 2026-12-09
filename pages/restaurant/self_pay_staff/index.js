@@ -3,15 +3,17 @@ const api = require('../self_pay_api.js')
 const picker = require('../self_pay_table_picker.js')
 const shortfall = require('../self_pay_shortfall.js')
 const localQrImage = require('../../../utils/local_qr_image.js')
+const restaurantOrder = require('../../../utils/restaurant_order.js')
 const selectionOf = tableNo => [{ tableNo, amount: null }]
 Page({
   // 本页只选一桌（data.tables 最多一项），桌号和账单金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是美团账单金额，只做记录、不参与收款；issued 是当前这个码记下的金额，空串表示没有码
-  data: { ...picker.initialData(), bill: '', billError: false, issued: '', qr: '', loading: false, message: '' },
+  data: { ...picker.initialData(), bill: '', billError: false, issued: '', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanMeta: null },
   ...picker.methods,
-  onLoad() { this._version = 0; this._timer = null; this._id = null; this._defaultAllocation = true },
+  onLoad() { this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true },
   onShow() {
     if (!this.data.tables.length) return
+    this.loadMeituanUnpaid(this.data.tables[0].tableNo, false)
     if (!this._id || !this.data.qr) return this.create()
     this.watch()
   },
@@ -46,11 +48,18 @@ Page({
   // 换桌号或金额（空桌号＝清掉）。顾客如果刚好已经扫了旧码，按已扫码处理，不丢这一笔
   async choose(tableNo) {
     const id = this._id, previous = this.data.tables[0]
+    const tableChanged = !previous || previous.tableNo !== tableNo
     this.stop(); const version = this._version
     this._id = null
     const issued = tableNo && picker.money(this.data.bill) ? this.data.bill : ''
-    this.setData({ tables: tableNo ? [{ tableNo }] : [], billError: !!this.data.bill && !picker.money(this.data.bill),
-      issued, qr: '', loading: !!issued, message: issued ? '正在生成二维码' : '' })
+    const nextData = { tables: tableNo ? [{ tableNo }] : [], billError: !!this.data.bill && !picker.money(this.data.bill),
+      issued, qr: '', loading: !!issued, message: issued ? '正在生成二维码' : '' }
+    if (!tableNo) {
+      this._meituanReqId++
+      Object.assign(nextData, { meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanMeta: null })
+    }
+    this.setData(nextData)
+    if (tableNo && tableChanged) this.loadMeituanUnpaid(tableNo, false)
     if (id) {
       try {
         const view = await api.staff(id)
@@ -62,6 +71,41 @@ Page({
       if (version !== this._version) return
     }
     if (tableNo) return this.create()
+  },
+  async loadMeituanUnpaid(tableNo, refresh) {
+    if (!tableNo || typeof api.meituanUnpaid !== 'function') return
+    const reqId = ++this._meituanReqId
+    this.setData({ meituanLoading: !refresh, meituanRefreshing: !!refresh })
+    try {
+      await app.loginPromiseNew
+      const res = await api.meituanUnpaid(tableNo, !!refresh)
+      if (reqId !== this._meituanReqId) return
+      const orders = ((res && res.orders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
+      const meituanMeta = {
+        collectorOnline: !res || res.collectorOnline !== false,
+        waitingLogin: !!(res && res.waitingLogin),
+        roundRunning: !!(res && res.roundRunning),
+        lastRoundAt: (res && res.lastRoundAt) || '',
+        message: (res && res.message) || '',
+        refreshWarning: (res && res.refreshWarning) || ''
+      }
+      this.setData({ meituanOrders: orders, meituanMeta, meituanLoading: false, meituanRefreshing: false })
+    } catch (_) {
+      if (reqId === this._meituanReqId) {
+        this.setData({ meituanLoading: false, meituanRefreshing: false, meituanMeta: { collectorOnline: false, message: '暂未获取到美团账单' } })
+      }
+    }
+  },
+  refreshMeituan() {
+    const table = this.data.tables[0]
+    if (!table || this.data.meituanRefreshing) return
+    return this.loadMeituanUnpaid(table.tableNo, true)
+  },
+  fillMeituanBill(e) {
+    const amount = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.amount) || '').trim()
+    if (!picker.money(amount)) return
+    this.setData({ bill: amount, billError: false })
+    return this.billDone()
   },
   async create() {
     const table = this.data.tables[0]

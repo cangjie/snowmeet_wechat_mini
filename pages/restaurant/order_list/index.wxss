@@ -24,4 +24,43 @@
 .row-value { min-width: 0; color: #15243b; word-break: break-all; }
 .row-value--strong { color: #006495; font-weight: 600; }
 .pending-note { grid-column: 1 / -1; color: #a65d00; font-size: 22rpx; }
+.gift-tag { font-size: 20rpx; padding: 2rpx 0; border-radius: 4rpx; text-align: center; background: #e6f7ee; color: #137333; }
+.voucher-tag { font-size: 20rpx; padding: 2rpx 0; border-radius: 4rpx; text-align: center; background: #ede9fe; color: #5b21b6; }
+.meituan-wrap { grid-column: 1 / -1; margin-top: 6rpx; }
+.meituan-strip { display: flex; justify-content: space-between; align-items: center; gap: 10rpx; padding: 8rpx 12rpx; border-radius: 6rpx; background: #fffaf0; border: 1rpx solid #f3e0b5; font-size: 22rpx; color: #6e4700; }
+.meituan-strip-left { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4rpx 12rpx; }
+.meituan-strip-text { word-break: break-all; }
+.meituan-toggle { display: flex; align-items: center; gap: 4rpx; flex-shrink: 0; color: #9a5b00; font-size: 22rpx; font-weight: 500; }
+.meituan-diff { color: #c63333; font-weight: 600; font-size: 22rpx; margin-top: 4rpx; }
+.meituan-expand { margin-top: 6rpx; padding: 10rpx 12rpx; border-radius: 8rpx; background: #fffcf5; border: 1rpx solid #f3e0b5; }
+.meituan-expand-state { color: #7c6f5e; font-size: 22rpx; padding: 8rpx 4rpx; text-align: center; }
+.meituan-expand-error { color: #c63333; font-size: 22rpx; padding: 8rpx 4rpx; text-align: center; }
+.meituan-block + .meituan-block { margin-top: 12rpx; padding-top: 12rpx; border-top: 1rpx solid #f3e0b5; }
+.meituan-head { display: flex; align-items: center; justify-content: space-between; gap: 10rpx; margin-bottom: 4rpx; }
+.meituan-title { display: flex; align-items: center; gap: 8rpx; flex-wrap: wrap; }
+.meituan-badge { font-weight: 600; color: #9a5b00; font-size: 23rpx; }
+.meituan-status { padding: 2rpx 8rpx; border-radius: 6rpx; background: #fff1cc; color: #8c5200; font-size: 20rpx; }
+.meituan-tier { padding: 2rpx 8rpx; border-radius: 6rpx; background: #e8f4fb; color: #006495; font-size: 20rpx; }
+.meituan-table { color: #6e4700; font-size: 22rpx; flex-shrink: 0; }
+.meituan-meta { color: #6b5b45; font-size: 21rpx; line-height: 1.6; }
+.meituan-amounts { display: flex; flex-wrap: wrap; gap: 6rpx 18rpx; margin-top: 4rpx; color: #3c2f1d; font-size: 22rpx; }
+.meituan-strong { color: #9a5b00; font-weight: 600; }
+.meituan-dishes { margin-top: 8rpx; padding-top: 8rpx; border-top: 1rpx dashed #ecd39c; }
+.meituan-dishes-title { color: #6e4700; font-weight: 600; font-size: 22rpx; margin-bottom: 4rpx; }
+.meituan-dish { padding: 3rpx 0; font-size: 22rpx; }
+.meituan-dish--returned { color: #8b97a8; text-decoration: line-through; }
+.meituan-dish-main { display: flex; align-items: flex-start; justify-content: space-between; gap: 10rpx; }
+.meituan-dish-left { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6rpx; }
+.meituan-dish-name { color: #15243b; word-break: break-all; }
+.meituan-dish--returned .meituan-dish-name { color: #8b97a8; }
+.meituan-dish-spec { color: #7c6f5e; font-size: 20rpx; }
+.meituan-dish-left .meituan-tag { font-size: 18rpx; padding: 0 6rpx; line-height: 1.5; }
+.meituan-tag--gift { background: #e6f7ee; color: #137333; }
+.meituan-tag--ret { background: #fee2e2; color: #b91c1c; text-decoration: none; }
+.meituan-dish-right { display: flex; align-items: center; gap: 10rpx; flex-shrink: 0; white-space: nowrap; }
+.meituan-dish-qty { color: #6b5b45; }
+.meituan-dish-price { color: #15243b; font-weight: 500; min-width: 88rpx; text-align: right; }
+.meituan-dish--returned .meituan-dish-price { color: #8b97a8; }
+.meituan-dish-note { color: #8c6d46; font-size: 20rpx; padding-left: 8rpx; }
+.meituan-discounts { margin-top: 6rpx; color: #8c5200; font-size: 21rpx; }
 .empty { text-align: center; color: #7e8a9b; padding: 80rpx 0; font-size: 26rpx; }

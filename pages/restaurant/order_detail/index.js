@@ -13,7 +13,7 @@ function holderText(row) {
 }
 
 Page({
-  data: { vouchers: null, voucherPopup: emptyVoucherPopup, voucherScanning: false, order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
+  data: { vouchers: null, voucherPopup: emptyVoucherPopup, voucherScanning: false, order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, meituanByLine: {}, meituanUnassigned: [], swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
   async onLoad(options) {
     const id = Number(options.id)
     if (!Number.isSafeInteger(id) || id <= 0) { wx.showToast({ title: '订单编号无效', icon: 'none' }); return }
@@ -57,10 +57,28 @@ Page({
           const lineSummary = restaurantOrder.lineSummary(restaurantLines, order)
           this.setData({ restaurantLines, lineGroups, lineSummary,
             linesLoaded: true, swipeLineId: null, swipeOffset: 0, swipeDragging: false })
-        } catch (err) { this.setData({ linesLoaded: false }); wx.showToast({ title: '餐饮明细加载失败', icon: 'none' }) }
+          if (data.getRestaurantMeituanOrdersPromise) await this.loadMeituanOrders(restaurantLines)
+        } catch (err) { this.setData({ linesLoaded: false, meituanByLine: {}, meituanUnassigned: [] }); wx.showToast({ title: '餐饮明细加载失败', icon: 'none' }) }
+      } else if (data.getRestaurantMeituanOrdersPromise) {
+        await this.loadMeituanOrders([])
       }
     } catch (err) { wx.showToast({ title: '订单加载失败，请重试', icon: 'none' }) }
     finally { this.setData({ loading: false }) }
+  },
+  async loadMeituanOrders(lines) {
+    try {
+      const raw = await data.getRestaurantMeituanOrdersPromise(this._orderId, app.globalData.sessionKey)
+      const list = (raw || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
+      const lineSet = new Set((lines || []).map(l => l.id))
+      const meituanByLine = {}
+      const meituanUnassigned = []
+      for (const mt of list) {
+        const lid = Number(mt.restaurantOrderId) || 0
+        if (lid && lineSet.has(lid)) (meituanByLine[lid] || (meituanByLine[lid] = [])).push(mt)
+        else meituanUnassigned.push(mt)
+      }
+      this.setData({ meituanByLine, meituanUnassigned })
+    } catch (_) { this.setData({ meituanByLine: {}, meituanUnassigned: [] }) }
   },
   async loadVouchers() {
     try { this.applyVouchers(await data.getRestaurantVouchersPromise(this._orderId, app.globalData.sessionKey)) }

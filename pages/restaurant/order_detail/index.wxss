@@ -85,3 +85,33 @@
 .voucher-revoke { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 96rpx; height: 56rpx; box-sizing: border-box; margin: 0; padding: 0; background: #fff; color: #c63333; border: 1rpx solid #c63333; font-size: 24rpx; line-height: normal; }
 .voucher-confirm-name { margin-top: 20rpx; font-size: 28rpx; color: #53627b; }
 .voucher-confirm-holder { font-size: 34rpx; font-weight: 600; color: #15243b; line-height: 1.6; }
+
+.meituan-block { margin-top: 12rpx; padding: 14rpx 16rpx; border-radius: 10rpx; background: #fffaf0; border: 1rpx solid #f3e0b5; color: #3c2f1d; font-size: 23rpx; line-height: 1.65; }
+.meituan-head { display: flex; align-items: center; justify-content: space-between; gap: 10rpx; margin-bottom: 6rpx; }
+.meituan-title { display: flex; align-items: center; gap: 8rpx; flex-wrap: wrap; }
+.meituan-badge { font-weight: 600; color: #9a5b00; font-size: 24rpx; }
+.meituan-status { padding: 2rpx 8rpx; border-radius: 6rpx; background: #fff1cc; color: #8c5200; font-size: 21rpx; }
+.meituan-tier { padding: 2rpx 8rpx; border-radius: 6rpx; background: #e8f4fb; color: #006495; font-size: 21rpx; }
+.meituan-table { color: #6e4700; font-size: 23rpx; flex-shrink: 0; }
+.meituan-meta { color: #6b5b45; font-size: 22rpx; }
+.meituan-amounts { display: flex; flex-wrap: wrap; gap: 8rpx 20rpx; margin-top: 4rpx; color: #3c2f1d; font-size: 23rpx; }
+.meituan-strong { color: #9a5b00; font-weight: 600; }
+.meituan-diff { color: #c63333; font-size: 22rpx; font-weight: 600; margin-top: 4rpx; }
+.meituan-dishes { margin-top: 10rpx; padding-top: 10rpx; border-top: 1rpx dashed #ecd39c; }
+.meituan-dishes-title { color: #6e4700; font-weight: 600; font-size: 23rpx; margin-bottom: 6rpx; }
+.meituan-dish { padding: 4rpx 0; }
+.meituan-dish--returned { color: #8b97a8; text-decoration: line-through; }
+.meituan-dish-main { display: flex; align-items: flex-start; justify-content: space-between; gap: 12rpx; }
+.meituan-dish-left { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6rpx; }
+.meituan-dish-name { color: #15243b; word-break: break-all; }
+.meituan-dish--returned .meituan-dish-name { color: #8b97a8; }
+.meituan-dish-spec { color: #7c6f5e; font-size: 21rpx; }
+.meituan-tag { font-size: 19rpx; padding: 0 6rpx; border-radius: 4rpx; line-height: 1.5; }
+.meituan-tag--gift { background: #e6f7ee; color: #137333; }
+.meituan-tag--ret { background: #fee2e2; color: #b91c1c; text-decoration: none; }
+.meituan-dish-right { display: flex; align-items: center; gap: 12rpx; flex-shrink: 0; white-space: nowrap; }
+.meituan-dish-qty { color: #6b5b45; }
+.meituan-dish-price { color: #15243b; font-weight: 500; min-width: 96rpx; text-align: right; }
+.meituan-dish--returned .meituan-dish-price { color: #8b97a8; }
+.meituan-dish-note { color: #8c6d46; font-size: 21rpx; padding-left: 8rpx; }
+.meituan-discounts { margin-top: 6rpx; color: #8c5200; font-size: 22rpx; }
