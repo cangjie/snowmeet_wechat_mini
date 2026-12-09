@@ -1,31 +1,85 @@
 const app = getApp()
 const api = require('../self_pay_api.js')
+const picker = require('../self_pay_table_picker.js')
+const shortfall = require('../self_pay_shortfall.js')
 const localQrImage = require('../../../utils/local_qr_image.js')
+const selectionOf = tableNo => [{ tableNo, amount: null }]
 Page({
-  data: { qr: '', loading: true, message: '正在生成二维码' },
-  onLoad() { this._version = 0; this._timer = null },
+  // 本页只选一桌（data.tables 最多一项），桌号和账单金额都有了立即出码；一单多桌在扫码后的页面加。
+  // bill 是美团账单金额，只做记录、不参与收款；issued 是当前这个码记下的金额，空串表示没有码
+  data: { ...picker.initialData(), bill: '', billError: false, issued: '', qr: '', loading: false, message: '' },
+  ...picker.methods,
+  onLoad() { this._version = 0; this._timer = null; this._id = null; this._defaultAllocation = true },
   onShow() {
+    if (!this.data.tables.length) return
     if (!this._id || !this.data.qr) return this.create()
-    const version = this._version
-    this.poll(version)
-    this._timer = setInterval(() => this.poll(version), 1500)
+    this.watch()
   },
   onHide() { this.stop() },
   onUnload() { this.stop() },
   stop() { this._version++; if (this._timer) clearInterval(this._timer); this._timer = null },
-  async create() {
+  watch() {
+    const version = this._version
+    this.poll(version)
+    this._timer = setInterval(() => this.poll(version), 1500)
+  },
+  areaTap(e) {
+    const area = e.currentTarget.dataset.area
+    if (area === this.data.area) return
+    // 换了区域、还没点号码时撤掉原来的码，免得屏幕上的码和所选区域对不上
+    if (area !== picker.WALK_IN && this.data.tables.length) this.choose('')
+    return picker.methods.areaTap.call(this, e)
+  },
+  add(tableNo) {
+    if (!tableNo || tableNo.length > 30) return wx.showToast({ title: '请输入桌号', icon: 'none' })
+    const current = this.data.tables[0]
+    if (current && current.tableNo === tableNo && (this.data.loading || this.data.qr)) return
+    return this.choose(tableNo)
+  },
+  billInput(e) { this.setData({ bill: e.detail.value.trim(), billError: false }) },
+  // 金额填完（键盘“完成”、失去焦点或点“确定”）：和当前码记的不一样就换码
+  billDone() {
+    const table = this.data.tables[0]
+    if (!table || this.data.bill === this.data.issued) return
+    return this.choose(table.tableNo)
+  },
+  // 换桌号或金额（空桌号＝清掉）。顾客如果刚好已经扫了旧码，按已扫码处理，不丢这一笔
+  async choose(tableNo) {
+    const id = this._id, previous = this.data.tables[0]
     this.stop(); const version = this._version
     this._id = null
-    this.setData({ qr: '', loading: true, message: '正在生成二维码' })
+    const issued = tableNo && picker.money(this.data.bill) ? this.data.bill : ''
+    this.setData({ tables: tableNo ? [{ tableNo }] : [], billError: !!this.data.bill && !picker.money(this.data.bill),
+      issued, qr: '', loading: !!issued, message: issued ? '正在生成二维码' : '' })
+    if (id) {
+      try {
+        const view = await api.staff(id)
+        if (view.stage !== 'waiting_scan' && view.stage !== 'expired') {
+          wx.showToast({ title: previous.tableNo === tableNo ? '顾客已扫旧码，账单金额没改成' : '顾客已扫旧码，要换桌请在下一页改', icon: 'none' })
+          return this.leave(id, previous.tableNo, view)
+        }
+      } catch (_) {}
+      if (version !== this._version) return
+    }
+    if (tableNo) return this.create()
+  },
+  async create() {
+    const table = this.data.tables[0]
+    if (!table) return
+    this.stop(); const version = this._version
+    this._id = null
+    const bill = this.data.bill
+    if (!picker.money(bill)) { this.setData({ issued: '', qr: '', loading: false, message: '' }); return }
+    this.setData({ issued: bill, qr: '', loading: true, message: '正在生成二维码' })
     try {
       await app.loginPromiseNew
-      const view = await api.create()
+      const view = await api.create(selectionOf(table.tableNo), 'first', Number(bill))
       if (version !== this._version) return
       this._id = view.id
       const url = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
       const qr = localQrImage.isLocalUrl(url) ? await localQrImage.load(url) : url
       if (version !== this._version) return
-      this.setData({ qr, loading: false, message: '请顾客用微信扫码' })
+      this.setData({ qr, loading: false, message: '请顾客用微信扫码，支付成功后自动打开订单详情' })
       this._timer = setInterval(() => this.poll(version), 1500)
     } catch (_) { if (version === this._version) this.setData({ loading: false, message: '出码失败，请重新生成' }) }
   },
@@ -34,12 +88,24 @@ Page({
       const view = await api.staff(this._id)
       if (version !== this._version) return
       if (view.stage === 'expired') { this.create(); return }
-      if (view.stage !== 'waiting_scan') {
-        const id = this._id; this.stop()
-        wx.redirectTo({ url: '/pages/restaurant/self_pay_tables/index?id=' + id,
-          fail: () => { wx.showToast({ title: '打开桌号选择失败', icon: 'none' }); this.create() } })
-      }
+      if (view.stage !== 'waiting_scan') await this.leave(this._id, this.data.tables[0].tableNo, view)
     } catch (_) {}
+  },
+  // 顾客扫码后离开出码页：已付完直接进订单详情，否则进等待支付页（付少了也进等待页，那里有提醒）
+  async leave(id, tableNo, view) {
+    this.stop()
+    this._id = id
+    // 后端还是旧版时会忽略出码请求里的桌号，扫码后补存一次
+    if (!view.tablesSelected) {
+      try { view = await api.tables(id, selectionOf(tableNo), 'first') } catch (_) {}
+    }
+    const done = (view.paymentSucceeded || view.free) && view.orderReady && view.tablesApplied && view.orderId && !shortfall(view)
+    wx.redirectTo({ url: done ? '/pages/restaurant/order_detail/index?id=' + view.orderId : '/pages/restaurant/self_pay_tables/index?id=' + id,
+      fail: () => {
+        wx.showToast({ title: '页面打开失败，正在重试', icon: 'none' })
+        this.setData({ tables: [{ tableNo }], loading: false })
+        this.watch()
+      } })
   },
   refresh() { this.create() },
   imageError() { this.setData({ qr: '', message: '二维码加载失败，请重新生成' }) }

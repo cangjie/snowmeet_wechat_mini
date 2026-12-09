@@ -1,17 +1,21 @@
+<import src="../self_pay_table_picker.wxml"/>
 <view class="page">
+  <view wx:if="{{short}}" class="short">
+    <view class="short-title">顾客金额少于账单</view>
+    <view class="short-diff">少 ¥{{short.diff}}</view>
+    <view class="short-line">账单 ¥{{short.bill}}　顾客{{paymentSucceeded ? '已付' : '填写'}} ¥{{short.amount}}</view>
+  </view>
   <view wx:if="{{stage === 'expired'}}" class="card">扫码已失效，请返回重新出码。</view>
   <view wx:else class="card test-card {{isTest ? 'test-card--on' : ''}}">
     <checkbox-group bindchange="onTestChange"><label><checkbox value="test" checked="{{isTest}}" disabled="{{!testReady || testBusy || testLocked}}" color="#b83b32"/>这是测试订单</label></checkbox-group>
     <view wx:if="{{isTest}}" class="test-note">测试订单不计入营业数据</view>
   </view>
-  <block wx:if="{{stage !== 'expired' && !saved}}">
+  <view wx:if="{{!loaded}}" class="card">正在读取…</view>
+  <block wx:elif="{{stage !== 'expired' && !saved}}">
     <view class="card"><view class="title">选择桌号</view><view class="hint">默认第一桌收取全部金额，其余桌为 0；可调整各桌金额，合计须等于顾客付款金额。</view><view wx:if="{{totalAmount !== null}}" class="hint">顾客付款金额：¥{{totalAmount}}</view>
-      <view class="label">选择区域</view><view class="grid"><view wx:for="{{areas}}" wx:key="*this" class="chip {{area === item ? 'selected' : ''}}" data-area="{{item}}" bindtap="areaTap">{{item}}</view></view>
-      <view wx:if="{{numbers.length}}"><view class="label">选择号码</view><view class="grid"><view wx:for="{{numbers}}" wx:key="*this" class="chip" data-number="{{item}}" bindtap="numberTap">{{item}}</view></view></view>
-      <view wx:if="{{area === '自定义'}}" class="custom"><input placeholder="输入自定义桌号" maxlength="30" value="{{custom}}" bindinput="customInput"/><button class="self-pay-btn self-pay-btn--small" bindtap="addCustom">添加</button></view>
+      <template is="tablePicker" data="{{areas, area, numbers, custom, tables}}"/>
     </view>
-    <view class="card"><view class="title">已选桌号</view><view wx:if="{{!tables.length}}" class="hint">请选择桌号</view>
-      <view wx:for="{{tables}}" wx:key="tableNo" class="table"><text>{{item.tableNo}}</text><input type="digit" placeholder="{{index === 0 ? '等待顾客填写金额' : '请输入金额'}}" value="{{item.amount}}" data-index="{{index}}" bindinput="amountInput"/><text class="remove" data-index="{{index}}" bindtap="remove">删除</text></view>
+    <view class="card"><template is="tableList" data="{{tables}}"/>
     </view><button class="self-pay-btn {{busy || testBusy || !tables.length ? 'self-pay-btn--disabled' : ''}}" disabled="{{busy || testBusy || !tables.length}}" bindtap="confirm">确认桌号</button>
     <button wx:if="{{totalAmount === null}}" class="self-pay-btn self-pay-btn--secondary free-btn {{busy || testBusy || !tables.length ? 'self-pay-btn--disabled' : ''}}" disabled="{{busy || testBusy || !tables.length}}" bindtap="freeOrder">本单 0 元</button>
   </block>
@@ -22,6 +26,7 @@
     <view wx:if="{{allocationError}}" class="error">{{allocationError}}</view>
     <view wx:elif="{{!tablesApplied && totalAmount !== null}}" class="hint">正在关联桌号，请稍候</view>
     <view wx:elif="{{(paymentSucceeded || free) && !orderReady}}" class="hint">正在处理订单，请稍候</view>
+    <view wx:elif="{{short}}" class="error">{{paymentSucceeded ? '核对后点“查看订单”' : '支付成功后停在本页，不自动跳转'}}</view>
     <view wx:else class="hint">{{paymentSucceeded || free ? '即将打开订单详情' : '支付成功后自动打开订单详情'}}</view>
     <button wx:if="{{!tablesApplied}}" class="self-pay-btn self-pay-btn--secondary" bindtap="edit">修改桌号和金额</button>
     <button wx:if="{{totalAmount === null}}" class="self-pay-btn self-pay-btn--secondary free-btn" disabled="{{busy || testBusy}}" bindtap="freeOrder">本单 0 元</button>

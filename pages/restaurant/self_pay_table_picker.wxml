@@ -1,0 +1,15 @@
+<wxs module="picked">
+module.exports.has = function (tables, tableNo) {
+  for (var i = 0; i < tables.length; i++) if (tables[i].tableNo === tableNo) return true
+  return false
+}
+</wxs>
+<template name="tablePicker">
+  <view class="label">选择区域</view><view class="grid"><view wx:for="{{areas}}" wx:key="*this" class="chip {{area === item || picked.has(tables, item) ? 'selected' : ''}}" data-area="{{item}}" bindtap="areaTap">{{item}}</view></view>
+  <view wx:if="{{numbers.length}}"><view class="label">选择号码</view><view class="grid"><view wx:for="{{numbers}}" wx:key="*this" class="chip {{picked.has(tables, area + item) ? 'selected' : ''}}" data-number="{{item}}" bindtap="numberTap">{{item}}</view></view></view>
+  <view wx:if="{{area === '自定义'}}" class="custom"><input placeholder="输入自定义桌号" maxlength="30" value="{{custom}}" bindinput="customInput" bindconfirm="addCustom"/><button class="self-pay-btn self-pay-btn--small" bindtap="addCustom">{{addText || '添加'}}</button></view>
+</template>
+<template name="tableList">
+  <view class="title">已选桌号</view><view wx:if="{{!tables.length}}" class="hint">请选择桌号</view>
+  <view wx:for="{{tables}}" wx:key="tableNo" class="table"><text>{{item.tableNo}}</text><input type="digit" placeholder="{{index === 0 ? '等待顾客填写金额' : '请输入金额'}}" value="{{item.amount}}" data-index="{{index}}" bindinput="amountInput"/><text class="remove" data-index="{{index}}" bindtap="remove">删除</text></view>
+</template>

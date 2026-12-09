@@ -5,7 +5,7 @@ function request(action, body, query) {
   return util.performWebRequest(url, body)
 }
 module.exports = {
-  create: () => request('Create', { flowVersion: 2 }),
+  create: (tables, allocationMode, billAmount) => request('Create', { flowVersion: 2, tables, allocationMode, billAmount }),
   scan: code => request('Scan', { code, flowVersion: 2 }),
   customer: code => request('CustomerStatus', undefined, '&code=' + encodeURIComponent(code)),
   staff: id => request('StaffStatus', undefined, '&id=' + encodeURIComponent(id)),

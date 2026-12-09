@@ -20,8 +20,9 @@ test('新版出码和扫码请求都带并行流程版本', async () => {
   delete require.cache[apiPath]
   try {
     const api = require(apiPath)
-    await api.create(); await api.scan('rs_vtest')
-    assert.deepEqual(calls.map(x => x.body), [{ flowVersion: 2 }, { code: 'rs_vtest', flowVersion: 2 }])
+    await api.create([{ tableNo: '散台', amount: null }], 'first', 88.5); await api.scan('rs_vtest')
+    assert.deepEqual(calls.map(x => x.body), [{ flowVersion: 2, tables: [{ tableNo: '散台', amount: null }], allocationMode: 'first', billAmount: 88.5 },
+      { code: 'rs_vtest', flowVersion: 2 }])
   } finally {
     delete require.cache[apiPath]
     if (original) require.cache[utilPath] = original
@@ -241,4 +242,186 @@ test('店员确认 0 元后，顾客页显示无需支付并停止轮询', async
   await page.poll()
   assert.equal(page.data.stage, 'free'); assert.equal(page.data.phonePrompt, false)
   assert.equal(page._timer, null); assert.equal(redirect, '')
+})
+
+// 出码页：桌号和账单金额都有了立即出码
+const staffPages = []
+// 用例中途失败时也要停掉轮询定时器，否则测试进程退不出来
+test.afterEach(() => staffPages.splice(0).forEach(page => page.stop()))
+function staffPage(fake, bill = '88') {
+  const calls = [], redirects = [], toasts = []
+  let nextId = 4
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { requestPrefix: 'https://example.test/api/' } })
+  global.wx = { showToast(o) { toasts.push(o.title) }, redirectTo(o) { redirects.push(o.url) } }
+  const page = pageWithApi('pages/restaurant/self_pay_staff/index.js', {
+    create: async (tables, mode, billAmount) => { calls.push(['create', tables[0].tableNo, mode, tables, billAmount]); nextId++; return { id: nextId, qrText: 'q' + nextId, tablesSelected: true } },
+    staff: async () => ({ stage: 'waiting_scan', tablesSelected: true }),
+    tables: async (id, tables, mode) => { calls.push(['tables', id, tables, mode]); return { stage: 'ready', tablesSelected: true } },
+    ...fake
+  })
+  page.onLoad()
+  const typeBill = value => page.billInput({ detail: { value } })
+  typeBill(bill)
+  staffPages.push(page)
+  const area = name => page.areaTap(tap({ area: name }))
+  const number = n => page.numberTap(tap({ number: n }))
+  return { page, calls, redirects, toasts, area, number, typeBill, created: () => calls.filter(c => c[0] === 'create').map(c => c[1]),
+    bills: () => calls.filter(c => c[0] === 'create').map(c => c[4]) }
+}
+test('只点区域不出码，点了号码立即出码', async () => {
+  const { page, calls, area, number } = staffPage()
+  page.onShow(); area('厅'); await settle()
+  assert.deepEqual(calls, []); assert.deepEqual(page.data.tables, [])
+  await number(3)
+  assert.deepEqual(calls, [['create', '厅3', 'first', [{ tableNo: '厅3', amount: null }], 88]])
+  assert.deepEqual(page.data.tables, [{ tableNo: '厅3' }]); assert.match(page.data.qr, /q5/)
+  await number(3); assert.equal(calls.length, 1)
+  page.stop()
+})
+test('换号码重新出码，只保留一个桌号；换区域先撤掉旧码', async () => {
+  const { page, area, number, created } = staffPage()
+  area('厅'); await number(1); await number(2)
+  assert.deepEqual(created(), ['厅1', '厅2']); assert.deepEqual(page.data.tables, [{ tableNo: '厅2' }]); assert.match(page.data.qr, /q6/)
+  area('卡'); await settle()
+  assert.deepEqual(page.data.tables, []); assert.equal(page.data.qr, ''); assert.equal(page._timer, null)
+  assert.deepEqual(created(), ['厅1', '厅2'])
+  await number(1); assert.deepEqual(created(), ['厅1', '厅2', '卡1'])
+  page.stop()
+})
+test('散台排在最后，点一下就出码；自定义桌号点确定出码', async () => {
+  const { page, area, created } = staffPage()
+  assert.equal(page.data.areas[page.data.areas.length - 1], '散台')
+  await area('散台')
+  assert.deepEqual(created(), ['散台']); assert.deepEqual(page.data.tables, [{ tableNo: '散台' }])
+  area('自定义'); await settle(); assert.deepEqual(page.data.tables, [])
+  page.customInput({ detail: { value: ' 露台A ' } }); await page.addCustom(); await page.addCustom()
+  assert.deepEqual(created(), ['散台', '露台A'])
+  await area('散台'); assert.deepEqual(created(), ['散台', '露台A', '散台'])
+  page.stop()
+})
+test('连续快速换桌号时只显示最后一次的二维码', async () => {
+  const pending = []
+  const { page, area, number } = staffPage({ create: tables => new Promise(resolve => pending.push({ tableNo: tables[0].tableNo, resolve })) })
+  area('厅'); const first = number(1); await settle(); const second = number(2); await settle()
+  pending[1].resolve({ id: 12, qrText: 'second' }); pending[0].resolve({ id: 11, qrText: 'first' })
+  await first; await second
+  assert.equal(page._id, 12); assert.match(page.data.qr, /second/); assert.deepEqual(page.data.tables, [{ tableNo: '厅2' }])
+  page.stop()
+})
+test('换桌号时顾客刚扫了旧码，进旧码的等待页，不再出新码', async () => {
+  const { redirects, toasts, area, number, created } = staffPage({ staff: async () => ({ stage: 'ready', tablesSelected: true }) })
+  area('厅'); await number(1); await number(2)
+  assert.deepEqual(redirects, ['/pages/restaurant/self_pay_tables/index?id=5']); assert.deepEqual(created(), ['厅1'])
+  assert.match(toasts[0], /扫旧码/)
+})
+test('顾客扫码后进等待支付页，已付完则直接进订单详情', async () => {
+  let view = { stage: 'waiting_scan', tablesSelected: true }
+  const first = staffPage({ staff: async () => view })
+  await first.area('散台'); await first.page.poll(first.page._version); assert.deepEqual(first.redirects, [])
+  view = { stage: 'ready', tablesSelected: true }
+  await first.page.poll(first.page._version)
+  assert.deepEqual(first.redirects, ['/pages/restaurant/self_pay_tables/index?id=5']); assert.equal(first.page._timer, null)
+  const second = staffPage({ staff: async () => ({ stage: 'paid', tablesSelected: true, tablesApplied: true, paymentSucceeded: true, orderReady: true, orderId: 91 }) })
+  await second.area('散台'); await second.page.poll(second.page._version)
+  assert.deepEqual(second.redirects, ['/pages/restaurant/order_detail/index?id=91'])
+})
+test('后端没存下出码时的桌号，扫码后补存', async () => {
+  const { page, calls, redirects, area } = staffPage({ staff: async () => ({ stage: 'waiting_tables', tablesSelected: false }) })
+  await area('散台'); await page.poll(page._version)
+  assert.deepEqual(calls[1], ['tables', 5, [{ tableNo: '散台', amount: null }], 'first'])
+  assert.deepEqual(redirects, ['/pages/restaurant/self_pay_tables/index?id=5'])
+})
+test('二维码过期按原桌号重新出码', async () => {
+  const { page, area, created } = staffPage({ staff: async () => ({ stage: 'expired' }) })
+  await area('散台'); await page.poll(page._version); await settle()
+  assert.deepEqual(created(), ['散台', '散台'])
+  page.stop()
+})
+test('没有「散」区域，只保留散台', () => {
+  const { page } = staffPage()
+  assert.deepEqual(page.data.areas, ['厅', '卡', '包', '吧', '咖', '自定义', '散台'])
+})
+test('账单金额必填：只选桌号不出码，填完金额立即出码', async () => {
+  const { page, area, typeBill, created, bills } = staffPage({}, '')
+  await area('散台'); await page.onShow(); await settle()
+  assert.deepEqual(created(), []); assert.equal(page.data.issued, ''); assert.equal(page.data.loading, false)
+  typeBill('188.5'); assert.deepEqual(created(), [])
+  await page.billDone(); await page.billDone()
+  assert.deepEqual(created(), ['散台']); assert.deepEqual(bills(), [188.5]); assert.equal(page.data.issued, '188.5'); assert.match(page.data.qr, /q5/)
+  page.stop()
+})
+test('先填金额后选桌也立即出码；0 元账单可以记', async () => {
+  const { page, area, bills } = staffPage({}, '0')
+  assert.equal(page.billDone(), undefined)
+  await area('散台'); assert.deepEqual(bills(), [0]); assert.equal(page.data.issued, '0')
+  page.stop()
+})
+test('改金额重新出码；清空或格式不对时撤掉旧码', async () => {
+  const { page, area, typeBill, bills } = staffPage()
+  await area('散台')
+  typeBill('99'); await page.billDone()
+  assert.deepEqual(bills(), [88, 99]); assert.match(page.data.qr, /q6/)
+  for (const bad of ['', '1.234', '-1', 'abc']) {
+    typeBill('99'); await page.billDone()
+    typeBill(bad); await page.billDone()
+    assert.equal(page.data.qr, '', bad); assert.equal(page.data.issued, '', bad); assert.equal(page._timer, null, bad)
+  }
+  assert.ok(bills().every(value => value === 88 || value === 99))
+  page.stop()
+})
+test('改金额时顾客刚扫了旧码，提示金额没改成并进等待页', async () => {
+  const { page, redirects, toasts, area, typeBill, created } = staffPage({ staff: async () => ({ stage: 'ready', tablesSelected: true }) })
+  await area('散台'); typeBill('99'); await page.billDone()
+  assert.deepEqual(redirects, ['/pages/restaurant/self_pay_tables/index?id=5']); assert.deepEqual(created(), ['散台'])
+  assert.match(toasts[0], /金额没改成/)
+})
+
+function waitingPage(fake = {}) {
+  const modals = [], redirects = []; let buzz = 0
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
+  global.wx = { showToast() {}, showModal(o) { modals.push(o) }, vibrateLong() { buzz++ }, redirectTo(o) { redirects.push(o.url) } }
+  const page = pageWithApi('pages/restaurant/self_pay_tables/index.js', fake)
+  page.onLoad({ id: '9' })
+  return { page, modals, redirects, buzz: () => buzz }
+}
+const paidView = { stage: 'paid', orderId: 66, paymentSucceeded: true, orderReady: true, tablesSelected: true, tablesApplied: true,
+  tables: [{ tableNo: '厅1', amount: 100 }], billAmount: 188, totalAmount: 100 }
+test('顾客金额少于账单：提醒一次并震动，支付后停在本页，手动才进订单', () => {
+  const { page, modals, redirects, buzz } = waitingPage()
+  page.apply({ ...paidView, stage: 'payment', paymentSucceeded: false, orderReady: false })
+  assert.deepEqual(page.data.short, { bill: '188.00', amount: '100.00', diff: '88.00' })
+  assert.equal(modals.length, 1); assert.match(modals[0].content, /少 ¥88\.00/); assert.equal(buzz(), 1)
+  page.apply(paidView); page.apply(paidView)
+  assert.equal(modals.length, 1); assert.equal(buzz(), 1); assert.deepEqual(redirects, [])
+  page.orderDetail()
+  assert.deepEqual(redirects, ['/pages/restaurant/order_detail/index?id=66'])
+})
+test('金额相等、多付、0 元单、没记账单金额都不提醒，照常进订单', () => {
+  for (const patch of [{ billAmount: 100 }, { billAmount: 99.99 }, { billAmount: 100.1, totalAmount: 100.1 }, { billAmount: null },
+    { free: true, paymentSucceeded: false, totalAmount: 0 }]) {
+    const { page, modals, redirects } = waitingPage()
+    page.apply({ ...paidView, ...patch })
+    assert.equal(page.data.short, null, JSON.stringify(patch)); assert.equal(modals.length, 0, JSON.stringify(patch))
+    assert.equal(redirects.length, 1, JSON.stringify(patch))
+  }
+})
+test('别的弹窗开着时不抢，关掉后下一次轮询再提醒', () => {
+  const { page, modals } = waitingPage()
+  page._testPrompt = true; page.apply(paidView); assert.equal(modals.length, 0)
+  page._testPrompt = false; page.apply(paidView); assert.equal(modals.length, 1)
+})
+test('出码页发现已付但付少了，进等待页提醒，不直接进订单详情', async () => {
+  const { page, redirects, area } = staffPage({ staff: async () => ({ ...paidView, orderId: 91 }) })
+  await area('散台'); await page.poll(page._version)
+  assert.deepEqual(redirects, ['/pages/restaurant/self_pay_tables/index?id=5'])
+})
+test('金额输入中不报格式错，填完确认了才判断', async () => {
+  const { page, area, typeBill, created } = staffPage({}, '')
+  await area('散台')
+  for (const typing of ['0', '0.', '0.0', '0.01']) { typeBill(typing); assert.equal(page.data.billError, false, typing) }
+  await page.billDone()
+  assert.equal(page.data.billError, false); assert.equal(page.data.issued, '0.01'); assert.deepEqual(created(), ['散台'])
+  typeBill('1.234'); await page.billDone(); assert.equal(page.data.billError, true); assert.equal(page.data.qr, '')
+  typeBill('1.23'); assert.equal(page.data.billError, false)
+  page.stop()
 })
