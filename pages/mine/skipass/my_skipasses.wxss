@@ -522,7 +522,7 @@ page {
   width: 100%;
   background: var(--color-blue-light);
   border-radius: 24rpx;
-  padding: 32rpx 36rpx;
+  padding: 28rpx 32rpx;
   margin-bottom: 32rpx;
   box-sizing: border-box;
 }
@@ -539,15 +539,20 @@ page {
 .pickup-code-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  width: 100%;
 }
 
 .pickup-code {
-  font-size: 52rpx;
-  font-weight: 900;
+  font-size: 36rpx;
+  font-weight: 800;
   color: var(--color-blue);
-  letter-spacing: 8rpx;
+  letter-spacing: 3rpx;
   font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  max-width: 100%;
+  word-break: break-all;
+  text-align: center;
 }
 
 .copy-btn {

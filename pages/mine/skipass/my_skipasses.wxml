@@ -147,7 +147,7 @@
     <view class="pickup-code-section" wx:if="{{useTicket.cardNo && useTicket.usable}}">
       <text class="pickup-label">取票码</text>
       <view class="pickup-code-row">
-        <text class="pickup-code">{{useTicket.cardNo}}</text>
+        <text class="pickup-code" user-select>{{useTicket.cardNo}}</text>
       </view>
     </view>
 
