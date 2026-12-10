@@ -199,19 +199,19 @@ test('care_pick_verify: 已发放直接显示餐券卡片，pending 时轮询拿
   assert.deepEqual(navUrls, ['/pages/mine/ticket/ticket_detail?code=998877665'])
 })
 
-test('care_order_detail: 正常发板发放餐券后弹窗提醒店员，取消发板或重复刷新不重复弹', async t => {
+test('care_order_detail: 正常发板赠送多张优惠券后弹出强提醒浮层，确认关闭，支持顶部横幅重开，取消不弹', async t => {
   t.after(cleanupGlobals)
-  const modals = []
   global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { sessionKey: 'sk', requestPrefix: 'https://api.example/api/' } })
-  global.wx = {
-    showToast() {},
-    showModal(o) { modals.push(o) }
-  }
+  global.wx = { showToast() {}, showModal() {} }
   const fakeData = {
     veriCareFinishCodePromise() {
       return Promise.resolve({
         id: 11,
-        foodVoucher: { granted: true, code: '123456789', name: '多呆一会儿吧餐券' }
+        foodVoucher: { granted: true, code: '123456789', name: '多呆一会儿吧餐券' },
+        grantedCoupons: [
+          { templateId: 24, code: '123456789', name: '多呆一会儿吧餐券', bizType: '餐饮', hint: '可在多呆一会儿吧消费核销' },
+          { templateId: 16, code: 'OLD888999', name: '老顾客优惠券', bizType: '养护', hint: '下次养护抵扣或转赠好友' }
+        ]
       })
     },
     getOrderByStaffPromise() {
@@ -222,7 +222,11 @@ test('care_order_detail: 正常发板发放餐券后弹窗提醒店员，取消�
         cares: [],
         availablePayments: [],
         availableRefunds: [],
-        foodVoucher: { granted: true, code: '123456789', name: '多呆一会儿吧餐券' }
+        foodVoucher: { granted: true, code: '123456789', name: '多呆一会儿吧餐券' },
+        grantedCoupons: [
+          { templateId: 24, code: '123456789', name: '多呆一会儿吧餐券', bizType: '餐饮', hint: '可在多呆一会儿吧消费核销' },
+          { templateId: 16, code: 'OLD888999', name: '老顾客优惠券', bizType: '养护', hint: '下次养护抵扣或转赠好友' }
+        ]
       })
     }
   }
@@ -230,53 +234,73 @@ test('care_order_detail: 正常发板发放餐券后弹窗提醒店员，取消�
   page.setData({
     orderId: 50,
     order: { id: 50, foodVoucher: { granted: false } },
+    grantedCoupons: [],
     cares: [{ id: 11, _tasks: [{ id: 101, task_name: '发板', status: '未开始' }] }],
     veriCode: '654321'
   })
   page.onVeriCodeConfirm({ currentTarget: { dataset: { cidx: 0 } } })
   await settle()
-  assert.equal(modals.length, 1)
-  assert.equal(modals[0].title, '已发放餐券，请告知顾客')
-  assert.match(modals[0].content, /123456789/)
+  assert.equal(page.data.couponRemindModal.show, true)
+  assert.equal(page.data.couponRemindModal.coupons.length, 2)
+  assert.equal(page.data.couponRemindModal.coupons[0].code, '123456789')
+  assert.equal(page.data.couponRemindModal.coupons[0].isFoodVoucher, true)
+  assert.equal(page.data.couponRemindModal.coupons[1].code, 'OLD888999')
+  assert.equal(page.data.grantedCoupons.length, 2)
+  assert.match(page.data.grantedCouponsSummary, /多呆一会儿吧餐券/)
+
+  page.onConfirmCouponRemind()
+  assert.equal(page.data.couponRemindModal.show, false)
+
+  // 点顶部横幅可再次打开查看全量赠券
+  page.onOpenCouponRemind()
+  assert.equal(page.data.couponRemindModal.show, true)
+  assert.equal(page.data.couponRemindModal.coupons.length, 2)
+  page.onConfirmCouponRemind()
 
   // 取消发板不弹窗
-  const beforeCancelCount = modals.length
   page.setData({
     order: { id: 50, foodVoucher: { granted: false } },
+    grantedCoupons: [],
     cares: [{ id: 11, _cancelMode: true, _cancelReason: '顾客取消', _tasks: [{ id: 101, task_name: '发板', status: '未开始' }] }],
     veriCode: '654321'
   })
-  page._alertedFoodVoucherCode = null
+  page._alertedCouponCodes = Object.create(null)
   page.onVeriCodeConfirm({ currentTarget: { dataset: { cidx: 0 } } })
   await settle()
-  assert.equal(modals.length, beforeCancelCount)
+  assert.equal(page.data.couponRemindModal.show, false)
 })
 
-test('rent_order_detail: 退押金即时发券与微信异步确认轮询均弹窗提醒店员', async t => {
-  const modals = []
+test('rent_order_detail: 退押金即时发券与微信异步确认轮询均弹出强提醒浮层', async t => {
   let pollCalls = 0
   global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { sessionKey: 'sk', staff: { title_level: 100 } } })
   global.wx = {
     showToast() {},
     showLoading() {},
     hideLoading() {},
-    showModal(o) { modals.push(o) }
+    showModal() {}
   }
 
-  let currentOrder = {
+  const currentOrder = {
     id: 700,
     type: '租赁',
     shop: '万龙服务中心',
-    foodVoucher: { granted: false, pending: true }
+    foodVoucher: { granted: false, pending: true },
+    grantedCoupons: []
   }
   const fakeData = {
     refundPromise() { return Promise.resolve(currentOrder) },
     getOrderFoodVoucherStatusPromise() {
       pollCalls++
       if (pollCalls === 1) {
-        return Promise.resolve({ granted: false, pending: true })
+        return Promise.resolve({ granted: false, pending: true, coupons: [] })
       }
-      return Promise.resolve({ granted: true, pending: false, code: 'RENT77889', name: '多呆一会儿吧餐券' })
+      return Promise.resolve({
+        granted: true,
+        pending: false,
+        code: 'RENT77889',
+        name: '多呆一会儿吧餐券',
+        coupons: [{ templateId: 24, code: 'RENT77889', name: '多呆一会儿吧餐券', bizType: '餐饮' }]
+      })
     }
   }
   const page = loadPage('pages/admin/rent/rent_order_detail/rent_order_detail.js', fakeData)
@@ -288,24 +312,78 @@ test('rent_order_detail: 退押金即时发券与微信异步确认轮询均弹�
     page.setData({ order: currentOrder })
     if (typeof afterData === 'function') afterData()
   }
-  page.setData({ order: { id: 700, type: '租赁', foodVoucher: { granted: false, pending: false } } })
+  page.setData({ order: { id: 700, type: '租赁', foodVoucher: { granted: false, pending: false }, grantedCoupons: [] } })
   page._submitRefunds([{ payment_id: 1, amount: 200, reason: '租赁退押金' }])
   await settle()
   // 微信退款 pending=true 尚未弹窗，正在轮询
-  assert.equal(modals.length, 0)
+  assert.equal(page.data.couponRemindModal.show, false)
 
   await new Promise(r => setTimeout(r, 80))
-  assert.equal(modals.length, 1)
-  assert.equal(modals[0].title, '已发放餐券，请告知顾客')
-  assert.match(modals[0].content, /RENT77889/)
+  assert.equal(page.data.couponRemindModal.show, true)
+  assert.equal(page.data.couponRemindModal.coupons.length, 1)
+  assert.equal(page.data.couponRemindModal.coupons[0].code, 'RENT77889')
   assert.equal(page.data.order.foodVoucher.code, 'RENT77889')
+  assert.equal(page.data.order._grantedCoupons.length, 1)
+  page.onConfirmCouponRemind()
+  assert.equal(page.data.couponRemindModal.show, false)
+
+  // 点顶部横幅可重开
+  page.onOpenCouponRemind()
+  assert.equal(page.data.couponRemindModal.show, true)
 })
 
-test('payment_entry.wxml 和页面文案包含订阅与餐券提示节点', () => {
+test('payment_entry.wxml、care_pick_verify.wxml 与店员详情页 WXML 包含提醒弹窗', () => {
   const paymentWxml = fs.readFileSync(path.join(__dirname, '../pages/order/payment_entry.wxml'), 'utf8')
   assert.match(paymentWxml, /subscribeModal\.show/)
   assert.match(paymentWxml, /onAcceptSubscribe/)
   const pickWxml = fs.readFileSync(path.join(__dirname, '../pages/order/care_pick_verify.wxml'), 'utf8')
   assert.match(pickWxml, /恭喜获得餐券/)
   assert.match(pickWxml, /立即查看餐券/)
+  const careDetailWxml = fs.readFileSync(path.join(__dirname, '../pages/admin/care/care_order_detail/care_order_detail.wxml'), 'utf8')
+  assert.match(careDetailWxml, /<coupon-remind-modal/)
+  const rentDetailWxml = fs.readFileSync(path.join(__dirname, '../pages/admin/rent/rent_order_detail/rent_order_detail.wxml'), 'utf8')
+  assert.match(rentDetailWxml, /<coupon-remind-modal/)
+})
+
+test('care_order_list 与 new_rent_list 支持「赠」标签与按赠券筛选', () => {
+  const careWxml = fs.readFileSync(path.join(__dirname, '../pages/admin/care/care_order_list.wxml'), 'utf8')
+  const rentWxml = fs.readFileSync(path.join(__dirname, '../pages/admin/rent/new_rent_list.wxml'), 'utf8')
+  assert.match(careWxml, /id="hasGrantedCoupon"/)
+  assert.match(careWxml, /wx:if="\{\{item\.hasGrantedCoupon\}\}" class="tag tag--gift">赠</)
+  assert.match(rentWxml, /id="hasGrantedCoupon"/)
+  assert.match(rentWxml, /wx:if="\{\{item\.hasGrantedCoupon\}\}" class="tag tag--gift">赠</)
+
+  const dataSrc = fs.readFileSync(path.join(__dirname, '../utils/data.js'), 'utf8')
+  assert.match(dataSrc, /if \(hasGrantedCoupon != null\) \{ qUrl \+= '&hasGrantedCoupon=' \+ hasGrantedCoupon \}/)
+
+  for (const [pageFile, optIdx] of [
+    ['pages/admin/care/care_order_list.js', 6],
+    ['pages/admin/rent/new_rent_list.js', 9]
+  ]) {
+    const pagedCalls = []
+    global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { sessionKey: 'sk', staff: { title_level: 100 } } })
+    global.wx = { showToast() {}, setNavigationBarTitle() {} }
+    try {
+      const page = loadPage(pageFile, {
+        getRentOrdersByStaffPagedPromise: (...args) => {
+          pagedCalls.push(args)
+          return Promise.resolve({ items: [], total: 0 })
+        }
+      })
+      assert.equal(page.data.queryOptions[optIdx].key, 'hasGrantedCoupon')
+      page.setQueryOptions({ currentTarget: { id: 'hasGrantedCoupon' }, detail: { value: 'true' } })
+      page.getData(1, 50)
+      assert.equal(pagedCalls[0][32], true)
+
+      page.setQueryOptions({ currentTarget: { id: 'hasGrantedCoupon' }, detail: { value: 'false' } })
+      page.getData(1, 50)
+      assert.equal(pagedCalls[1][32], false)
+
+      page.setQueryOptions({ currentTarget: { id: 'hasGrantedCoupon' }, detail: { value: 'null' } })
+      page.getData(1, 50)
+      assert.equal(pagedCalls[2][32], null)
+    } finally {
+      cleanupGlobals()
+    }
+  }
 })

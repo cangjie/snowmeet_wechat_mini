@@ -14,13 +14,14 @@
     </view>
   </view>
 
-  <!-- 已发放餐券提示横幅 -->
-  <view wx:if="{{order && order.foodVoucher && order.foodVoucher.granted}}" class="food-voucher-banner">
-    <van-icon name="coupon-o" size="22px" color="#15803d"/>
-    <view class="summer-banner-texts">
-      <text class="food-voucher-banner-title">已发放餐券，请告知顾客</text>
-      <text class="food-voucher-banner-desc">本单已向顾客发放「{{order.foodVoucher.name || '多呆一会儿吧餐券'}}」（券码 {{order.foodVoucher.code}}），请告知顾客在「我的优惠券」中查看使用</text>
+  <!-- 已赠送优惠券提示横幅（点击可再次打开提醒卡片） -->
+  <view wx:if="{{grantedCoupons.length > 0}}" class="food-voucher-banner" bindtap="onOpenCouponRemind">
+    <van-icon name="coupon-o" size="22px" color="#ea580c"/>
+    <view class="summer-banner-texts food-voucher-banner-texts">
+      <text class="food-voucher-banner-title">已为顾客赠送 {{grantedCoupons.length}} 张优惠券，请提醒顾客查看</text>
+      <text class="food-voucher-banner-desc">{{grantedCouponsSummary}}（点击查看券码）</text>
     </view>
+    <text class="food-voucher-banner-btn">查看提醒</text>
   </view>
 
   <!-- A 订单信息 -->
@@ -688,4 +689,9 @@
   </van-popup>
 </view>
 
+<coupon-remind-modal
+  show="{{couponRemindModal.show}}"
+  scene-title="{{couponRemindModal.sceneTitle}}"
+  coupons="{{couponRemindModal.coupons}}"
+  bind:confirm="onConfirmCouponRemind" />
 <admin-page-help />

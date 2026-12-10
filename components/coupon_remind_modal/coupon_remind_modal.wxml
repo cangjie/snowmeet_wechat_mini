@@ -1,0 +1,34 @@
+<!-- components/coupon_remind_modal/coupon_remind_modal.wxml -->
+<!-- 退押金 / 取板发券后强提醒弹窗（不点「我已提醒顾客」不关闭，确保店员当面口头告知顾客） -->
+<view wx:if="{{show}}" class="cr-mask" catchtap="onNoop">
+  <view class="cr-dialog" catchtap="onNoop">
+    <view class="cr-header">
+      <view class="cr-header-badge">!</view>
+      <view class="cr-header-title">请当面提醒顾客！</view>
+      <view class="cr-header-sub">{{sceneTitle || '已为顾客赠送优惠券'}}</view>
+    </view>
+
+    <view class="cr-body">
+      <scroll-view scroll-y class="cr-list">
+        <view class="cr-card {{item.isFoodVoucher ? 'cr-card--food' : ''}}"
+              wx:for="{{coupons}}" wx:key="code">
+          <view class="cr-card-top">
+            <text class="cr-tag {{item.isFoodVoucher ? 'cr-tag--food' : 'cr-tag--gift'}}">{{item.isFoodVoucher ? '餐券' : '赠券'}}</text>
+            <text class="cr-name">{{item.name}}</text>
+          </view>
+          <view class="cr-meta">
+            <text class="cr-code">券码：{{item.code}}</text>
+            <text wx:if="{{item.expireDateStr}}" class="cr-exp">有效期至 {{item.expireDateStr}}</text>
+          </view>
+          <view wx:if="{{item.hint}}" class="cr-hint">{{item.hint}}</view>
+        </view>
+      </scroll-view>
+
+      <view class="cr-callout">
+        请口头告知顾客：已赠送 {{coupons.length}} 张优惠券，打开小程序「我的 → 优惠券」即可查看使用！
+      </view>
+
+      <button class="cr-btn" bindtap="onConfirm">我已提醒顾客</button>
+    </view>
+  </view>
+</view>

@@ -82,6 +82,9 @@ Page({
     printType: 'label',
     careToBePrinted: null,
     isMaster: false,
+    grantedCoupons: [],
+    grantedCouponsSummary: '',
+    couponRemindModal: { show: false, sceneTitle: '', coupons: [] },
   },
 
   async onLoad(options) {
@@ -147,8 +150,8 @@ Page({
       that.renderOrder(order);
       that._applyTargetCare();
       that._syncScanWithOrder();
-      if (opts && opts.checkFoodVoucher) {
-        that._maybeNotifyFoodVoucher(order && order.foodVoucher, false);
+      if (opts && opts.checkCouponsSince) {
+        that._maybeNotifyGrantedCoupons(that.data.grantedCoupons, opts.checkCouponsSince);
       }
     }).catch((e) => {
       console.warn('load care order failed', e);
@@ -244,8 +247,15 @@ Page({
     } else if (payingAmount > 0) {
       goPayLabel = '去收款 ' + util.showAmount(payingAmount);
     }
+    const grantedCoupons = foodVoucherSubscribe.normalizeGrantedCoupons(
+      order.grantedCoupons || (order.foodVoucher && order.foodVoucher.coupons),
+      order.foodVoucher
+    );
+    const grantedCouponsSummary = foodVoucherSubscribe.summarizeGrantedCoupons(grantedCoupons);
     this.setData({
       order,
+      grantedCoupons,
+      grantedCouponsSummary,
       careCardRows: (order.retails || []).filter(r => r.retail_type !== '养护附加费用').map(r => ({
         id: r.id, name: (r.punchCard && r.punchCard.card_name) || (r.product && r.product.name) || '养护卡',
         amountStr: util.showAmount(r.deal_price || 0)
@@ -1477,13 +1487,13 @@ Page({
     }
     const cp = this._resolveCancelParams(care);
     if (!cp.ok) return;
-    const hadBefore = !!(this.data.order && this.data.order.foodVoucher && this.data.order.foodVoucher.granted);
+    const prevCoupons = (this.data.grantedCoupons || []).slice();
     this.setData({ veriCode: '' });
     data.veriCareFinishCodePromise(care.id, code, app.globalData.sessionKey, cp.isCancel, cp.reason).then((updatedCare) => {
       wx.showToast({ title: cp.isCancel ? '已取消' : '验证通过', icon: 'success' });
       if (cp.isCancel) that.setData({ 'cancelModal.show': false });
-      else that._maybeNotifyFoodVoucher(updatedCare && updatedCare.foodVoucher, hadBefore);
-      that.loadOrder({ checkFoodVoucher: !cp.isCancel && !hadBefore });
+      else that._maybeNotifyGrantedCoupons(that._extractCareCoupons(updatedCare), prevCoupons);
+      that.loadOrder({ checkCouponsSince: cp.isCancel ? null : prevCoupons });
     }).catch(() => {});
   },
 
@@ -1494,7 +1504,7 @@ Page({
     if (!finishTask) return;
     const cp = this._resolveCancelParams(care);
     if (!cp.ok) return;
-    const hadBefore = !!(this.data.order && this.data.order.foodVoucher && this.data.order.foodVoucher.granted);
+    const prevCoupons = (this.data.grantedCoupons || []).slice();
     wx.showModal({
       title: cp.isCancel ? '确认取消' : '确认发板',
       content: cp.isCancel ? ('确认取消本件养护？原因：' + cp.reason) : '请核实取板人和会员本人的关系。',
@@ -1505,8 +1515,8 @@ Page({
           .then((updatedCare) => {
             wx.showToast({ title: cp.isCancel ? '已取消' : '发板完成', icon: 'success' });
             if (cp.isCancel) that.setData({ 'cancelModal.show': false });
-            else that._maybeNotifyFoodVoucher(updatedCare && updatedCare.foodVoucher, hadBefore);
-            that.loadOrder({ checkFoodVoucher: !cp.isCancel && !hadBefore });
+            else that._maybeNotifyGrantedCoupons(that._extractCareCoupons(updatedCare), prevCoupons);
+            that.loadOrder({ checkCouponsSince: cp.isCancel ? null : prevCoupons });
           }).catch(() => {});
       },
     });
@@ -1521,7 +1531,7 @@ Page({
     if (!finishTask) return;
     const cp = this._resolveCancelParams(care);
     if (!cp.ok) return;
-    const hadBefore = !!(this.data.order && this.data.order.foodVoucher && this.data.order.foodVoucher.granted);
+    const prevCoupons = (this.data.grantedCoupons || []).slice();
     const uploadFile = e.detail.file;
     wx.showLoading({ title: '上传中', mask: true });
     data.uploadFilePromise(null, uploadFile.tempFilePath, '养护取板', uploadFile.type, app.globalData.sessionKey)
@@ -1534,8 +1544,8 @@ Page({
         wx.hideLoading();
         wx.showToast({ title: cp.isCancel ? '已取消' : '拍照发板完成', icon: 'success' });
         if (cp.isCancel) that.setData({ 'cancelModal.show': false });
-        else that._maybeNotifyFoodVoucher(updatedCare && updatedCare.foodVoucher, hadBefore);
-        that.loadOrder({ checkFoodVoucher: !cp.isCancel && !hadBefore });
+        else that._maybeNotifyGrantedCoupons(that._extractCareCoupons(updatedCare), prevCoupons);
+        that.loadOrder({ checkCouponsSince: cp.isCancel ? null : prevCoupons });
       })
       .catch(() => {
         wx.hideLoading();
@@ -1600,7 +1610,7 @@ Page({
     if (view.stage === 'matched') {
       const care = (this.data.cares || []).find((c) => c.id === scanCareId);
       const finishTask = care ? (care._tasks || []).find((t) => t.task_name === '发板') : null;
-      const hadBefore = !!(this.data.order && this.data.order.foodVoucher && this.data.order.foodVoucher.granted);
+      const prevCoupons = (this.data.grantedCoupons || []).slice();
       this._closeScan();
       if (!finishTask) return;
       data.updateCareTaskStatusPromise(finishTask.id, '已完成', '扫码取板',
@@ -1608,8 +1618,8 @@ Page({
         .then((updatedCare) => {
           wx.showToast({ title: cp.isCancel ? '已取消' : '扫码发板完成', icon: 'success' });
           if (cp.isCancel) that.setData({ 'cancelModal.show': false });
-          else that._maybeNotifyFoodVoucher(updatedCare && updatedCare.foodVoucher, hadBefore);
-          that.loadOrder({ checkFoodVoucher: !cp.isCancel && !hadBefore });
+          else that._maybeNotifyGrantedCoupons(that._extractCareCoupons(updatedCare), prevCoupons);
+          that.loadOrder({ checkCouponsSince: cp.isCancel ? null : prevCoupons });
         }).catch(() => {});
     } else {
       this._closeScan();
@@ -1836,16 +1846,42 @@ Page({
     this.setData({ printShow: false });
   },
 
-  _maybeNotifyFoodVoucher(voucher, hadBefore) {
-    if (hadBefore || !voucher || !voucher.granted || !voucher.code) return;
-    if (this._alertedFoodVoucherCode === voucher.code) return;
-    this._alertedFoodVoucherCode = voucher.code;
-    const modal = foodVoucherSubscribe.formatFoodVoucherStaffModal(voucher);
-    wx.showModal({
-      title: modal.title,
-      content: modal.content,
-      showCancel: false,
-      confirmText: '我知道了',
+  _extractCareCoupons(updatedCare) {
+    if (!updatedCare) return [];
+    return foodVoucherSubscribe.normalizeGrantedCoupons(
+      updatedCare.grantedCoupons || (updatedCare.foodVoucher && updatedCare.foodVoucher.coupons),
+      updatedCare.foodVoucher
+    );
+  },
+
+  _maybeNotifyGrantedCoupons(nextCoupons, prevCoupons) {
+    const candidates = foodVoucherSubscribe.diffNewCoupons(prevCoupons, nextCoupons);
+    const alerted = this._alertedCouponCodes || (this._alertedCouponCodes = Object.create(null));
+    const fresh = candidates.filter((c) => !alerted[c.code]);
+    if (!fresh.length) return;
+    fresh.forEach((c) => { alerted[c.code] = true; });
+    this.setData({
+      couponRemindModal: {
+        show: true,
+        sceneTitle: '发板完成 · 请当面提醒顾客',
+        coupons: fresh,
+      },
+    });
+  },
+
+  onConfirmCouponRemind() {
+    this.setData({ 'couponRemindModal.show': false });
+  },
+
+  onOpenCouponRemind() {
+    const coupons = this.data.grantedCoupons || [];
+    if (!coupons.length) return;
+    this.setData({
+      couponRemindModal: {
+        show: true,
+        sceneTitle: '本单已赠送优惠券 · 请提醒顾客使用',
+        coupons,
+      },
     });
   },
 });

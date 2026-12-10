@@ -217,6 +217,7 @@
 .tag--card    { background: #dbeafe; color: #1e40af; }
 .tag--deposit { background: #ffedd5; color: #c2410c; }
 .tag--retail  { background: #cffafe; color: #0e7490; }
+.tag--gift    { background: #ea580c; color: #ffffff; }
 .tag--member  { background: #f0fdf4; color: #166534; }
 
 /* 详情行 */

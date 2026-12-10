@@ -1164,17 +1164,31 @@
 .start-history-row { padding: 20rpx 0; border-bottom: 1rpx solid #edf0f2; color: #43525b; font-size: 24rpx; }
 .start-history-change { margin-top: 10rpx; color: #006495; word-break: break-all; }
 .food-voucher-banner {
-  background: #f0fdf4;
-  border-left: 8rpx solid #16a34a;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16rpx;
+  background: #fff7ed;
+  border-left: 8rpx solid #ea580c;
   border-radius: 12rpx;
   padding: 20rpx 24rpx;
   margin-bottom: 20rpx;
 }
+.food-voucher-banner-main { flex: 1; min-width: 0; }
 .food-voucher-banner--pending {
   background: #fffbeb;
   border-left-color: #f59e0b;
 }
-.food-voucher-banner-title { font-size: 30rpx; font-weight: 600; color: #166534; }
-.food-voucher-banner-desc { font-size: 24rpx; color: #15803d; margin-top: 6rpx; line-height: 1.45; }
+.food-voucher-banner-title { font-size: 29rpx; font-weight: 700; color: #c2410c; }
+.food-voucher-banner-desc { font-size: 24rpx; color: #9a3412; margin-top: 6rpx; line-height: 1.45; }
+.food-voucher-banner-btn {
+  flex-shrink: 0;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: #ea580c;
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 600;
+}
 .food-voucher-banner-title--pending { color: #92400e; }
 .food-voucher-banner-desc--pending { color: #b45309; }

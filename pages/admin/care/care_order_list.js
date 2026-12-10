@@ -33,7 +33,8 @@ Page({
       { key: 'haveDiscount', value: null },
       { key: 'summer', value: null },
       { key: 'useCard', value: null },
-      { key: 'hasDeposit', value: null }
+      { key: 'hasDeposit', value: null },
+      { key: 'hasGrantedCoupon', value: null }
     ],
     cell: null,
     keyword: null,
@@ -129,16 +130,17 @@ Page({
   },
 
   _buildQueryParams() {
-    var isTest = null, isEntertain = null, haveDiscount = null, isSummerCare = null, useCard = null, haveWarranty = null, hasDeposit = null
+    var isTest = null, isEntertain = null, haveDiscount = null, isSummerCare = null, useCard = null, haveWarranty = null, hasDeposit = null, hasGrantedCoupon = null
     var queryOptions = this.data.queryOptions
     for (var i = 0; i < queryOptions.length; i++) {
       switch (queryOptions[i].key) {
-        case 'isTest':       isTest       = queryOptions[i].value; break
-        case 'isEntertain':  isEntertain  = queryOptions[i].value; break
-        case 'haveDiscount': haveDiscount = queryOptions[i].value; break
-        case 'summer':       isSummerCare = queryOptions[i].value; break
-        case 'useCard':      useCard      = queryOptions[i].value; break
-        case 'hasDeposit':   hasDeposit   = queryOptions[i].value; break
+        case 'isTest':           isTest           = queryOptions[i].value; break
+        case 'isEntertain':      isEntertain      = queryOptions[i].value; break
+        case 'haveDiscount':     haveDiscount     = queryOptions[i].value; break
+        case 'summer':           isSummerCare     = queryOptions[i].value; break
+        case 'useCard':          useCard          = queryOptions[i].value; break
+        case 'hasDeposit':       hasDeposit       = queryOptions[i].value; break
+        case 'hasGrantedCoupon': hasGrantedCoupon = queryOptions[i].value; break
       }
     }
     if (isEntertain === WARRANTY_OPTION) {
@@ -163,7 +165,7 @@ Page({
       isSummerCare = null
       useCard = null
     }
-    return { shop, startDate, endDate, cell, keyword, isTest, isEntertain, haveWarranty, haveDiscount, isSummerCare, useCard, hasDeposit }
+    return { shop, startDate, endDate, cell, keyword, isTest, isEntertain, haveWarranty, haveDiscount, isSummerCare, useCard, hasDeposit, hasGrantedCoupon }
   },
 
   getData(page, pageSize) {
@@ -201,7 +203,7 @@ Page({
       app.globalData.sessionKey, p.cell, p.haveWarranty, null, p.keyword, p.isSummerCare,
       null, null, p.useCard, null,
       null,
-      page, pageSize, false, null, p.hasDeposit
+      page, pageSize, false, null, p.hasDeposit, null, null, p.hasGrantedCoupon
     ).then(function (result) {
       var items = result.items || []
       var total = result.total || 0

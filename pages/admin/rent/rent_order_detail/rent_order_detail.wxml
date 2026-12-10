@@ -152,13 +152,18 @@
 
 <view class="page {{_compactScreen ? 'page--compact' : ''}}" wx:if="{{order}}">
 
-  <view wx:if="{{order.foodVoucher && order.foodVoucher.granted}}" class="food-voucher-banner">
-    <view class="food-voucher-banner-title">已发放餐券，请告知顾客</view>
-    <view class="food-voucher-banner-desc">本单已向顾客发放「{{order.foodVoucher.name || '多呆一会儿吧餐券'}}」（券码 {{order.foodVoucher.code}}），请告知顾客在「我的优惠券」中查看使用</view>
+  <view wx:if="{{order._grantedCoupons && order._grantedCoupons.length > 0}}" class="food-voucher-banner" bindtap="onOpenCouponRemind">
+    <view class="food-voucher-banner-main">
+      <view class="food-voucher-banner-title">已为顾客赠送 {{order._grantedCoupons.length}} 张优惠券，请提醒顾客查看</view>
+      <view class="food-voucher-banner-desc">{{order._grantedCouponsSummary}}（点击查看券码）</view>
+    </view>
+    <text class="food-voucher-banner-btn">查看提醒</text>
   </view>
   <view wx:elif="{{order.foodVoucher && order.foodVoucher.pending}}" class="food-voucher-banner food-voucher-banner--pending">
-    <view class="food-voucher-banner-title food-voucher-banner-title--pending">餐券等待微信退款确认</view>
-    <view class="food-voucher-banner-desc food-voucher-banner-desc--pending">微信退款确认后将自动发放「多呆一会儿吧餐券」，届时会弹出提醒</view>
+    <view class="food-voucher-banner-main">
+      <view class="food-voucher-banner-title food-voucher-banner-title--pending">餐券等待微信退款确认</view>
+      <view class="food-voucher-banner-desc food-voucher-banner-desc--pending">微信退款确认后将自动发放「多呆一会儿吧餐券」，届时会弹出提醒</view>
+    </view>
   </view>
 
   <!-- ── Card 1: 订单信息 ─────────────────── -->
@@ -1026,4 +1031,9 @@
 </view>
 
 <search-product-fuzzy show="{{_crossSearchShow}}" category-id="{{_crossCategoryId}}" category-name="{{_crossCategoryName}}" bind:select="onCrossProductSelected" bind:close="onCrossSearchClose" />
+<coupon-remind-modal
+  show="{{couponRemindModal.show}}"
+  scene-title="{{couponRemindModal.sceneTitle}}"
+  coupons="{{couponRemindModal.coupons}}"
+  bind:confirm="onConfirmCouponRemind" />
 <admin-page-help />

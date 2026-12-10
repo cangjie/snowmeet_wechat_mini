@@ -6,6 +6,7 @@
     "payment-records": "/components/payment-records/index",
     "order-share-editor": "/components/share/order_share_editor/order_share_editor",
     "search-product-fuzzy": "/components/reception/search_product_fuzzy/search_product_fuzzy",
-    "date-range-picker": "/components/date-range-picker/index"
+    "date-range-picker": "/components/date-range-picker/index",
+    "coupon-remind-modal": "/components/coupon_remind_modal/coupon_remind_modal"
   }
 }

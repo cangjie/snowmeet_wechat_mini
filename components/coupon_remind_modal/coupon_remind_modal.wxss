@@ -1,0 +1,154 @@
+/* components/coupon_remind_modal/coupon_remind_modal.wxss */
+.cr-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(15, 23, 42, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 36rpx;
+  z-index: 2000;
+}
+
+.cr-dialog {
+  width: 100%;
+  background: #ffffff;
+  border-radius: 24rpx;
+  overflow: hidden;
+  box-shadow: 0 20rpx 56rpx rgba(0, 0, 0, 0.28);
+}
+
+.cr-header {
+  background: linear-gradient(135deg, #ea580c 0%, #f59e0b 100%);
+  padding: 36rpx 32rpx 28rpx;
+  text-align: center;
+  color: #ffffff;
+}
+
+.cr-header-badge {
+  width: 72rpx;
+  height: 72rpx;
+  line-height: 72rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  border: 3rpx solid #ffffff;
+  font-size: 44rpx;
+  font-weight: 700;
+  margin: 0 auto 14rpx;
+}
+
+.cr-header-title {
+  font-size: 38rpx;
+  font-weight: 700;
+  letter-spacing: 2rpx;
+}
+
+.cr-header-sub {
+  margin-top: 8rpx;
+  font-size: 26rpx;
+  opacity: 0.95;
+}
+
+.cr-body {
+  padding: 28rpx 28rpx 32rpx;
+}
+
+.cr-list {
+  max-height: 44vh;
+}
+
+.cr-card {
+  background: #f8fafc;
+  border: 2rpx solid #cbd5e1;
+  border-radius: 16rpx;
+  padding: 20rpx 22rpx;
+  margin-bottom: 16rpx;
+}
+
+.cr-card--food {
+  background: #fff7ed;
+  border-color: #fb923c;
+}
+
+.cr-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.cr-tag {
+  flex-shrink: 0;
+  padding: 4rpx 14rpx;
+  border-radius: 8rpx;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.cr-tag--food {
+  background: #ea580c;
+}
+
+.cr-tag--gift {
+  background: #006495;
+}
+
+.cr-name {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1f2937;
+  word-break: break-all;
+}
+
+.cr-meta {
+  margin-top: 10rpx;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  font-size: 24rpx;
+  color: #4b5563;
+}
+
+.cr-code {
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.cr-hint {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #b45309;
+  font-weight: 500;
+}
+
+.cr-callout {
+  margin-top: 16rpx;
+  padding: 18rpx 20rpx;
+  background: #fef3c7;
+  border-left: 8rpx solid #d97706;
+  border-radius: 12rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #92400e;
+  line-height: 1.5;
+}
+
+.cr-btn {
+  margin-top: 28rpx;
+  width: 100%;
+  height: 92rpx;
+  line-height: 92rpx;
+  border-radius: 16rpx;
+  background: #ea580c;
+  color: #ffffff;
+  font-size: 32rpx;
+  font-weight: 700;
+  padding: 0;
+}
+
+.cr-btn::after {
+  border: none;
+}

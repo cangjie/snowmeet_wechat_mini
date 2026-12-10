@@ -89,6 +89,7 @@ Page({
     _rentalTab: 0,
     _rentListShow: false,
     _rentListGroup: 'product',
+    couponRemindModal: { show: false, sceneTitle: '', coupons: [] },
     _expandedRentals: {},
     _expandedDetails: {},
     _expandedItems: {},
@@ -817,6 +818,12 @@ Page({
     var dailyGroups = rentDailyGroups.buildRentalDailyGroups(order.rentals)
     order._rentByProduct = dailyGroups.products
     order._rentByDate = dailyGroups.dates
+    var grantedCoupons = foodVoucherSubscribe.normalizeGrantedCoupons(
+      order.grantedCoupons || (order.foodVoucher && order.foodVoucher.coupons),
+      order.foodVoucher
+    )
+    order._grantedCoupons = grantedCoupons
+    order._grantedCouponsSummary = foodVoucherSubscribe.summarizeGrantedCoupons(grantedCoupons)
 
     return order
   },
@@ -1967,6 +1974,7 @@ Page({
         return data.payWithDepositPromise(order.id, app.globalData.sessionKey)
       })
     }
+    var prevCoupons = that._extractOrderCoupons(order)
     chain.then(function () {
       var rAmount = parseFloat((refundAmount || 0).toFixed(2))
       if (rAmount <= 0) {
@@ -1974,7 +1982,9 @@ Page({
         wx.hideLoading()
         wx.showToast({ title: '核销成功', icon: 'success' })
         that._clearWriteoffPreview()
-        that.getData()
+        that.getData(function () {
+          that._checkCouponsAfterRefund(that.data.order, prevCoupons)
+        })
         return
       }
       var refunds = that._allocateRefund(rAmount)
@@ -1982,16 +1992,17 @@ Page({
         wx.hideLoading()
         wx.showToast({ title: '核销成功，但无可退款记录', icon: 'none' })
         that._clearWriteoffPreview()
-        that.getData()
+        that.getData(function () {
+          that._checkCouponsAfterRefund(that.data.order, prevCoupons)
+        })
         return
       }
-      var hadBefore = !!(order && order.foodVoucher && order.foodVoucher.granted)
       data.refundPromise(order.id, refunds, app.globalData.sessionKey).then(function () {
         wx.hideLoading()
         wx.showToast({ title: '退款成功', icon: 'success' })
         that._clearWriteoffPreview()
         that.getData(function () {
-          that._checkFoodVoucherAfterRefund(that.data.order, hadBefore)
+          that._checkCouponsAfterRefund(that.data.order, prevCoupons)
         })
       }).catch(function () {
         wx.hideLoading(); wx.showToast({ title: '退款失败', icon: 'error' }); that._clearWriteoffPreview(); that.getData()
@@ -2135,13 +2146,13 @@ Page({
   _submitRefunds(refunds) {
     var that = this
     var order = that.data.order
-    var hadBefore = !!(order && order.foodVoucher && order.foodVoucher.granted)
+    var prevCoupons = that._extractOrderCoupons(order)
     wx.showLoading({ title: '退款中', mask: true })
     data.refundPromise(order.id, refunds, app.globalData.sessionKey).then(function () {
       wx.hideLoading()
       wx.showToast({ title: '退款成功', icon: 'success' })
       that.getData(function () {
-        that._checkFoodVoucherAfterRefund(that.data.order, hadBefore)
+        that._checkCouponsAfterRefund(that.data.order, prevCoupons)
       })
     }).catch(function () {
       wx.hideLoading()
@@ -2344,34 +2355,59 @@ Page({
       }
     })
   },
-  _maybeNotifyFoodVoucher(voucher) {
-    if (!voucher || !voucher.granted || !voucher.code) return
-    if (this._alertedFoodVoucherCode === voucher.code) return
-    this._alertedFoodVoucherCode = voucher.code
-    var modal = foodVoucherSubscribe.formatFoodVoucherStaffModal(voucher)
-    wx.showModal({
-      title: modal.title,
-      content: modal.content,
-      showCancel: false,
-      confirmText: '我知道了',
+  _extractOrderCoupons(order) {
+    if (!order) return []
+    return foodVoucherSubscribe.normalizeGrantedCoupons(
+      order._grantedCoupons || order.grantedCoupons || (order.foodVoucher && order.foodVoucher.coupons),
+      order.foodVoucher
+    )
+  },
+  _maybeNotifyGrantedCoupons(nextCoupons, prevCoupons) {
+    var candidates = foodVoucherSubscribe.diffNewCoupons(prevCoupons, nextCoupons)
+    var alerted = this._alertedCouponCodes || (this._alertedCouponCodes = Object.create(null))
+    var fresh = candidates.filter(function (c) { return !alerted[c.code] })
+    if (!fresh.length) return false
+    fresh.forEach(function (c) { alerted[c.code] = true })
+    this.setData({
+      couponRemindModal: {
+        show: true,
+        sceneTitle: '退押金完成 · 请当面提醒顾客',
+        coupons: fresh,
+      }
+    })
+    return true
+  },
+  onConfirmCouponRemind() {
+    this.setData({ 'couponRemindModal.show': false })
+  },
+  onOpenCouponRemind() {
+    var coupons = this._extractOrderCoupons(this.data.order)
+    if (!coupons.length) return
+    this.setData({
+      couponRemindModal: {
+        show: true,
+        sceneTitle: '本单已赠送优惠券 · 请提醒顾客使用',
+        coupons: coupons,
+      }
     })
   },
-  _checkFoodVoucherAfterRefund(order, hadBefore) {
-    if (hadBefore || !order || !order.foodVoucher) return
-    var fv = order.foodVoucher
-    if (fv.granted) {
+  _checkCouponsAfterRefund(order, prevCoupons) {
+    if (!order) return
+    var nextCoupons = this._extractOrderCoupons(order)
+    if (this._maybeNotifyGrantedCoupons(nextCoupons, prevCoupons)) {
       this._stopFoodVoucherPoll()
-      this._maybeNotifyFoodVoucher(fv)
       return
     }
-    if (fv.pending) {
-      this._startFoodVoucherPoll(order.id)
+    var fv = order.foodVoucher
+    if (fv && fv.pending) {
+      this._startFoodVoucherPoll(order.id, prevCoupons)
     }
   },
-  _startFoodVoucherPoll(orderId) {
+  _startFoodVoucherPoll(orderId, prevCoupons) {
     var that = this
     if (that._foodVoucherPollTimer || !data.getOrderFoodVoucherStatusPromise || !orderId) return
     that._foodVoucherPollAttempts = 0
+    var baseCoupons = prevCoupons || []
     var scheduleNext = function () {
       if (that._foodVoucherPollAttempts >= that.foodVoucherPollMaxAttempts) {
         that._stopFoodVoucherPoll()
@@ -2385,10 +2421,15 @@ Page({
             that._stopFoodVoucherPoll()
             return
           }
-          that.setData({ 'order.foodVoucher': fv })
-          if (fv.granted) {
+          var nextCoupons = foodVoucherSubscribe.normalizeGrantedCoupons(fv.coupons, fv)
+          that.setData({
+            'order.foodVoucher': fv,
+            'order._grantedCoupons': nextCoupons,
+            'order._grantedCouponsSummary': foodVoucherSubscribe.summarizeGrantedCoupons(nextCoupons)
+          })
+          var notified = that._maybeNotifyGrantedCoupons(nextCoupons, baseCoupons)
+          if (notified || fv.granted) {
             that._stopFoodVoucherPoll()
-            that._maybeNotifyFoodVoucher(fv)
             return
           }
           if (fv.pending && that._foodVoucherPollAttempts < that.foodVoucherPollMaxAttempts) {

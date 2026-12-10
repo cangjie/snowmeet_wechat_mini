@@ -94,6 +94,69 @@ function formatFoodVoucherExpiry(expireDate) {
   return m ? m[1] : ''
 }
 
+function normalizeGrantedCoupons(list, fallbackFoodVoucher) {
+  const raw = Array.isArray(list) ? list.slice() : []
+  if (raw.length === 0 && fallbackFoodVoucher && fallbackFoodVoucher.granted && fallbackFoodVoucher.code) {
+    raw.push({
+      templateId: 24,
+      code: fallbackFoodVoucher.code,
+      name: fallbackFoodVoucher.name || '多呆一会儿吧餐券',
+      bizType: '餐饮',
+      hint: '可在多呆一会儿吧消费核销',
+      expireDate: fallbackFoodVoucher.expireDate
+    })
+  }
+  const seen = Object.create(null)
+  const items = []
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i]
+    const code = c && c.code ? String(c.code).trim() : ''
+    if (!code || seen[code]) continue
+    seen[code] = true
+    const templateId = Number(c.templateId || c.template_id || 0)
+    const bizType = c.bizType ? String(c.bizType).trim() : (c.biz_type ? String(c.biz_type).trim() : '')
+    const isFoodVoucher = templateId === 24 || bizType === '餐饮'
+    let hint = c.hint ? String(c.hint).trim() : ''
+    if (!hint) {
+      if (isFoodVoucher) hint = '可在多呆一会儿吧消费核销'
+      else if (templateId === 20) hint = '下雪季开板刮蜡使用'
+      else if (templateId === 16) hint = '下次养护抵扣或转赠好友'
+      else hint = '在「我的 → 优惠券」中查看使用'
+    }
+    items.push({
+      templateId,
+      code,
+      name: (c.name && String(c.name).trim()) || (isFoodVoucher ? '多呆一会儿吧餐券' : '优惠券'),
+      bizType,
+      hint,
+      expireDateStr: formatFoodVoucherExpiry(c.expireDate || c.expire_date),
+      isFoodVoucher
+    })
+  }
+  items.sort(function (a, b) {
+    if (a.isFoodVoucher !== b.isFoodVoucher) return a.isFoodVoucher ? -1 : 1
+    return 0
+  })
+  return items
+}
+
+function diffNewCoupons(prevCoupons, nextCoupons) {
+  const prevCodes = Object.create(null)
+  ;(prevCoupons || []).forEach(function (c) {
+    const code = c && c.code ? String(c.code).trim() : ''
+    if (code) prevCodes[code] = true
+  })
+  return (nextCoupons || []).filter(function (c) {
+    const code = c && c.code ? String(c.code).trim() : ''
+    return code && !prevCodes[code]
+  })
+}
+
+function summarizeGrantedCoupons(coupons) {
+  if (!coupons || !coupons.length) return ''
+  return coupons.map(function (c) { return c.name }).join('、')
+}
+
 module.exports = {
   FOOD_VOUCHER_SUBSCRIBE_TEMPLATE_ID,
   shouldPromptSubscribeAfterPayment,
@@ -101,5 +164,8 @@ module.exports = {
   requestFoodVoucherSubscribe,
   openFoodVoucherSubscribeSetting,
   formatFoodVoucherStaffModal,
-  formatFoodVoucherExpiry
+  formatFoodVoucherExpiry,
+  normalizeGrantedCoupons,
+  diffNewCoupons,
+  summarizeGrantedCoupons
 }

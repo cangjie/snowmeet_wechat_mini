@@ -17,7 +17,8 @@ Page({
       { key: 'useCard', value: null },
       { key: 'status', value: null },
       { key: 'hasRetail', value: null },
-      { key: 'hasDeposit', value: null }
+      { key: 'hasDeposit', value: null },
+      { key: 'hasGrantedCoupon', value: null }
     ],
     cell: null,
     keyword: null,
@@ -92,19 +93,20 @@ Page({
 
   _buildQueryParams() {
     var isTest = null, isEntertain = null, haveDiscount = null
-    var rentCategoryId = null, rentItemName = null, useCard = null, rentStatus = null, hasRetail = null, hasDeposit = null
+    var rentCategoryId = null, rentItemName = null, useCard = null, rentStatus = null, hasRetail = null, hasDeposit = null, hasGrantedCoupon = null
     var queryOptions = this.data.queryOptions
     for (var i = 0; i < queryOptions.length; i++) {
       switch (queryOptions[i].key) {
-        case 'isTest':        isTest        = queryOptions[i].value; break
-        case 'isEntertain':   isEntertain   = queryOptions[i].value; break
-        case 'haveDiscount':  haveDiscount  = queryOptions[i].value; break
-        case 'rentCategory':  rentCategoryId = queryOptions[i].value == null ? null : queryOptions[i].value.id; break
-        case 'rentItemName':  rentItemName  = queryOptions[i].value; break
-        case 'useCard':       useCard       = queryOptions[i].value; break
-        case 'status':        rentStatus    = queryOptions[i].value; break
-        case 'hasRetail':     hasRetail     = queryOptions[i].value; break
-        case 'hasDeposit':    hasDeposit    = queryOptions[i].value; break
+        case 'isTest':           isTest           = queryOptions[i].value; break
+        case 'isEntertain':      isEntertain      = queryOptions[i].value; break
+        case 'haveDiscount':     haveDiscount     = queryOptions[i].value; break
+        case 'rentCategory':     rentCategoryId   = queryOptions[i].value == null ? null : queryOptions[i].value.id; break
+        case 'rentItemName':     rentItemName     = queryOptions[i].value; break
+        case 'useCard':          useCard          = queryOptions[i].value; break
+        case 'status':           rentStatus       = queryOptions[i].value; break
+        case 'hasRetail':        hasRetail        = queryOptions[i].value; break
+        case 'hasDeposit':       hasDeposit       = queryOptions[i].value; break
+        case 'hasGrantedCoupon': hasGrantedCoupon = queryOptions[i].value; break
       }
     }
     if (rentItemName == null || rentCategoryId == null) {
@@ -124,7 +126,7 @@ Page({
       isEntertain = null
       haveDiscount = null
     }
-    return { shop, startDate, endDate, cell, keyword, isTest, isEntertain, haveDiscount, rentCategoryId, rentItemName, useCard, rentStatus, hasRetail, hasDeposit }
+    return { shop, startDate, endDate, cell, keyword, isTest, isEntertain, haveDiscount, rentCategoryId, rentItemName, useCard, rentStatus, hasRetail, hasDeposit, hasGrantedCoupon }
   },
 
   getData(page, pageSize) {
@@ -137,7 +139,7 @@ Page({
       null, p.isTest, p.isEntertain, null, null, p.haveDiscount, null,
       app.globalData.sessionKey, p.cell, null, null, p.keyword, null,
       p.rentCategoryId, p.rentItemName, p.useCard, p.rentStatus, p.hasRetail,
-      page, pageSize, that.data.crossShopOnly, null, p.hasDeposit
+      page, pageSize, that.data.crossShopOnly, null, p.hasDeposit, null, null, p.hasGrantedCoupon
     ).then(function (result) {
       that.renderOrders(result.items || [], result.total || 0, page, pageSize)
       that.setData({ querying: false })

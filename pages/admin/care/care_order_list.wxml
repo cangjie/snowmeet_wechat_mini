@@ -89,6 +89,16 @@
       </radio-group>
     </view>
 
+    <!-- 赠券 -->
+    <view class="filter-row">
+      <text class="filter-label">赠券</text>
+      <radio-group id="hasGrantedCoupon" class="radio-group" bindchange="setQueryOptions">
+        <label class="radio-item"><radio checked="{{queryOptions[6].value == null}}" value="null" disabled="{{querying}}"/>全部</label>
+        <label class="radio-item"><radio checked="{{queryOptions[6].value === true}}" value="true" disabled="{{querying}}"/>含赠券</label>
+        <label class="radio-item"><radio checked="{{queryOptions[6].value === false}}" value="false" disabled="{{querying}}"/>不含赠券</label>
+      </radio-group>
+    </view>
+
     <!-- 手机 -->
     <view class="filter-row">
       <text class="filter-label">手机</text>
@@ -146,6 +156,7 @@
           <text wx:if="{{item.useCard}}" class="tag tag--card">卡</text>
           <text wx:if="{{item.haveDeposit}}" class="tag tag--deposit">储</text>
           <text wx:if="{{item.haveTicket}}" class="tag tag--ticket">券</text>
+          <text wx:if="{{item.hasGrantedCoupon}}" class="tag tag--gift">赠</text>
           <text wx:if="{{item.isNewCareCustomer}}" class="tag tag--new">新</text>
         </view>
         <view class="order-rows">
