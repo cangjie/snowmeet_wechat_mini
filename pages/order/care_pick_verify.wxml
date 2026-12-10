@@ -11,6 +11,15 @@
       <view class="verify-icon verify-icon--ok">✓</view>
       <view class="verify-title">取板验证成功</view>
       <view class="verify-sub">已确认是下单人本人，店员正在为您发板</view>
+
+      <view wx:if="{{foodVoucher}}" class="voucher-card">
+        <view class="voucher-badge">恭喜获得餐券</view>
+        <view class="voucher-name">{{foodVoucher.name}}</view>
+        <view class="voucher-meta">券码 {{foodVoucher.code}}{{foodVoucher.expireDateStr ? ' · 有效期至 ' + foodVoucher.expireDateStr : ''}}</view>
+        <view class="voucher-tip">请到多呆一会儿吧消费时出示核销</view>
+        <button class="voucher-btn" bindtap="onOpenVoucher">立即查看餐券</button>
+      </view>
+      <view wx:elif="{{voucherChecking}}" class="voucher-checking">正在确认餐券发放状态…</view>
     </block>
 
     <block wx:elif="{{state == 'mismatch'}}">

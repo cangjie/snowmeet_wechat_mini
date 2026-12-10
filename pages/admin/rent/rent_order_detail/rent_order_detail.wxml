@@ -152,6 +152,15 @@
 
 <view class="page {{_compactScreen ? 'page--compact' : ''}}" wx:if="{{order}}">
 
+  <view wx:if="{{order.foodVoucher && order.foodVoucher.granted}}" class="food-voucher-banner">
+    <view class="food-voucher-banner-title">已发放餐券，请告知顾客</view>
+    <view class="food-voucher-banner-desc">本单已向顾客发放「{{order.foodVoucher.name || '多呆一会儿吧餐券'}}」（券码 {{order.foodVoucher.code}}），请告知顾客在「我的优惠券」中查看使用</view>
+  </view>
+  <view wx:elif="{{order.foodVoucher && order.foodVoucher.pending}}" class="food-voucher-banner food-voucher-banner--pending">
+    <view class="food-voucher-banner-title food-voucher-banner-title--pending">餐券等待微信退款确认</view>
+    <view class="food-voucher-banner-desc food-voucher-banner-desc--pending">微信退款确认后将自动发放「多呆一会儿吧餐券」，届时会弹出提醒</view>
+  </view>
+
   <!-- ── Card 1: 订单信息 ─────────────────── -->
   <view class="card">
     <view class="section-title" bindtap="onToggleOrderInfo">

@@ -2,6 +2,7 @@
 const app = getApp()
 const data = require('../../utils/data.js')
 const util = require('../../utils/util.js')
+const foodVoucherSubscribe = require('../../utils/food_voucher_subscribe.js')
 Page({
 
   /**
@@ -12,7 +13,8 @@ Page({
     paymentId: 0,
     scannerId: '',
     identity: null,        // CheckPayerIdentityResult；status 决定渲染哪段 UI
-    orderLoadFailed: false // GetOrderFromPaymentByCustomer 失败时为 true，wxml 走 fallback 视图(最小订单卡 + 继续支付)
+    orderLoadFailed: false, // GetOrderFromPaymentByCustomer 失败时为 true，wxml 走 fallback 视图(最小订单卡 + 继续支付)
+    subscribeModal: { show: false, blocked: false, accepted: false }
   },
 
   /**
@@ -337,8 +339,10 @@ Page({
           data.getOrderFromPaymentByCustomer(that.data.paymentId, app.globalData.sessionKey).then(function (order){
             that.renderData(order)
             that.setData({paying: false})
+            that._maybePromptSubscribe(order || that.data.order)
           }).catch(function () {
             that.setData({paying: false})
+            that._maybePromptSubscribe(that.data.order)
           })
         },
         fail: (res) => {
@@ -350,5 +354,46 @@ Page({
       that.setData({paying: false})
     })
   },
+
+  _maybePromptSubscribe(order){
+    if (this._subscribePrompted) return
+    if (!foodVoucherSubscribe.shouldPromptSubscribeAfterPayment(order)) return
+    this._subscribePrompted = true
+    this.setData({ subscribeModal: { show: true, blocked: false, accepted: false } })
+  },
+
+  onAcceptSubscribe(){
+    var that = this
+    foodVoucherSubscribe.requestFoodVoucherSubscribe(function (res){
+      if (res && res.accepted){
+        that.setData({ 'subscribeModal.show': false, 'subscribeModal.blocked': false, 'subscribeModal.accepted': true })
+        wx.showToast({ title: '已开启提醒', icon: 'success' })
+        return
+      }
+      if (res && res.blocked){
+        that.setData({ 'subscribeModal.blocked': true })
+        return
+      }
+      that.setData({ 'subscribeModal.show': false })
+    })
+  },
+
+  onOpenSubscribeSetting(){
+    var that = this
+    foodVoucherSubscribe.openFoodVoucherSubscribeSetting(function (stillBlocked){
+      if (!stillBlocked){
+        that.setData({ 'subscribeModal.show': false, 'subscribeModal.blocked': false })
+        wx.showToast({ title: '已开启提醒', icon: 'success' })
+      } else {
+        that.setData({ 'subscribeModal.blocked': true })
+      }
+    })
+  },
+
+  onCloseSubscribeModal(){
+    this.setData({ 'subscribeModal.show': false })
+  },
+
+  onNoop(){},
 
 })

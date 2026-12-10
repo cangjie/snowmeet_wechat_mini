@@ -1308,6 +1308,16 @@ const verifyCarePickPromise = function (code, sessionKey) {
     + '&sessionKey=' + encodeURIComponent(sessionKey)
   return util.performWebRequest(url, undefined)
 }
+const getCarePickFoodVoucherPromise = function (code, sessionKey) {
+  var url = app.globalData.requestPrefix + 'QrCode/GetCarePickFoodVoucher?code=' + encodeURIComponent(code)
+    + '&sessionKey=' + encodeURIComponent(sessionKey)
+  return util.performWebRequest(url, undefined)
+}
+const getOrderFoodVoucherStatusPromise = function (orderId, sessionKey) {
+  var url = app.globalData.requestPrefix + 'Order/GetFoodVoucherStatus/' + orderId.toString()
+    + '?sessionKey=' + encodeURIComponent(sessionKey)
+  return util.performWebRequest(url, undefined)
+}
 // 店员在出码页输手机号进入：只认已登记手机号的会员；店长及以上直接通过（authed=1），普通店员等店长授权
 const queryReceptCellPromise = function (checkinId, cell, sessionKey) {
   var url = app.globalData.requestPrefix + 'QrCode/QueryCell/' + checkinId.toString() + '?cell=' + encodeURIComponent(cell)
@@ -2351,6 +2361,8 @@ module.exports = {
   createCarePickByStaffPromise,
   getCarePickByStaffPromise,
   verifyCarePickPromise,
+  getCarePickFoodVoucherPromise,
+  getOrderFoodVoucherStatusPromise,
   getTodayAuthCellListPromise,
   giveReceptAuthPromise,
   stopScanQrCodePromise,

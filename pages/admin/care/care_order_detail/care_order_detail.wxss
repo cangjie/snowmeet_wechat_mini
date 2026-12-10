@@ -485,6 +485,19 @@
 .summer-banner-texts { display: flex; flex-direction: column; min-width: 0; }
 .summer-banner-title { font-size: 30rpx; font-weight: 600; color: #92400e; }
 .summer-banner-desc { font-size: 24rpx; color: #b45309; margin-top: 4rpx; }
+.food-voucher-banner {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16rpx;
+  background: #f0fdf4;
+  border-left: 8rpx solid #16a34a;
+  border-radius: 16rpx;
+  padding: 20rpx 24rpx;
+  margin-bottom: 16rpx;
+}
+.food-voucher-banner-title { font-size: 30rpx; font-weight: 600; color: #166534; }
+.food-voucher-banner-desc { font-size: 24rpx; color: #15803d; margin-top: 4rpx; line-height: 1.45; }
 .chip-summer { background: #fef3c7; color: #92400e; font-weight: 600; }
 
 /* 订单里的装备信息和顾客装备列表对不上时的标注 */

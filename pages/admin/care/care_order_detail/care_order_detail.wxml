@@ -14,6 +14,15 @@
     </view>
   </view>
 
+  <!-- 已发放餐券提示横幅 -->
+  <view wx:if="{{order && order.foodVoucher && order.foodVoucher.granted}}" class="food-voucher-banner">
+    <van-icon name="coupon-o" size="22px" color="#15803d"/>
+    <view class="summer-banner-texts">
+      <text class="food-voucher-banner-title">已发放餐券，请告知顾客</text>
+      <text class="food-voucher-banner-desc">本单已向顾客发放「{{order.foodVoucher.name || '多呆一会儿吧餐券'}}」（券码 {{order.foodVoucher.code}}），请告知顾客在「我的优惠券」中查看使用</text>
+    </view>
+  </view>
+
   <!-- A 订单信息 -->
   <view class="card">
     <view class="section-title">{{order.type === '内部养护' ? '内部养护信息' : '订单信息'}}</view>

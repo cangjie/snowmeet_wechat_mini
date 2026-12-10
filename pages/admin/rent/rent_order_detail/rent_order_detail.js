@@ -5,6 +5,7 @@ var data = require('../../../../utils/data.js')
 var rentEstimate = require('../../../../utils/rent_estimate.js')
 var rentBenefit = require('../../../../utils/rent_benefit.js')
 var rentDailyGroups = require('../../../../utils/rent_daily_groups.js')
+var foodVoucherSubscribe = require('../../../../utils/food_voucher_subscribe.js')
 
 function formatDisplayOrderCode(rawCode) {
   var code = rawCode == null ? '' : String(rawCode)
@@ -62,6 +63,8 @@ function maskCell(cell) {
 }
 
 Page({
+  foodVoucherPollIntervalMs: 2000,
+  foodVoucherPollMaxAttempts: 12,
   data: {
     id: null,
     order: null,
@@ -979,8 +982,8 @@ Page({
   },
   noop() {},
 
-  onHide() { this._stopVerifyPolling() },
-  onUnload() { this._stopVerifyPolling() },
+  onHide() { this._stopVerifyPolling(); this._stopFoodVoucherPoll() },
+  onUnload() { this._stopVerifyPolling(); this._stopFoodVoucherPoll() },
   // 输入留空 → 回退到原值（点输入框后无需退格删原金额，直接输入即可）
   _resolveDayChargeVal(input, orig) {
     var s = String(input == null ? '' : input).trim()
@@ -1982,11 +1985,14 @@ Page({
         that.getData()
         return
       }
+      var hadBefore = !!(order && order.foodVoucher && order.foodVoucher.granted)
       data.refundPromise(order.id, refunds, app.globalData.sessionKey).then(function () {
         wx.hideLoading()
         wx.showToast({ title: '退款成功', icon: 'success' })
         that._clearWriteoffPreview()
-        that.getData()
+        that.getData(function () {
+          that._checkFoodVoucherAfterRefund(that.data.order, hadBefore)
+        })
       }).catch(function () {
         wx.hideLoading(); wx.showToast({ title: '退款失败', icon: 'error' }); that._clearWriteoffPreview(); that.getData()
       })
@@ -2129,11 +2135,14 @@ Page({
   _submitRefunds(refunds) {
     var that = this
     var order = that.data.order
+    var hadBefore = !!(order && order.foodVoucher && order.foodVoucher.granted)
     wx.showLoading({ title: '退款中', mask: true })
     data.refundPromise(order.id, refunds, app.globalData.sessionKey).then(function () {
       wx.hideLoading()
       wx.showToast({ title: '退款成功', icon: 'success' })
-      that.getData()
+      that.getData(function () {
+        that._checkFoodVoucherAfterRefund(that.data.order, hadBefore)
+      })
     }).catch(function () {
       wx.hideLoading()
       wx.showToast({ title: '退款失败', icon: 'error' })
@@ -2334,5 +2343,74 @@ Page({
         })
       }
     })
+  },
+  _maybeNotifyFoodVoucher(voucher) {
+    if (!voucher || !voucher.granted || !voucher.code) return
+    if (this._alertedFoodVoucherCode === voucher.code) return
+    this._alertedFoodVoucherCode = voucher.code
+    var modal = foodVoucherSubscribe.formatFoodVoucherStaffModal(voucher)
+    wx.showModal({
+      title: modal.title,
+      content: modal.content,
+      showCancel: false,
+      confirmText: '我知道了',
+    })
+  },
+  _checkFoodVoucherAfterRefund(order, hadBefore) {
+    if (hadBefore || !order || !order.foodVoucher) return
+    var fv = order.foodVoucher
+    if (fv.granted) {
+      this._stopFoodVoucherPoll()
+      this._maybeNotifyFoodVoucher(fv)
+      return
+    }
+    if (fv.pending) {
+      this._startFoodVoucherPoll(order.id)
+    }
+  },
+  _startFoodVoucherPoll(orderId) {
+    var that = this
+    if (that._foodVoucherPollTimer || !data.getOrderFoodVoucherStatusPromise || !orderId) return
+    that._foodVoucherPollAttempts = 0
+    var scheduleNext = function () {
+      if (that._foodVoucherPollAttempts >= that.foodVoucherPollMaxAttempts) {
+        that._stopFoodVoucherPoll()
+        return
+      }
+      that._foodVoucherPollTimer = setTimeout(function () {
+        that._foodVoucherPollTimer = null
+        that._foodVoucherPollAttempts++
+        data.getOrderFoodVoucherStatusPromise(orderId, app.globalData.sessionKey).then(function (fv) {
+          if (!fv) {
+            that._stopFoodVoucherPoll()
+            return
+          }
+          that.setData({ 'order.foodVoucher': fv })
+          if (fv.granted) {
+            that._stopFoodVoucherPoll()
+            that._maybeNotifyFoodVoucher(fv)
+            return
+          }
+          if (fv.pending && that._foodVoucherPollAttempts < that.foodVoucherPollMaxAttempts) {
+            scheduleNext()
+          } else {
+            that._stopFoodVoucherPoll()
+          }
+        }).catch(function () {
+          if (that._foodVoucherPollAttempts < that.foodVoucherPollMaxAttempts) {
+            scheduleNext()
+          } else {
+            that._stopFoodVoucherPoll()
+          }
+        })
+      }, that.foodVoucherPollIntervalMs)
+    }
+    scheduleNext()
+  },
+  _stopFoodVoucherPoll() {
+    if (this._foodVoucherPollTimer) {
+      clearTimeout(this._foodVoucherPollTimer)
+      this._foodVoucherPollTimer = null
+    }
   },
 })

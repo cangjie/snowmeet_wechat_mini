@@ -14,6 +14,7 @@ const edgeLabel = require('../../../../utils/care_edge_label.js');
 const equipmentDiff = require('../../../../utils/member_equipment_diff.js');
 const brandMatch = require('../../../../utils/brand_match.js');
 const { pickerBrands } = require('../../../../utils/brand_filter.js');
+const foodVoucherSubscribe = require('../../../../utils/food_voucher_subscribe.js');
 
 // 临时（用户 2026-11-25）：手头没有打印机没法测试，点「重新打印标签存根」按钮就算重新打印了（清掉「角度改过、标签没重打」）。
 // 有打印机后改成 false：状态只在 print-care 发出 printed（标签真的打完）时才清，见 onLabelPrinted。
@@ -138,7 +139,7 @@ Page({
     }).catch(() => {});
   },
 
-  loadOrder() {
+  loadOrder(opts) {
     const that = this;
     if (!this.data.orderId) return;
     data.getOrderByStaffPromise(this.data.orderId, app.globalData.sessionKey).then((order) => {
@@ -146,6 +147,9 @@ Page({
       that.renderOrder(order);
       that._applyTargetCare();
       that._syncScanWithOrder();
+      if (opts && opts.checkFoodVoucher) {
+        that._maybeNotifyFoodVoucher(order && order.foodVoucher, false);
+      }
     }).catch((e) => {
       console.warn('load care order failed', e);
     });
@@ -1473,11 +1477,13 @@ Page({
     }
     const cp = this._resolveCancelParams(care);
     if (!cp.ok) return;
+    const hadBefore = !!(this.data.order && this.data.order.foodVoucher && this.data.order.foodVoucher.granted);
     this.setData({ veriCode: '' });
-    data.veriCareFinishCodePromise(care.id, code, app.globalData.sessionKey, cp.isCancel, cp.reason).then(() => {
+    data.veriCareFinishCodePromise(care.id, code, app.globalData.sessionKey, cp.isCancel, cp.reason).then((updatedCare) => {
       wx.showToast({ title: cp.isCancel ? '已取消' : '验证通过', icon: 'success' });
       if (cp.isCancel) that.setData({ 'cancelModal.show': false });
-      that.loadOrder();
+      else that._maybeNotifyFoodVoucher(updatedCare && updatedCare.foodVoucher, hadBefore);
+      that.loadOrder({ checkFoodVoucher: !cp.isCancel && !hadBefore });
     }).catch(() => {});
   },
 
@@ -1488,6 +1494,7 @@ Page({
     if (!finishTask) return;
     const cp = this._resolveCancelParams(care);
     if (!cp.ok) return;
+    const hadBefore = !!(this.data.order && this.data.order.foodVoucher && this.data.order.foodVoucher.granted);
     wx.showModal({
       title: cp.isCancel ? '确认取消' : '确认发板',
       content: cp.isCancel ? ('确认取消本件养护？原因：' + cp.reason) : '请核实取板人和会员本人的关系。',
@@ -1495,10 +1502,11 @@ Page({
         if (!res.confirm) return;
         data.updateCareTaskStatusPromise(finishTask.id, '已完成', '店长确认',
           app.globalData.sessionKey, null, null, null, cp.isCancel, cp.reason)
-          .then(() => {
+          .then((updatedCare) => {
             wx.showToast({ title: cp.isCancel ? '已取消' : '发板完成', icon: 'success' });
             if (cp.isCancel) that.setData({ 'cancelModal.show': false });
-            that.loadOrder();
+            else that._maybeNotifyFoodVoucher(updatedCare && updatedCare.foodVoucher, hadBefore);
+            that.loadOrder({ checkFoodVoucher: !cp.isCancel && !hadBefore });
           }).catch(() => {});
       },
     });
@@ -1513,6 +1521,7 @@ Page({
     if (!finishTask) return;
     const cp = this._resolveCancelParams(care);
     if (!cp.ok) return;
+    const hadBefore = !!(this.data.order && this.data.order.foodVoucher && this.data.order.foodVoucher.granted);
     const uploadFile = e.detail.file;
     wx.showLoading({ title: '上传中', mask: true });
     data.uploadFilePromise(null, uploadFile.tempFilePath, '养护取板', uploadFile.type, app.globalData.sessionKey)
@@ -1521,11 +1530,12 @@ Page({
       .then((withThumb) => data.setCarePickImagePromise(care.id, withThumb.id, app.globalData.sessionKey))
       .then(() => data.updateCareTaskStatusPromise(finishTask.id, '已完成', '上传照片取板',
         app.globalData.sessionKey, null, null, null, cp.isCancel, cp.reason))
-      .then(() => {
+      .then((updatedCare) => {
         wx.hideLoading();
         wx.showToast({ title: cp.isCancel ? '已取消' : '拍照发板完成', icon: 'success' });
         if (cp.isCancel) that.setData({ 'cancelModal.show': false });
-        that.loadOrder();
+        else that._maybeNotifyFoodVoucher(updatedCare && updatedCare.foodVoucher, hadBefore);
+        that.loadOrder({ checkFoodVoucher: !cp.isCancel && !hadBefore });
       })
       .catch(() => {
         wx.hideLoading();
@@ -1590,14 +1600,16 @@ Page({
     if (view.stage === 'matched') {
       const care = (this.data.cares || []).find((c) => c.id === scanCareId);
       const finishTask = care ? (care._tasks || []).find((t) => t.task_name === '发板') : null;
+      const hadBefore = !!(this.data.order && this.data.order.foodVoucher && this.data.order.foodVoucher.granted);
       this._closeScan();
       if (!finishTask) return;
       data.updateCareTaskStatusPromise(finishTask.id, '已完成', '扫码取板',
         app.globalData.sessionKey, null, null, null, cp.isCancel, cp.reason)
-        .then(() => {
+        .then((updatedCare) => {
           wx.showToast({ title: cp.isCancel ? '已取消' : '扫码发板完成', icon: 'success' });
           if (cp.isCancel) that.setData({ 'cancelModal.show': false });
-          that.loadOrder();
+          else that._maybeNotifyFoodVoucher(updatedCare && updatedCare.foodVoucher, hadBefore);
+          that.loadOrder({ checkFoodVoucher: !cp.isCancel && !hadBefore });
         }).catch(() => {});
     } else {
       this._closeScan();
@@ -1822,5 +1834,18 @@ Page({
 
   onPrinterClose() {
     this.setData({ printShow: false });
+  },
+
+  _maybeNotifyFoodVoucher(voucher, hadBefore) {
+    if (hadBefore || !voucher || !voucher.granted || !voucher.code) return;
+    if (this._alertedFoodVoucherCode === voucher.code) return;
+    this._alertedFoodVoucherCode = voucher.code;
+    const modal = foodVoucherSubscribe.formatFoodVoucherStaffModal(voucher);
+    wx.showModal({
+      title: modal.title,
+      content: modal.content,
+      showCancel: false,
+      confirmText: '我知道了',
+    });
   },
 });
