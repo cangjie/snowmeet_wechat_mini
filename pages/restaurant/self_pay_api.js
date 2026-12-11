@@ -5,7 +5,11 @@ function request(action, body, query) {
   return util.performWebRequest(url, body)
 }
 module.exports = {
-  create: (tables, allocationMode, billAmount) => request('Create', { flowVersion: 2, tables, allocationMode, billAmount }),
+  create: (tables, allocationMode, billAmount, payChannel) => {
+    const body = { flowVersion: 2, tables, allocationMode, billAmount }
+    if (payChannel && payChannel !== 'wechat') body.payChannel = payChannel
+    return request('Create', body)
+  },
   scan: code => request('Scan', { code, flowVersion: 2 }),
   customer: code => request('CustomerStatus', undefined, '&code=' + encodeURIComponent(code)),
   staff: id => request('StaffStatus', undefined, '&id=' + encodeURIComponent(id)),
@@ -14,6 +18,9 @@ module.exports = {
   free: id => request('Free', { id }),
   phone: (code, detail) => request('VerifyPhone', { code, encData: detail.encryptedData, iv: detail.iv }),
   submit: (code, totalAmount) => request('Submit', { code, totalAmount }),
+  wechatPay: paymentId => util.performWebRequest(
+    app.globalData.requestPrefix + 'Order/WechatPayByOrderPayment/' + paymentId + '?sessionKey=' + app.globalData.sessionKey,
+    null),
   meituanUnpaid: (tableNo, refresh) => util.performWebRequest(
     app.globalData.requestPrefix + 'MeituanCollector/TableUnpaidOrders?sessionKey='
     + encodeURIComponent(app.globalData.sessionKey) + '&tableNo=' + encodeURIComponent(tableNo || '')

@@ -46,7 +46,7 @@ function cleanup(page) {
   delete global.wx
 }
 
-test('新顾客验证手机号后等待，店员选微信支付就跳付款页并自动支付', async () => {
+test('新顾客验证手机号后等待，店员选微信支付就跳付款页（不带 autoPay）', async () => {
   const { page, calls, redirects } = setup({
     scan: () => Promise.resolve({ stage: 'need_phone' }),
     verify: () => Promise.resolve({ stage: 'waiting', maskedCell: '138****8000' }),
@@ -67,7 +67,7 @@ test('新顾客验证手机号后等待，店员选微信支付就跳付款页�
 
   page.poll()
   await settle()
-  assert.deepEqual(redirects, ['/pages/order/payment_entry?paymentId=77&autoPay=1'])
+  assert.deepEqual(redirects, ['/pages/order/payment_entry?paymentId=77'])
   assert.equal(page._pollTimer, null)
   // 跳走之后再轮询 / 回到前台都不会重复跳转
   page.poll()
@@ -122,7 +122,7 @@ test('店员选支付宝时只提示扫支付宝码，并继续等店员改回�
   stage = 'wepay'
   page.poll()
   await settle()
-  assert.deepEqual(redirects, ['/pages/order/payment_entry?paymentId=80&autoPay=1'])
+  assert.deepEqual(redirects, ['/pages/order/payment_entry?paymentId=80'])
   cleanup(page)
 })
 

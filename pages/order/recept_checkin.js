@@ -4,7 +4,7 @@
 //   头像昵称（2026-11-15 用户定的顾客侧流程）：扫码后没授权手机号的先提示授权手机号；无论授权还是跳过，
 //   等约 3 秒，再提示授权昵称、最后授权头像（同一个弹层：昵称在上、头像在下，都可以跳过）。
 //   手机号早就绑过的会员没有第一步，扫码报到成功后同样等 3 秒再问。付款阶段不问；离开页面就不再问。
-//   → 店员开单后在结算页选微信支付：轮询到待支付的微信支付单，redirectTo 付款页并自动调起支付；
+//   → 店员开单后在结算页选微信支付：轮询到待支付的微信支付单，redirectTo 付款页，由顾客手动点击「敬请支付」；
 //     选支付宝：提示顾客用支付宝扫店员手机上的码（支付宝付款流程不变）。
 // 扫码打开依赖小程序后台「扫普通链接二维码打开小程序」规则：
 //   https://mini.snowmeet.top/mapp/recept_checkin → pages/order/recept_checkin
@@ -134,7 +134,7 @@ Page({
     that._stopPolling()
     that._stopProfileTimer()
     wx.redirectTo({
-      url: '/pages/order/payment_entry?paymentId=' + paymentId + '&autoPay=1',
+      url: '/pages/order/payment_entry?paymentId=' + paymentId,
       fail: function () {
         that._leaving = false
         that._startPolling()

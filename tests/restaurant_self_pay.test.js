@@ -51,21 +51,81 @@ test('新餐饮码复用接待码落地页并跳转顾客支付页', () => {
   assert.equal(url, '/pages/restaurant/self_pay_customer/index?code=rs_test')
   assert.equal(page._leaving, true)
 })
-test('顾客不等桌号即可输入总额付款，轮询不覆盖输入', async () => {
-  const submitted = []; let redirect = ''
+test('顾客不等桌号即可输入总额并直接拉起微信支付，支付成功后跳结果页；轮询不覆盖输入', async () => {
+  const submitted = [], wechatPayCalls = [], reqPayCalls = []; let redirect = ''; let paid = false
   global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
-  global.wx = { showToast() {}, redirectTo(o) { redirect = o.url } }
+  global.wx = {
+    showToast() {}, showLoading() {}, hideLoading() {},
+    redirectTo(o) { redirect = o.url },
+    requestPayment(o) { reqPayCalls.push(o); paid = true; o.success && o.success({ errMsg: 'requestPayment:ok' }) }
+  }
   const fake = { scan: async () => ({ stage: 'waiting_tables', hasPhone: false }),
-    customer: async () => ({ stage: 'waiting_tables', hasPhone: false }),
-    submit: async (code, amount) => { submitted.push([code, amount]); return { paymentId: 18 } } }
+    customer: async () => (paid ? { stage: 'paid', paymentId: 18, paymentSucceeded: true } : { stage: 'waiting_tables', hasPhone: false }),
+    submit: async (code, amount) => { submitted.push([code, amount]); return { paymentId: 18, totalAmount: amount } },
+    wechatPay: async id => { wechatPayCalls.push(id); return { nonce: 'n1', prepay_id: 'pp1', sign: 's1', timestamp: '123' } } }
   const page = pageWithApi('pages/restaurant/self_pay_customer/index.js', fake)
-  page.onLoad({ code: 'rs_test' }); await page.scan()
+  page.onLoad({ code: 'rs_test' }); page._waitDelay = 0; await page.scan()
   assert.equal(page.data.phonePrompt, true); page.skipPhone()
   assert.equal(page.data.stage, 'ready')
   page.amountInput({ detail: { value: '25.5' } })
   await page.poll(); assert.equal(page.data.amount, '25.5')
   await page.submit()
-  assert.deepEqual(submitted, [['rs_test', 25.5]]); assert.equal(redirect, '/pages/order/payment_entry?paymentId=18&autoPay=1')
+  assert.deepEqual(submitted, [['rs_test', 25.5]])
+  assert.deepEqual(wechatPayCalls, [18])
+  assert.equal(reqPayCalls.length, 1)
+  assert.deepEqual({ nonceStr: reqPayCalls[0].nonceStr, package: reqPayCalls[0].package, paySign: reqPayCalls[0].paySign, timeStamp: reqPayCalls[0].timeStamp, signType: reqPayCalls[0].signType },
+    { nonceStr: 'n1', package: 'prepay_id=pp1', paySign: 's1', timeStamp: '123', signType: 'MD5' })
+  assert.equal(redirect, '/pages/order/payment_entry?paymentId=18')
+  page.stop()
+})
+test('顾客取消微信支付后留在原页并锁定金额，再次点击直接重试支付不重复下单', async () => {
+  const submitted = [], wechatPayCalls = []; let redirect = ''; let attempt = 0; let paid = false
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
+  global.wx = {
+    showToast() {}, showLoading() {}, hideLoading() {},
+    redirectTo(o) { redirect = o.url },
+    requestPayment(o) {
+      attempt++
+      if (attempt === 1) { o.fail && o.fail({ errMsg: 'requestPayment:fail cancel' }) }
+      else { paid = true; o.success && o.success({ errMsg: 'requestPayment:ok' }) }
+    }
+  }
+  const fake = { scan: async () => ({ stage: 'ready', hasPhone: true }),
+    customer: async () => (paid ? { stage: 'paid', paymentId: 18, paymentSucceeded: true } : { stage: 'payment', paymentId: 18, totalAmount: 25.5, paymentSucceeded: false }),
+    submit: async (code, amount) => { submitted.push([code, amount]); return { paymentId: 18, totalAmount: amount } },
+    wechatPay: async id => { wechatPayCalls.push(id); return { nonce: 'n', prepay_id: 'pp', sign: 's', timestamp: '1' } } }
+  const page = pageWithApi('pages/restaurant/self_pay_customer/index.js', fake)
+  page.onLoad({ code: 'rs_retry' }); page._waitDelay = 0; await page.scan()
+  page.amountInput({ detail: { value: '25.5' } })
+  await page.submit()
+  assert.equal(redirect, '')
+  assert.equal(page.data.locked, true)
+  assert.equal(page.data.busy, false)
+  await page.submit()
+  assert.deepEqual(submitted, [['rs_retry', 25.5]])
+  assert.deepEqual(wechatPayCalls, [18, 18])
+  assert.equal(redirect, '/pages/order/payment_entry?paymentId=18')
+  page.stop()
+})
+test('重扫码恢复：未支付订单留在原页锁定金额不自动拉起支付；已支付订单直接跳结果页', async () => {
+  const wechatPayCalls = []; let redirect = ''; let status = { stage: 'payment', paymentId: 18, totalAmount: 30, paymentSucceeded: false }
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
+  global.wx = { showToast() {}, redirectTo(o) { redirect = o.url } }
+  const page = pageWithApi('pages/restaurant/self_pay_customer/index.js', {
+    scan: async () => status,
+    customer: async () => status,
+    wechatPay: async id => { wechatPayCalls.push(id); return {} }
+  })
+  page.onLoad({ code: 'rs_resume' }); await page.scan()
+  assert.equal(page.data.stage, 'ready')
+  assert.equal(page.data.amount, '30')
+  assert.equal(page.data.locked, true)
+  assert.equal(page.data.phonePrompt, false)
+  assert.deepEqual(wechatPayCalls, [])
+  assert.equal(redirect, '')
+  status = { stage: 'paid', paymentId: 18, totalAmount: 30, paymentSucceeded: true }
+  await page.poll()
+  assert.equal(redirect, '/pages/order/payment_entry?paymentId=18')
   page.stop()
 })
 test('扫码版本不一致时，顾客看到需要更新的原因', async () => {
@@ -244,7 +304,26 @@ test('店员确认 0 元后，顾客页显示无需支付并停止轮询', async
   assert.equal(page._timer, null); assert.equal(redirect, '')
 })
 
-// 出码页：桌号和账单金额都有了立即出码
+test('出码页：默认微信收款，切换支付宝收款后重新出码并更新提示；已扫码则进等待页', async () => {
+  const createCalls = []
+  const { page, redirects } = staffPage({ create: async (tables, mode, bill, channel) => {
+    createCalls.push(channel)
+    return { id: channel === 'alipay' ? 5 : 4, qrText: channel === 'alipay' ? 'alipays://ali' : 'https://wx' }
+  } })
+  page.onLoad(); page.areaTap(tap({ area: '厅' })); await page.numberTap(tap({ number: 2 }))
+  page.billInput({ detail: { value: '0.01' } }); await page.billDone()
+  assert.equal(page.data.payChannel, 'wechat')
+  assert.match(page.data.message, /微信扫码/)
+  await page.channelTap(tap({ channel: 'alipay' }))
+  assert.equal(page.data.payChannel, 'alipay')
+  assert.match(page.data.message, /支付宝扫码/)
+  assert.deepEqual(createCalls, ['wechat', 'wechat', 'alipay'])
+
+  const scanned = staffPage({ staff: async () => ({ id: 4, stage: 'ready', tablesSelected: true }) })
+  scanned.page.onLoad(); scanned.page.areaTap(tap({ area: '厅' })); await scanned.page.numberTap(tap({ number: 2 }))
+  await scanned.page.channelTap(tap({ channel: 'alipay' }))
+  assert.deepEqual(scanned.redirects, ['/pages/restaurant/self_pay_tables/index?id=5'])
+})
 const staffPages = []
 // 用例中途失败时也要停掉轮询定时器，否则测试进程退不出来
 test.afterEach(() => staffPages.splice(0).forEach(page => page.stop()))

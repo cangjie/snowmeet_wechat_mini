@@ -42,7 +42,7 @@ Component({
     },
 
     // 散客 / 无 cell 会员 在 direct_to_scanner 状态点「确认并继续」(open-type=getPhoneNumber)
-    // 流程: 拿手机号 → submit_phone(后端按 scanner 自动分流: null→_createNewMember, 非null→BindMemberMainCellNum) → confirm_direct → 触发 pay
+    // 流程: 拿手机号 → submit_phone(后端按 scanner 自动分流: null→_createNewMember, 非null→BindMemberMainCellNum) → confirm_direct → 父页显示「敬请支付」由顾客手动点击
     // 用户拒绝授权 → 仍尝试 confirm_direct(沿用现有会员或在散客分支建无cell会员完成支付)
     onGetPhoneNumberAndConfirmDirect(e) {
       console.log('[pay-identity-confirm] onGetPhoneNumberAndConfirmDirect entry', { errMsg: e && e.detail && e.detail.errMsg })
@@ -87,7 +87,7 @@ Component({
     },
 
     // choose_identity 的软授权变体：scanner 未绑手机号时按钮 open-type=getPhoneNumber 触发本回调
-    // 用户同意 → submit_phone（建会员/绑 cell）→ choose:self → status='direct' → 父页自动 _doWepay
+    // 用户同意 → submit_phone（建会员/绑 cell）→ choose:self → status='direct' → 父页显示「敬请支付」由顾客手动点击
     // 用户拒绝 → 沿用 stub/旧会员直接 choose:self（与 onGetPhoneNumberAndConfirmDirect 容错一致）
     onGetPhoneNumberAndChooseSelf(e) {
       if (this.data.busy) return;

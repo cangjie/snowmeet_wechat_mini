@@ -8,6 +8,10 @@
   <view class="card qr-card">
     <block wx:if="{{tables.length && issued}}">
       <view class="title">桌号：{{tables[0].tableNo}}　账单 ¥{{issued}}</view>
+      <view class="channel-bar">
+        <view class="channel-item {{payChannel === 'wechat' ? 'channel-item--wechat' : ''}}" data-channel="wechat" bindtap="channelTap">微信收款</view>
+        <view class="channel-item {{payChannel === 'alipay' ? 'channel-item--alipay' : ''}}" data-channel="alipay" bindtap="channelTap">支付宝收款</view>
+      </view>
       <image wx:if="{{qr}}" class="qr" src="{{qr}}" mode="aspectFit" binderror="imageError"/>
       <view wx:else class="qr"></view>
       <view class="message">{{message}}</view>

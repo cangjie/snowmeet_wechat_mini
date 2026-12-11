@@ -170,23 +170,21 @@ test('头部组件 myinfo：授权过就显示自己的头像（圆形）和昵�
 
 // ---------- 顾客付款页：永远不问 ----------
 
-function paymentPage(t, identity, options = {}) {
+function paymentPage(t, identity) {
   installGlobals(t)
   const page = loadPage('pages/order/payment_entry.js', {
     checkPayerIdentityPromise: async () => identity,
     getOrderFromPaymentByCustomer: async () => ({}),
   })
   page.setData({ paymentId: 5, scannerId: 'oid' })
-  page._autoPay = options.autoPay !== false
   const log = []
   page.pay = () => { log.push('pay') }
-  page._isRentOrder = () => !!options.rent
   // 万一有人把弹层加回来：selectComponent 一被调就记下来，并且永远不放行
   page.selectComponent = () => ({ ensure() { log.push('ensure'); return new Promise(() => {}) } })
   return { page, log }
 }
 
-test('顾客付款页：付款人不论是不是已绑手机号、什么身份状态，都不弹头像昵称；自动支付照常、立即发起', async t => {
+test('顾客付款页：付款人不论是不是已绑手机号、什么身份状态，都不弹头像昵称，也不自动调起支付', async t => {
   for (const identity of [
     { status: 'direct', scannerHasCell: true }, { status: 'direct', scannerHasCell: false },
     { status: 'choose_identity', scannerHasCell: true }, { status: 'phone_required', scannerHasCell: false },
@@ -195,13 +193,8 @@ test('顾客付款页：付款人不论是不是已绑手机号、什么身份�
     const { page, log } = paymentPage(t, identity)
     page._refreshIdentity()
     await settle()
-    assert.ok(!log.includes('ensure'), JSON.stringify(identity))
-    if (identity.status === 'direct') assert.deepEqual(log, ['pay'], '自动支付不能被拦')
+    assert.deepEqual(log, [], JSON.stringify(identity))
   }
-  const rent = paymentPage(t, { status: 'direct', scannerHasCell: true }, { rent: true })
-  rent.page._refreshIdentity()
-  await settle()
-  assert.deepEqual(rent.log, [], '租赁单照旧不自动支付，也不弹')
 })
 
 test('「我的」页的 wxml 放了 <profile-auth id="profileAuth" />，付款页没有', () => {

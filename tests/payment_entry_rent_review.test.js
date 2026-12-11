@@ -1,8 +1,7 @@
-// 租赁开单后顾客看到的支付页（pages/order/payment_entry）。2026-11-14 用户要求：
-//   1) 不管是店员开单后顾客手机自动跳转（autoPay=1），还是顾客再次扫码进来，租赁单都不默认调起微信支付，
-//      要让顾客先看清租赁商品、租赁物和押金租金，自己点「敬请支付」；
-//   2) 租赁物默认展开；每件租赁物第一行是品类，第二行是编码 + 名称（同一行）。
-// 其它业务（养护、零售…）的自动支付照旧。
+// 顾客看到的支付页（pages/order/payment_entry）。
+// 2026-12-11 用户要求：任何顾客支付页打开后都不自动拉起微信支付（即使带 autoPay=1 或身份确认完成），
+// 一律由顾客主动点击「敬请支付」（避免按钮变灰让客人误以为已支付成功）。
+// 同时保留租赁单：租赁物默认展开；每件租赁物第一行是品类，第二行是编码 + 名称（同一行）。
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -27,7 +26,7 @@ function order(type) {
   }
 }
 
-function setup(bizType, { autoPay = true } = {}) {
+function setup(bizType, { autoPay = true, orderLoadFailed = false } = {}) {
   global.getApp = () => ({
     loginPromiseNew: Promise.resolve(),
     globalData: { sessionKey: 'sk%20x', member: { id: 41275, wechatMiniOpenId: 'openid-x' } }
@@ -35,11 +34,15 @@ function setup(bizType, { autoPay = true } = {}) {
   global.wx = { showToast() {}, showLoading() {}, hideLoading() {} }
   const calls = { pay: 0 }
   const fakeData = {
-    getOrderFromPaymentByCustomer() { return Promise.resolve(order(bizType)) },
+    getOrderFromPaymentByCustomer() {
+      return orderLoadFailed ? Promise.reject(new Error('not found')) : Promise.resolve(order(bizType))
+    },
     checkPayerIdentityPromise() { return Promise.resolve({ status: 'direct' }) },
   }
   const page = loadPage(FILE, fakeData)
-  page.pay = () => { calls.pay++ }
+  const origPay = page.pay
+  page.pay = function () { calls.pay++; return origPay.apply(this, arguments) }
+  page._doWepay = () => { calls.doWepay = (calls.doWepay || 0) + 1 }
   page.onLoad(autoPay ? { paymentId: '43070', autoPay: '1' } : { paymentId: '43070' })
   return { page, calls }
 }
@@ -49,48 +52,45 @@ function cleanup() {
   delete global.wx
 }
 
-test('租赁单：店员开单后顾客手机自动跳来（autoPay=1），不自动调起微信支付', async t => {
+test('所有业务类型（租赁/养护/餐饮/零售）及兜底视图：打开页面均不自动调起微信支付，按钮保持可点', async t => {
   t.after(cleanup)
-  const { page, calls } = setup('租赁')
-  page.onShow()
+  for (const type of ['租赁', '养护', '餐饮', '零售']) {
+    for (const autoPay of [true, false]) {
+      const { page, calls } = setup(type, { autoPay })
+      page.onShow()
+      await settle()
+      assert.equal(page.data.identity.status, 'direct', `${type} autoPay=${autoPay}`)
+      assert.equal(page.data.order.type, type)
+      assert.equal(calls.pay, 0, `${type} autoPay=${autoPay} 不应自动调起支付`)
+      assert.equal(page.data.paying, false, `${type} 按钮不能提前变灰`)
+      assert.equal(page.data.payment.status, '待支付', '「敬请支付」按钮的显示条件仍然满足')
+    }
+  }
+  const fallback = setup('养护', { autoPay: true, orderLoadFailed: true })
+  fallback.page.onShow()
   await settle()
-  assert.equal(page.data.identity.status, 'direct')
-  assert.equal(page.data.order.type, '租赁')
-  assert.equal(calls.pay, 0, '要让顾客先看订单信息，自己点支付')
-  assert.equal(page.data.payment.status, '待支付', '「敬请支付」按钮的显示条件仍然满足')
+  assert.equal(fallback.page.data.identity.status, 'direct')
+  assert.equal(fallback.calls.pay, 0, '拉单失败兜底视图也不应自动调起支付')
+  assert.equal(fallback.page.data.paying, false)
 })
 
-test('租赁单：顾客再次扫码进来（没有 autoPay）也不会自动支付', async t => {
+test('所有业务类型：身份确认完成（onIdentityRefreshed）后也不自动支付，手动点 pay() 仍可正常发起', async t => {
   t.after(cleanup)
-  const { page, calls } = setup('租赁', { autoPay: false })
-  page.onShow()
-  await settle()
-  assert.equal(calls.pay, 0)
-})
-
-test('养护单：autoPay=1 照旧自动调起支付，只调一次', async t => {
-  t.after(cleanup)
-  const { page, calls } = setup('养护')
-  page.onShow()
-  await settle()
-  assert.equal(calls.pay, 1)
-  // 支付弹窗关掉后页面再显示：不能再弹一遍
-  page.onShow()
-  await settle()
-  assert.equal(calls.pay, 1)
-})
-
-test('租赁单：身份确认完成（onIdentityRefreshed）后也不自动支付；养护单照旧', async t => {
-  t.after(cleanup)
-  for (const [type, want] of [['租赁', 0], ['养护', 1]]) {
+  for (const type of ['租赁', '养护', '餐饮', '零售']) {
     const { page, calls } = setup(type, { autoPay: false })
     page.onShow()
     await settle()
     calls.pay = 0
+    calls.doWepay = 0
     page.onIdentityRefreshed({ detail: { result: { status: 'direct' } } })
     await settle()
-    assert.equal(calls.pay, want, type)
+    assert.equal(calls.pay, 0, `${type} onIdentityRefreshed 不应自动支付`)
+    assert.equal(page.data.paying, false, `${type} 按钮保持可点`)
     assert.equal(page.data.identity.status, 'direct', type)
+
+    page.pay()
+    assert.equal(calls.pay, 1, `${type} 手动点击「敬请支付」应能正常发起`)
+    assert.equal(calls.doWepay, 1, `${type} 手动点击应进入 _doWepay`)
   }
 })
 
@@ -102,6 +102,32 @@ test('租赁物默认展开，点标题行可以收起', async t => {
   assert.equal(page.data.order.rentals[0].expanded, true)
   page.toggleRental({ currentTarget: { dataset: { index: 0 } } })
   assert.equal(page.data.order.rentals[0].expanded, false)
+})
+
+test('已支付订单打开 payment_entry 时不再调用 CheckPayerIdentity', async t => {
+  t.after(cleanup)
+  global.getApp = () => ({
+    loginPromiseNew: Promise.resolve(),
+    globalData: { sessionKey: 'sk%20x', member: { id: 41275, wechatMiniOpenId: 'openid-x' } }
+  })
+  global.wx = { showToast() {}, showLoading() {}, hideLoading() {} }
+  let checks = 0
+  const page = loadPage(FILE, {
+    getOrderFromPaymentByCustomer() {
+      return Promise.resolve({
+        id: 1, type: '餐饮', shop: '多呆一会儿吧', code: 'CY-1', biz_date: '2026-12-11T13:00:00',
+        orderStatus: '支付成功', paidAmount: 25.5, paying_amount: 0,
+        payments: [{ id: 43070, status: '支付成功', valid: 1, pay_method: '微信支付', amount: 25.5 }],
+        restaurantLines: [],
+      })
+    },
+    checkPayerIdentityPromise() { checks++; return Promise.resolve({ status: 'error' }) },
+  })
+  page.onLoad({ paymentId: '43070' })
+  page.onShow()
+  await settle()
+  assert.equal(page.data.order.payStatus, '支付成功')
+  assert.equal(checks, 0)
 })
 
 test('每件租赁物：品类在上，编码和名称同一行', () => {

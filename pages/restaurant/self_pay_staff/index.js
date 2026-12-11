@@ -8,7 +8,7 @@ const selectionOf = tableNo => [{ tableNo, amount: null }]
 Page({
   // 本页只选一桌（data.tables 最多一项），桌号和账单金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是美团账单金额，只做记录、不参与收款；issued 是当前这个码记下的金额，空串表示没有码
-  data: { ...picker.initialData(), bill: '', billError: false, issued: '', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanMeta: null },
+  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanMeta: null },
   ...picker.methods,
   onLoad() { this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true },
   onShow() {
@@ -44,6 +44,30 @@ Page({
     const table = this.data.tables[0]
     if (!table || this.data.bill === this.data.issued) return
     return this.choose(table.tableNo)
+  },
+  async channelTap(e) {
+    const channel = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.channel) || 'wechat'
+    if (channel === this.data.payChannel) return
+    const table = this.data.tables[0]
+    if (!table || !picker.money(this.data.bill)) {
+      this.setData({ payChannel: channel })
+      return
+    }
+    const id = this._id
+    this.stop(); const version = this._version
+    this._id = null
+    this.setData({ payChannel: channel, qr: '', loading: true, message: '正在生成二维码' })
+    if (id) {
+      try {
+        const view = await api.staff(id)
+        if (view.stage !== 'waiting_scan' && view.stage !== 'expired') {
+          wx.showToast({ title: '顾客已扫旧码，进入等待页', icon: 'none' })
+          return this.leave(id, table.tableNo, view)
+        }
+      } catch (_) {}
+      if (version !== this._version) return
+    }
+    return this.create()
   },
   // 换桌号或金额（空桌号＝清掉）。顾客如果刚好已经扫了旧码，按已扫码处理，不丢这一笔
   async choose(tableNo) {
@@ -117,13 +141,16 @@ Page({
     this.setData({ issued: bill, qr: '', loading: true, message: '正在生成二维码' })
     try {
       await app.loginPromiseNew
-      const view = await api.create(selectionOf(table.tableNo), 'first', Number(bill))
+      const view = await api.create(selectionOf(table.tableNo), 'first', Number(bill), this.data.payChannel)
       if (version !== this._version) return
       this._id = view.id
       const url = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
       const qr = localQrImage.isLocalUrl(url) ? await localQrImage.load(url) : url
       if (version !== this._version) return
-      this.setData({ qr, loading: false, message: '请顾客用微信扫码，支付成功后自动打开订单详情' })
+      const msg = this.data.payChannel === 'alipay'
+        ? '请顾客用支付宝扫码，支付成功后自动打开订单详情'
+        : '请顾客用微信扫码，支付成功后自动打开订单详情'
+      this.setData({ qr, loading: false, message: msg })
       this._timer = setInterval(() => this.poll(version), 1500)
     } catch (_) { if (version === this._version) this.setData({ loading: false, message: '出码失败，请重新生成' }) }
   },

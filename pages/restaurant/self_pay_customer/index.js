@@ -3,8 +3,8 @@ const api = require('../self_pay_api.js')
 function money(s) { return /^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(s) && Number(s) <= 10000000 }
 Page({
   data: { code: '', stage: 'loading', amount: '', locked: false, phonePrompt: false, busy: false },
-  onLoad(options) { this.setData({ code: options.code || '' }); this._timer = null; this._phoneDecided = false; this._leaving = false },
-  onShow() { if (!this._leaving) this.scan() },
+  onLoad(options) { this.setData({ code: options.code || '' }); this._timer = null; this._phoneDecided = false; this._leaving = false; this._paymentId = null; this._paying = false; this._waitDelay = 500 },
+  onShow() { if (!this._leaving && !this._paying) this.scan() },
   onHide() { this.stop() }, onUnload() { this.stop() },
   stop() { if (this._timer) clearInterval(this._timer); this._timer = null },
   start() { if (!this._timer) this._timer = setInterval(() => this.poll(), 2000) },
@@ -17,11 +17,15 @@ Page({
   apply(v) {
     if (!v || this._leaving) return
     if (v.stage === 'expired') { this.stop(); this.setData({ stage: 'expired' }); return }
-    if (v.paymentId) { this.goPay(v.paymentId); return }
+    if ((v.paymentSucceeded || v.stage === 'paid') && v.paymentId) { this.goResult(v.paymentId); return }
     // 店员确认本单 0 元：顾客不用填金额和付款
     if (v.free) { this.stop(); this.setData({ stage: 'free', phonePrompt: false }); return }
     let patch = { stage: 'ready' }
-    if (!this._phoneDecided) {
+    if (v.paymentId) {
+      this._paymentId = v.paymentId
+      this._phoneDecided = true
+      patch.phonePrompt = false
+    } else if (!this._phoneDecided) {
       if (v.hasPhone) this._phoneDecided = true
       else patch.phonePrompt = true
     }
@@ -41,18 +45,73 @@ Page({
   },
   amountInput(e) { this.setData({ amount: e.detail.value }) },
   async submit() {
-    if (this.data.busy || this.data.phonePrompt) return
+    if (this.data.busy || this.data.phonePrompt || this._leaving) return
     const amount = this.data.amount
-    if (!money(amount) || Number(amount) <= 0)
+    if (!this._paymentId && (!money(amount) || Number(amount) <= 0))
       return wx.showToast({ title: '请填写正确的付款金额', icon: 'none' })
+    this._paying = true
     this.setData({ busy: true })
-    try { const v = await api.submit(this.data.code, Number(amount)); if (v.paymentId) this.goPay(v.paymentId) }
-    catch (_) {} finally { this.setData({ busy: false }) }
+    this.stop()
+    try {
+      let paymentId = this._paymentId
+      if (!paymentId) {
+        const v = await api.submit(this.data.code, Number(amount))
+        if (!v || !v.paymentId) return
+        paymentId = v.paymentId
+        this._paymentId = paymentId
+        this._phoneDecided = true
+        this.setData({ amount: String(v.totalAmount != null ? v.totalAmount : amount), locked: true, phonePrompt: false })
+        if (v.paymentSucceeded || v.stage === 'paid') { this.goResult(paymentId); return }
+      }
+      const payParams = await api.wechatPay(paymentId)
+      if (!payParams || !payParams.prepay_id) {
+        wx.showToast({ title: '支付参数为空，请重试', icon: 'none' })
+        return
+      }
+      const paid = await this._requestPayment(payParams)
+      if (!paid) return
+      await this._waitPaid()
+      this.goResult(paymentId)
+    } catch (_) {} finally {
+      this._paying = false
+      this.setData({ busy: false })
+      if (!this._leaving && this.data.stage !== 'expired' && this.data.stage !== 'free') this.start()
+    }
   },
-  goPay(id) {
+  _requestPayment(payParams) {
+    return new Promise(resolve => {
+      wx.requestPayment({
+        nonceStr: payParams.nonce,
+        package: 'prepay_id=' + payParams.prepay_id,
+        paySign: payParams.sign,
+        timeStamp: payParams.timestamp,
+        signType: 'MD5',
+        success: () => resolve(true),
+        fail: err => {
+          const msg = (err && err.errMsg) || ''
+          if (msg.indexOf('cancel') < 0) wx.showToast({ title: '支付未完成，请重试', icon: 'none' })
+          resolve(false)
+        }
+      })
+    })
+  },
+  async _waitPaid() {
+    wx.showLoading({ title: '确认支付结果...', mask: true })
+    try {
+      for (let i = 0; i < 12; i++) {
+        try {
+          const v = await api.customer(this.data.code)
+          if (v && (v.paymentSucceeded || v.stage === 'paid')) return true
+        } catch (_) {}
+        if (this._waitDelay > 0) await new Promise(r => setTimeout(r, this._waitDelay))
+      }
+      return false
+    } finally { wx.hideLoading() }
+  },
+  goResult(id) {
     if (this._leaving) return
     this._leaving = true; this.stop()
-    wx.redirectTo({ url: '/pages/order/payment_entry?paymentId=' + id + '&autoPay=1', fail: () => { this._leaving = false; this.start() } })
+    wx.redirectTo({ url: '/pages/order/payment_entry?paymentId=' + id, fail: () => { this._leaving = false; this.start() } })
   },
   retry() { this.setData({ stage: 'loading' }); this.scan() }
 })

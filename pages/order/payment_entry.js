@@ -23,8 +23,6 @@ Page({
   onLoad(options) {
     var paymentId = options.paymentId
     var that = this
-    // 从店铺接待等待页（recept_checkin）跳来时带 autoPay=1：顾客刚验证过身份，进来就直接调起支付
-    that._autoPay = options.autoPay === '1'
     that.setData({paymentId})
     if (options.q != undefined){
       var url = decodeURIComponent(options.q)
@@ -52,7 +50,7 @@ Page({
       data.getOrderFromPaymentByCustomer(that.data.paymentId, app.globalData.sessionKey).then(function (order){
         that.setData({ orderLoadFailed: false })
         that.renderData(order)
-        that._refreshIdentity()
+        if (!order || order.payStatus !== '支付成功') that._refreshIdentity()
       }).catch(function (err){
         // 散客 / sessionKey 失效 / 后端 code!=0 → 不卡死页面,走 fallback 视图让用户仍能继续支付
         // _refreshIdentity 不依赖 order,仍要拉以驱动支付按钮 + 软授权
@@ -88,13 +86,7 @@ Page({
         })
         that.setData({ identity: result })
         // 付款环节不弹头像昵称（2026-11-15 用户：不论什么情况，付款的环节都不要询问，让顾客授权昵称和头像）
-        // autoPay 只用一次：支付弹窗关掉后 onShow 会再查身份，不能再弹一遍
-        if (that._autoPay && result.status === 'direct') {
-          that._autoPay = false
-          // 租赁单不自动调起微信支付：顾客要先看清租赁商品、租赁物和押金租金，再自己点「敬请支付」（2026-11-14 用户要求）。
-          // 其它业务照旧。订单没拉到时认不出业务类型，也照旧。
-          if (!that._isRentOrder()) that.pay()
-        }
+        // 所有业务打开支付页均不自动调起微信支付，由顾客自己点「敬请支付」（2026-12-11 用户要求）。
       })
       .catch(function (err) {
         // performWebRequest 已 toast。后端拒绝时 err 是它的原话：
@@ -116,7 +108,7 @@ Page({
   },
 
   // 子组件 ConfirmPayIdentity 落库后回调，刷新本地 identity
-  // status 转 direct 时自动重拉订单后调起微信支付，让顾客「一次点击完成支付」
+  // status 转 direct 时重拉订单，由顾客手动点击「敬请支付」
   onIdentityRefreshed(e) {
     var that = this
     var result = e && e.detail && e.detail.result
@@ -126,20 +118,13 @@ Page({
       that.setData({ identity: result })
       data.getOrderFromPaymentByCustomer(that.data.paymentId, app.globalData.sessionKey).then(function (order){
         that.renderData(order)
-        // 租赁单：身份确认完也不自动支付，留给顾客自己点「敬请支付」（同 _refreshIdentity 的 autoPay 规则）
-        if (that._isRentOrder()) {
-          console.log('[payment_entry] refresh order OK, rent order: waiting for the customer to tap pay')
-          return
-        }
-        console.log('[payment_entry] refresh order OK, auto-calling pay()')
-        that.pay()
       }).catch(function (err) {
-        console.warn('[payment_entry] refresh order failed after direct, NOT auto-paying', err)
+        console.warn('[payment_entry] refresh order failed after direct', err)
         // 拉单失败不卡死用户：identity 已是 direct，wxml 会显示「敬请支付」让用户手动点重试
       })
       return
     }
-    console.log('[payment_entry] identity status !== direct, not auto-paying')
+    console.log('[payment_entry] identity status !== direct')
     that.setData({ identity: result })
   },
 
@@ -176,11 +161,6 @@ Page({
    */
   onShareAppMessage() {
 
-  },
-  // 当前已加载的订单是不是租赁单（订单没拉到时为 false）
-  _isRentOrder(){
-    var order = this.data.order
-    return !!(order && order.type == '租赁')
   },
   renderData(order){
     var that = this
@@ -307,7 +287,6 @@ Page({
   },
 
   // 实际调起微信支付的逻辑(单一入口:pay() 唯一调用方)。
-  // 拆出来保留是为了 onIdentityRefreshed 收到 status=direct 时也能自动 pay 不重复 wxml 校验。
   _doWepay(){
     var that = this
     var payment = that.data.payment
