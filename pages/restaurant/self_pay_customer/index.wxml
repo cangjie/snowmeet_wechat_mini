@@ -4,7 +4,7 @@
   <view wx:elif="{{stage === 'free'}}" class="card"><view class="title">无需支付</view><view class="hint">本单金额为 0 元，您不用付款。</view></view>
   <block wx:else>
     <view class="card"><view class="title">餐饮支付</view>
-      <block wx:if="{{stage === 'ready'}}"><view class="hint">{{locked ? '金额已确认，请继续支付。' : '请输入需要支付的餐饮总金额。'}}</view><view class="row"><text>付款金额</text><input type="digit" placeholder="请输入金额" value="{{amount}}" disabled="{{locked}}" bindinput="amountInput"/><text>元</text></view></block>
+      <block wx:if="{{stage === 'ready'}}"><view class="hint">{{hasSubmitted ? '可确认原金额支付，或修改金额后重新支付。' : '请输入需要支付的餐饮总金额。'}}</view><view class="row"><text>付款金额</text><input type="digit" placeholder="请输入金额" value="{{amount}}" disabled="{{busy}}" bindinput="amountInput"/><text>元</text></view></block>
     </view><button wx:if="{{stage === 'ready'}}" class="self-pay-btn {{busy || phonePrompt ? 'self-pay-btn--disabled' : ''}}" disabled="{{busy || phonePrompt}}" bindtap="submit">确认金额并支付</button>
   </block>
   <view wx:if="{{phonePrompt && stage !== 'expired' && stage !== 'error' && stage !== 'free'}}" class="overlay"><view class="modal"><view class="title">验证手机号</view><view class="hint">验证手机号，方便识别您的会员身份。您也可以跳过。</view><button class="self-pay-btn {{busy ? 'self-pay-btn--disabled' : ''}}" open-type="getPhoneNumber" bindgetphonenumber="phone" disabled="{{busy}}">微信手机号一键验证</button><button class="self-pay-btn self-pay-btn--secondary skip {{busy ? 'self-pay-btn--disabled' : ''}}" bindtap="skipPhone" disabled="{{busy}}">跳过</button></view></view>

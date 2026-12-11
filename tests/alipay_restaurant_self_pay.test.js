@@ -73,7 +73,7 @@ test('支付宝餐饮自助收款：已匹配会员跳过手机号授权，输�
   page.stop()
 })
 
-test('支付宝餐饮自助收款：未匹配会员弹出手机号授权，可跳过按散客支付；取消支付后重试不重复建单', async () => {
+test('支付宝餐饮自助收款：未匹配会员弹出手机号授权，可跳过按散客支付；取消后可按原金额重试或改金额重提交', async () => {
   const calls = []; let redirect = ''; let attempt = 0; let paid = false
   global.getApp = () => ({ loginPromise: Promise.resolve(), globalData: { sessionKey: 'ali-sk' } })
   global.my = {
@@ -87,9 +87,9 @@ test('支付宝餐饮自助收款：未匹配会员弹出手机号授权，可�
   }
   const page = loadAlipayPage('pages/restaurant_self_pay/index.js', {
     restaurantSelfPayScanPromise: async () => ({ stage: 'ready', hasMember: false }),
-    restaurantSelfPayCustomerStatusPromise: async () => (paid ? { stage: 'paid', paymentId: 99, paymentSucceeded: true } : { stage: 'payment', paymentId: 99, totalAmount: 12 }),
-    restaurantSelfPaySubmitPromise: async (code, amt) => { calls.push(['submit', code, amt]); return { paymentId: 99, totalAmount: amt } },
-    alipayPayByOrderPaymentPromise: async id => { calls.push(['alipayPay', id]); return { ali_trade_no: 'trade99' } }
+    restaurantSelfPayCustomerStatusPromise: async () => (paid ? { stage: 'paid', paymentId: 100, paymentSucceeded: true } : { stage: 'payment', paymentId: 99, totalAmount: 12 }),
+    restaurantSelfPaySubmitPromise: async (code, amt) => { calls.push(['submit', code, amt]); return { paymentId: amt === 12 ? 99 : 100, totalAmount: amt } },
+    alipayPayByOrderPaymentPromise: async id => { calls.push(['alipayPay', id]); return { ali_trade_no: 'trade' + id } }
   })
   page.onLoad({ code: 'rs_aguest' }); page._waitDelay = 0
   await page.scan()
@@ -99,10 +99,19 @@ test('支付宝餐饮自助收款：未匹配会员弹出手机号授权，可�
   page.amountInput({ detail: { value: '12' } })
   await page.submit()
   assert.equal(redirect, '')
-  assert.equal(page.data.locked, true)
+  assert.equal(page.data.hasSubmitted, true)
+  // 不改金额重试：复用 paymentId=99
   await page.submit()
   assert.deepEqual(calls, [['submit', 'rs_aguest', 12], ['alipayPay', 99], ['alipayPay', 99]])
   assert.equal(redirect, '/pages/payment_entry/index?paymentId=99')
+
+  // 改金额后重新提交：生成新 paymentId=100 并支付
+  redirect = ''; paid = false; attempt = 1
+  page._leaving = false
+  page.amountInput({ detail: { value: '15.5' } })
+  await page.submit()
+  assert.deepEqual(calls, [['submit', 'rs_aguest', 12], ['alipayPay', 99], ['alipayPay', 99], ['submit', 'rs_aguest', 15.5], ['alipayPay', 100]])
+  assert.equal(redirect, '/pages/payment_entry/index?paymentId=100')
   page.stop()
 })
 

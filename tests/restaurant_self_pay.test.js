@@ -78,7 +78,7 @@ test('顾客不等桌号即可输入总额并直接拉起微信支付，支付�
   assert.equal(redirect, '/pages/order/payment_entry?paymentId=18')
   page.stop()
 })
-test('顾客取消微信支付后留在原页并锁定金额，再次点击直接重试支付不重复下单', async () => {
+test('顾客取消微信支付后留在原页并默认原金额，不改金额直接重试不重复建单，改金额后重新提交支付', async () => {
   const submitted = [], wechatPayCalls = []; let redirect = ''; let attempt = 0; let paid = false
   global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
   global.wx = {
@@ -91,23 +91,35 @@ test('顾客取消微信支付后留在原页并锁定金额，再次点击直�
     }
   }
   const fake = { scan: async () => ({ stage: 'ready', hasPhone: true }),
-    customer: async () => (paid ? { stage: 'paid', paymentId: 18, paymentSucceeded: true } : { stage: 'payment', paymentId: 18, totalAmount: 25.5, paymentSucceeded: false }),
-    submit: async (code, amount) => { submitted.push([code, amount]); return { paymentId: 18, totalAmount: amount } },
+    customer: async () => (paid ? { stage: 'paid', paymentId: 19, paymentSucceeded: true } : { stage: 'payment', paymentId: 18, totalAmount: 25.5, paymentSucceeded: false }),
+    submit: async (code, amount) => { submitted.push([code, amount]); return { paymentId: amount === 25.5 ? 18 : 19, totalAmount: amount } },
     wechatPay: async id => { wechatPayCalls.push(id); return { nonce: 'n', prepay_id: 'pp', sign: 's', timestamp: '1' } } }
   const page = pageWithApi('pages/restaurant/self_pay_customer/index.js', fake)
   page.onLoad({ code: 'rs_retry' }); page._waitDelay = 0; await page.scan()
   page.amountInput({ detail: { value: '25.5' } })
   await page.submit()
   assert.equal(redirect, '')
-  assert.equal(page.data.locked, true)
+  assert.equal(page.data.hasSubmitted, true)
   assert.equal(page.data.busy, false)
+  // 不改金额直接重试：复用 paymentId=18
   await page.submit()
   assert.deepEqual(submitted, [['rs_retry', 25.5]])
   assert.deepEqual(wechatPayCalls, [18, 18])
   assert.equal(redirect, '/pages/order/payment_entry?paymentId=18')
+
+  // 改金额后重新提交：生成新 paymentId=19 并支付
+  redirect = ''; paid = false; attempt = 1
+  page._leaving = false
+  page.amountInput({ detail: { value: '30' } })
+  await page.poll()
+  assert.equal(page.data.amount, '30')
+  await page.submit()
+  assert.deepEqual(submitted, [['rs_retry', 25.5], ['rs_retry', 30]])
+  assert.deepEqual(wechatPayCalls, [18, 18, 19])
+  assert.equal(redirect, '/pages/order/payment_entry?paymentId=19')
   page.stop()
 })
-test('重扫码恢复：未支付订单留在原页锁定金额不自动拉起支付；已支付订单直接跳结果页', async () => {
+test('重扫码恢复：未支付订单留在原页默认显示上次金额且可修改，不自动拉起支付；已支付订单直接跳结果页', async () => {
   const wechatPayCalls = []; let redirect = ''; let status = { stage: 'payment', paymentId: 18, totalAmount: 30, paymentSucceeded: false }
   global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
   global.wx = { showToast() {}, redirectTo(o) { redirect = o.url } }
@@ -119,7 +131,7 @@ test('重扫码恢复：未支付订单留在原页锁定金额不自动拉起�
   page.onLoad({ code: 'rs_resume' }); await page.scan()
   assert.equal(page.data.stage, 'ready')
   assert.equal(page.data.amount, '30')
-  assert.equal(page.data.locked, true)
+  assert.equal(page.data.hasSubmitted, true)
   assert.equal(page.data.phonePrompt, false)
   assert.deepEqual(wechatPayCalls, [])
   assert.equal(redirect, '')

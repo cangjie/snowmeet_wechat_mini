@@ -13,7 +13,7 @@ Page({
     stage: '', busy: false, free: false, paymentSucceeded: false, tablesApplied: false, orderReady: false, allocationError: '',
     isTest: false, testReady: false, testBusy: false, testLocked: false, short: null },
   ...picker.methods,
-  onLoad(options) { this.setData({ id: Number(options.id) }); this._timer = null; this._editing = false; this._leaving = false; this._defaultAllocation = true; this._testRevision = 0; this._alerted = false },
+  onLoad(options) { this.setData({ id: Number(options.id) }); this._timer = null; this._editing = false; this._leaving = false; this._defaultAllocation = true; this._testRevision = 0; this._alertedKey = '' },
   onShow() { if (!this._leaving) { this.poll(); this._timer = setInterval(() => this.poll(), 2000) } },
   onHide() { this.stop() }, onUnload() { this.stop() },
   stop() { if (this._timer) clearInterval(this._timer); this._timer = null },
@@ -44,8 +44,9 @@ Page({
   },
   // 弹一次并震动。别的弹窗还开着时不抢，下一次轮询再弹
   alertShort(short) {
-    if (this._alerted || this._testPrompt || this.data.busy) return
-    this._alerted = true
+    const key = short.bill + ':' + short.amount
+    if (this._alertedKey === key || this._testPrompt || this.data.busy) return
+    this._alertedKey = key
     if (wx.vibrateLong) wx.vibrateLong()
     wx.showModal({ title: '顾客金额少于账单', showCancel: false, confirmText: '知道了', confirmColor: '#b83b32',
       content: '账单 ¥' + short.bill + '，顾客只填了 ¥' + short.amount + '，少 ¥' + short.diff + '。请当面核对。' })

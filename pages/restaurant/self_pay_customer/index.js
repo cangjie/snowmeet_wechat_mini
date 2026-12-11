@@ -2,8 +2,8 @@ const app = getApp()
 const api = require('../self_pay_api.js')
 function money(s) { return /^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(s) && Number(s) <= 10000000 }
 Page({
-  data: { code: '', stage: 'loading', amount: '', locked: false, phonePrompt: false, busy: false },
-  onLoad(options) { this.setData({ code: options.code || '' }); this._timer = null; this._phoneDecided = false; this._leaving = false; this._paymentId = null; this._paying = false; this._waitDelay = 500 },
+  data: { code: '', stage: 'loading', amount: '', hasSubmitted: false, phonePrompt: false, busy: false },
+  onLoad(options) { this.setData({ code: options.code || '' }); this._timer = null; this._phoneDecided = false; this._leaving = false; this._paymentId = null; this._submittedAmount = null; this._amountEdited = false; this._paying = false; this._waitDelay = 500 },
   onShow() { if (!this._leaving && !this._paying) this.scan() },
   onHide() { this.stop() }, onUnload() { this.stop() },
   stop() { if (this._timer) clearInterval(this._timer); this._timer = null },
@@ -29,9 +29,10 @@ Page({
       if (v.hasPhone) this._phoneDecided = true
       else patch.phonePrompt = true
     }
-    if (v.totalAmount != null && !this.data.locked) {
-      patch.amount = String(v.totalAmount)
-      patch.locked = true
+    if (v.totalAmount != null) {
+      this._submittedAmount = Number(v.totalAmount)
+      patch.hasSubmitted = true
+      if (!this._amountEdited && !this.data.amount) patch.amount = String(v.totalAmount)
     }
     this.setData(patch)
   },
@@ -43,24 +44,27 @@ Page({
     try { const v = await api.phone(this.data.code, e.detail); this._phoneDecided = true; this.setData({ phonePrompt: false }); this.apply(v) }
     catch (_) {} finally { this.setData({ busy: false }) }
   },
-  amountInput(e) { this.setData({ amount: e.detail.value }) },
+  amountInput(e) { this._amountEdited = true; this.setData({ amount: e.detail.value }) },
   async submit() {
     if (this.data.busy || this.data.phonePrompt || this._leaving) return
     const amount = this.data.amount
-    if (!this._paymentId && (!money(amount) || Number(amount) <= 0))
+    if (!money(amount) || Number(amount) <= 0)
       return wx.showToast({ title: '请填写正确的付款金额', icon: 'none' })
     this._paying = true
     this.setData({ busy: true })
     this.stop()
     try {
-      let paymentId = this._paymentId
+      const targetAmount = Number(amount)
+      let paymentId = (this._paymentId && this._submittedAmount != null && targetAmount === this._submittedAmount) ? this._paymentId : null
       if (!paymentId) {
-        const v = await api.submit(this.data.code, Number(amount))
+        const v = await api.submit(this.data.code, targetAmount)
         if (!v || !v.paymentId) return
         paymentId = v.paymentId
         this._paymentId = paymentId
+        this._submittedAmount = v.totalAmount != null ? Number(v.totalAmount) : targetAmount
+        this._amountEdited = false
         this._phoneDecided = true
-        this.setData({ amount: String(v.totalAmount != null ? v.totalAmount : amount), locked: true, phonePrompt: false })
+        this.setData({ amount: String(v.totalAmount != null ? v.totalAmount : amount), hasSubmitted: true, phonePrompt: false })
         if (v.paymentSucceeded || v.stage === 'paid') { this.goResult(paymentId); return }
       }
       const payParams = await api.wechatPay(paymentId)
