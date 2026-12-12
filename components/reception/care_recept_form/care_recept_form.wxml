@@ -196,7 +196,9 @@
                   <view wx:if="{{care._hasFreeWaxTicket}}"
                         class="rent-mode-btn {{care.free_wax === 1 ? 'rent-mode-btn--active' : ''}}"
                         catchtap="onSvcToggle" data-cidx="{{cidx}}" data-flag="free_wax">机打蜡</view>
-                  <view class="rent-mode-btn {{care.urgent === 1 ? 'rent-mode-btn--active' : ''}} {{care.summer != null ? 'rent-mode-btn--disabled' : ''}}"
+                  <!-- 立等按钮已去掉（用户 2026-12-12）。只有以前点过立等的草稿 / 未支付单回来修改时才露出来，让店员能点掉 -->
+                  <view wx:if="{{care.urgent === 1}}"
+                        class="rent-mode-btn rent-mode-btn--active {{care.summer != null ? 'rent-mode-btn--disabled' : ''}}"
                         catchtap="onSvcToggle" data-cidx="{{cidx}}" data-flag="urgent">立等</view>
                 </view>
                 <view wx:if="{{care.need_edge === 1 || care.summer != null}}" class="edge-degree-row">
