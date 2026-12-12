@@ -152,6 +152,36 @@ function diffNewCoupons(prevCoupons, nextCoupons) {
   })
 }
 
+// 会员券接口已按 canUse=true 过滤，仍在此排除转赠中及异常状态，避免误报。
+function selectExistingFoodVouchers(tickets, orderId, previousCoupons, now) {
+  const current = now || new Date()
+  const today = [current.getFullYear(), String(current.getMonth() + 1).padStart(2, '0'), String(current.getDate()).padStart(2, '0')].join('-')
+  const previousCodes = new Set((previousCoupons || []).map(c => String(c.code || '').trim()))
+  const selected = (Array.isArray(tickets) ? tickets : []).filter(function (t) {
+    if (!t || Number(t.template_id) !== 24 || Number(t.valid) !== 1 || Number(t.used) !== 0 || Number(t.is_active) !== 1 || Number(t.shared) === 1) return false
+    const code = String(t.code || '').trim()
+    if (!code) return false
+    const start = t.start_date ? String(t.start_date).slice(0, 10) : ''
+    const end = t.expire_date ? String(t.expire_date).slice(0, 10) : ''
+    if ((start && (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start > today)) ||
+        (end && (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end < today))) return false
+    // 本单刚生成、操作前不存在的券交给新赠券流程，避免异步退款重复提示。
+    return !(orderId && Number(t.order_id) === Number(orderId) && !previousCodes.has(code))
+  })
+  return normalizeGrantedCoupons(selected.map(function (t) {
+    return { templateId: 24, code: t.code, name: t.name, bizType: '餐饮', expireDate: t.expire_date,
+      hint: '顾客已有可用餐券，请提醒到多呆一会儿吧使用' }
+  })).map(function (t) { return Object.assign({}, t, { isExistingFoodVoucher: true }) })
+}
+
+function getExistingFoodVouchers(data, order, previousCoupons, sessionKey) {
+  const memberId = Number(order && order.member_id)
+  if (!memberId || !data || typeof data.getMemberTicketsPromise !== 'function') return Promise.resolve([])
+  return data.getMemberTicketsPromise(memberId, null, true, sessionKey).then(function (tickets) {
+    return selectExistingFoodVouchers(tickets, order.id, previousCoupons)
+  })
+}
+
 function summarizeGrantedCoupons(coupons) {
   if (!coupons || !coupons.length) return ''
   return coupons.map(function (c) { return c.name }).join('、')
@@ -167,5 +197,7 @@ module.exports = {
   formatFoodVoucherExpiry,
   normalizeGrantedCoupons,
   diffNewCoupons,
+  selectExistingFoodVouchers,
+  getExistingFoodVouchers,
   summarizeGrantedCoupons
 }

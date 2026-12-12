@@ -1160,6 +1160,7 @@ Page({
 
   onItemReturn(e) {
     var that = this
+    var prevCoupons = that._extractOrderCoupons(that.data.order)
     var id = e.currentTarget.dataset.id
     var ridx = parseInt(e.currentTarget.dataset.ridx)
     var ref = that._getItemRef(ridx, parseInt(e.currentTarget.dataset.iidx))
@@ -1185,7 +1186,7 @@ Page({
       complete: (res) => {
         if (!res.confirm) return
         data.setRentItemStatsPromise(id, '已归还', app.globalData.sessionKey).then(function (newRental) {
-          that.refreshStatus(newRental)
+          that.refreshStatus(newRental, function () { that._checkCouponsAfterReturn(prevCoupons) })
         })
       }
     })
@@ -1221,10 +1222,10 @@ Page({
     })
   },
 
-  refreshStatus(newRental) {
+  refreshStatus(newRental, afterData) {
     var order = this.data.order
-    if (!order || !order.rentals) { this.getData(); return }
-    if (order.benefitQuote && order.benefitQuote.mode === 'auto') { this.getData(); return }
+    if (!order || !order.rentals) { this.getData(afterData); return }
+    if (order.benefitQuote && order.benefitQuote.mode === 'auto') { this.getData(afterData); return }
     for (var i = 0; i < order.rentals.length; i++) {
       if (order.rentals[i].id == newRental.id) {
         order.rentals[i] = newRental
@@ -1232,7 +1233,7 @@ Page({
       }
     }
     order = this.renderOrder(order)
-    this.setData({ order })
+    this.setData({ order }, afterData)
   },
 
   onItemChange(e) {
@@ -1533,6 +1534,7 @@ Page({
     var that = this
     var order = that.data.order
     if (!order || !order.rentals) return
+    var prevCoupons = that._extractOrderCoupons(order)
     var targetRentals = []
     var totalCount = 0
     for (var r = 0; r < order.rentals.length; r++) {
@@ -1566,7 +1568,7 @@ Page({
         })
         chain.then(function () {
           wx.showToast({ title: '归还成功', icon: 'success' })
-          that.getData()
+          that.getData(function () { that._checkCouponsAfterReturn(prevCoupons) })
         }).catch(function () {
           wx.showToast({ title: '归还失败', icon: 'none' })
           that.getData()
@@ -1580,6 +1582,7 @@ Page({
     var ridx = parseInt(e.currentTarget.dataset.ridx)
     var order = that.data.order
     if (!order || !order.rentals || !order.rentals[ridx]) return
+    var prevCoupons = that._extractOrderCoupons(order)
     var rental = order.rentals[ridx]
     var targetItems = []
     for (var i = 0; rental.rentItems && i < rental.rentItems.length; i++) {
@@ -1603,9 +1606,9 @@ Page({
         util.performWebRequest(url, null).then(function (newRental) {
           wx.showToast({ title: '归还成功', icon: 'success' })
           if (newRental && newRental.id) {
-            that.refreshStatus(newRental)
+            that.refreshStatus(newRental, function () { that._checkCouponsAfterReturn(prevCoupons) })
           } else {
-            that.getData()
+            that.getData(function () { that._checkCouponsAfterReturn(prevCoupons) })
           }
         })
       }
@@ -2362,17 +2365,19 @@ Page({
       order.foodVoucher
     )
   },
-  _maybeNotifyGrantedCoupons(nextCoupons, prevCoupons) {
+  _maybeNotifyGrantedCoupons(nextCoupons, prevCoupons, existingCoupons, sceneTitle) {
     var candidates = foodVoucherSubscribe.diffNewCoupons(prevCoupons, nextCoupons)
     var alerted = this._alertedCouponCodes || (this._alertedCouponCodes = Object.create(null))
-    var fresh = candidates.filter(function (c) { return !alerted[c.code] })
-    if (!fresh.length) return false
+    var seen = new Set()
+    var fresh = candidates.filter(function (c) { return !alerted[c.code] && !seen.has(c.code) && seen.add(c.code) })
+    var existing = (existingCoupons || []).filter(function (c) { return !seen.has(c.code) && seen.add(c.code) })
+    if (!fresh.length && !existing.length) return false
     fresh.forEach(function (c) { alerted[c.code] = true })
     this.setData({
       couponRemindModal: {
         show: true,
-        sceneTitle: '退押金完成 · 请当面提醒顾客',
-        coupons: fresh,
+        sceneTitle: sceneTitle || '退押金完成 · 请当面提醒顾客',
+        coupons: fresh.concat(existing),
       }
     })
     return true
@@ -2391,17 +2396,29 @@ Page({
       }
     })
   },
-  _checkCouponsAfterRefund(order, prevCoupons) {
+  _checkCouponsAfterReturn(prevCoupons) {
+    var order = this.data.order
+    if (order && order._allRentalsReturned) {
+      this._checkCouponsAfterRefund(order, prevCoupons, '租赁物全部归还 · 请当面提醒顾客')
+    }
+  },
+  _checkCouponsAfterRefund(order, prevCoupons, sceneTitle) {
     if (!order) return
-    var nextCoupons = this._extractOrderCoupons(order)
-    if (this._maybeNotifyGrantedCoupons(nextCoupons, prevCoupons)) {
-      this._stopFoodVoucherPoll()
-      return
+    var that = this
+    function finish(existing) {
+      var nextCoupons = that._extractOrderCoupons(order)
+      if (that._maybeNotifyGrantedCoupons(nextCoupons, prevCoupons, existing, sceneTitle)) {
+        that._stopFoodVoucherPoll()
+        return
+      }
+      var fv = order.foodVoucher
+      if (fv && fv.pending) that._startFoodVoucherPoll(order.id, prevCoupons)
     }
-    var fv = order.foodVoucher
-    if (fv && fv.pending) {
-      this._startFoodVoucherPoll(order.id, prevCoupons)
-    }
+    foodVoucherSubscribe.getExistingFoodVouchers(data, order, prevCoupons, app.globalData.sessionKey)
+      .then(finish).catch(function () {
+        finish([])
+        wx.showToast({ title: '餐券查询失败，请手动核对', icon: 'none' })
+      })
   },
   _startFoodVoucherPoll(orderId, prevCoupons) {
     var that = this

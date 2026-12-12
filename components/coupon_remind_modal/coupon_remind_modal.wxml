@@ -13,7 +13,7 @@
         <view class="cr-card {{item.isFoodVoucher ? 'cr-card--food' : ''}}"
               wx:for="{{coupons}}" wx:key="code">
           <view class="cr-card-top">
-            <text class="cr-tag {{item.isFoodVoucher ? 'cr-tag--food' : 'cr-tag--gift'}}">{{item.isFoodVoucher ? '餐券' : '赠券'}}</text>
+            <text class="cr-tag {{item.isFoodVoucher ? 'cr-tag--food' : 'cr-tag--gift'}}">{{item.isExistingFoodVoucher ? '已有餐券' : (item.isFoodVoucher ? '新赠餐券' : '赠券')}}</text>
             <text class="cr-name">{{item.name}}</text>
           </view>
           <view class="cr-meta">
@@ -25,7 +25,7 @@
       </scroll-view>
 
       <view class="cr-callout">
-        请口头告知顾客：已赠送 {{coupons.length}} 张优惠券，打开小程序「我的 → 优惠券」即可查看使用！
+        请口头告知顾客：打开小程序「我的 → 优惠券」即可查看和使用优惠券！
       </view>
 
       <button class="cr-btn" bindtap="onConfirm">我已提醒顾客</button>

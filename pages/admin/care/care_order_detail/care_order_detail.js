@@ -151,10 +151,15 @@ Page({
       that._applyTargetCare();
       that._syncScanWithOrder();
       if (opts && opts.checkCouponsSince) {
-        that._maybeNotifyGrantedCoupons(that.data.grantedCoupons, opts.checkCouponsSince);
+        const allCoupons = (that.data.grantedCoupons || []).concat(opts.actionCoupons || []);
+        if (opts.checkExistingFoodVouchers) that._notifyAfterFinish(order, allCoupons, opts.checkCouponsSince);
+        else that._maybeNotifyGrantedCoupons(allCoupons, opts.checkCouponsSince);
       }
     }).catch((e) => {
       console.warn('load care order failed', e);
+      if (opts && opts.checkExistingFoodVouchers) {
+        that._notifyAfterFinish(that.data.order, opts.actionCoupons || [], opts.checkCouponsSince || []);
+      }
     });
   },
 
@@ -1492,8 +1497,8 @@ Page({
     data.veriCareFinishCodePromise(care.id, code, app.globalData.sessionKey, cp.isCancel, cp.reason).then((updatedCare) => {
       wx.showToast({ title: cp.isCancel ? '已取消' : '验证通过', icon: 'success' });
       if (cp.isCancel) that.setData({ 'cancelModal.show': false });
-      else that._maybeNotifyGrantedCoupons(that._extractCareCoupons(updatedCare), prevCoupons);
-      that.loadOrder({ checkCouponsSince: cp.isCancel ? null : prevCoupons });
+      that.loadOrder({ checkCouponsSince: cp.isCancel ? null : prevCoupons,
+        checkExistingFoodVouchers: !cp.isCancel, actionCoupons: that._extractCareCoupons(updatedCare) });
     }).catch(() => {});
   },
 
@@ -1515,8 +1520,8 @@ Page({
           .then((updatedCare) => {
             wx.showToast({ title: cp.isCancel ? '已取消' : '发板完成', icon: 'success' });
             if (cp.isCancel) that.setData({ 'cancelModal.show': false });
-            else that._maybeNotifyGrantedCoupons(that._extractCareCoupons(updatedCare), prevCoupons);
-            that.loadOrder({ checkCouponsSince: cp.isCancel ? null : prevCoupons });
+            that.loadOrder({ checkCouponsSince: cp.isCancel ? null : prevCoupons,
+              checkExistingFoodVouchers: !cp.isCancel, actionCoupons: that._extractCareCoupons(updatedCare) });
           }).catch(() => {});
       },
     });
@@ -1544,8 +1549,8 @@ Page({
         wx.hideLoading();
         wx.showToast({ title: cp.isCancel ? '已取消' : '拍照发板完成', icon: 'success' });
         if (cp.isCancel) that.setData({ 'cancelModal.show': false });
-        else that._maybeNotifyGrantedCoupons(that._extractCareCoupons(updatedCare), prevCoupons);
-        that.loadOrder({ checkCouponsSince: cp.isCancel ? null : prevCoupons });
+        that.loadOrder({ checkCouponsSince: cp.isCancel ? null : prevCoupons,
+          checkExistingFoodVouchers: !cp.isCancel, actionCoupons: that._extractCareCoupons(updatedCare) });
       })
       .catch(() => {
         wx.hideLoading();
@@ -1618,8 +1623,8 @@ Page({
         .then((updatedCare) => {
           wx.showToast({ title: cp.isCancel ? '已取消' : '扫码发板完成', icon: 'success' });
           if (cp.isCancel) that.setData({ 'cancelModal.show': false });
-          else that._maybeNotifyGrantedCoupons(that._extractCareCoupons(updatedCare), prevCoupons);
-          that.loadOrder({ checkCouponsSince: cp.isCancel ? null : prevCoupons });
+          that.loadOrder({ checkCouponsSince: cp.isCancel ? null : prevCoupons,
+            checkExistingFoodVouchers: !cp.isCancel, actionCoupons: that._extractCareCoupons(updatedCare) });
         }).catch(() => {});
     } else {
       this._closeScan();
@@ -1854,17 +1859,28 @@ Page({
     );
   },
 
-  _maybeNotifyGrantedCoupons(nextCoupons, prevCoupons) {
+  _notifyAfterFinish(order, nextCoupons, prevCoupons) {
+    foodVoucherSubscribe.getExistingFoodVouchers(data, order, prevCoupons, app.globalData.sessionKey)
+      .then((existing) => this._maybeNotifyGrantedCoupons(nextCoupons, prevCoupons, existing))
+      .catch(() => {
+        this._maybeNotifyGrantedCoupons(nextCoupons, prevCoupons);
+        wx.showToast({ title: '餐券查询失败，请手动核对', icon: 'none' });
+      });
+  },
+
+  _maybeNotifyGrantedCoupons(nextCoupons, prevCoupons, existingCoupons) {
     const candidates = foodVoucherSubscribe.diffNewCoupons(prevCoupons, nextCoupons);
     const alerted = this._alertedCouponCodes || (this._alertedCouponCodes = Object.create(null));
-    const fresh = candidates.filter((c) => !alerted[c.code]);
-    if (!fresh.length) return;
+    const seen = new Set();
+    const fresh = candidates.filter((c) => !alerted[c.code] && !seen.has(c.code) && seen.add(c.code));
+    const existing = (existingCoupons || []).filter((c) => !seen.has(c.code) && seen.add(c.code));
+    if (!fresh.length && !existing.length) return;
     fresh.forEach((c) => { alerted[c.code] = true; });
     this.setData({
       couponRemindModal: {
         show: true,
         sceneTitle: '发板完成 · 请当面提醒顾客',
-        coupons: fresh,
+        coupons: fresh.concat(existing),
       },
     });
   },

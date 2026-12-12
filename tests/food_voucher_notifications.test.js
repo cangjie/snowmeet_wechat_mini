@@ -332,6 +332,187 @@ test('rent_order_detail: 退押金即时发券与微信异步确认轮询均弹�
   assert.equal(page.data.couponRemindModal.show, true)
 })
 
+test('已有餐券：只选当前可用券，排除本次新发券与无效状态', () => {
+  const helper = require('../utils/food_voucher_subscribe.js')
+  const base = { template_id: 24, valid: 1, used: 0, is_active: 1, shared: 0,
+    start_date: '2026-12-01', expire_date: '2027-03-31', name: '多呆一会儿吧餐券' }
+  const items = [
+    { ...base, code: 'OLD', order_id: 3 },
+    { ...base, code: 'SAME-OLD', order_id: 50 },
+    { ...base, code: 'NEW', order_id: 50 },
+    { ...base, code: 'USED', used: 1 },
+    { ...base, code: 'INVALID', valid: 0 },
+    { ...base, code: 'EXPIRED', expire_date: '2026-12-11' },
+    { ...base, code: 'FUTURE', start_date: '2026-12-13' },
+    { ...base, code: 'TODAY', start_date: '2026-12-12', expire_date: '2026-12-12', order_id: 2 },
+    { ...base, code: 'UNACTIVE', is_active: 0 },
+    { ...base, code: 'SHARED', shared: 1 },
+    { ...base, code: 'OTHER', template_id: 16 }
+  ]
+  const out = helper.selectExistingFoodVouchers(items, 50, [{ code: 'SAME-OLD' }], new Date(2026, 11, 12))
+  assert.deepEqual(out.map(x => x.code), ['OLD', 'SAME-OLD', 'TODAY'])
+  assert.ok(out.every(x => x.isExistingFoodVoucher))
+})
+
+test('养护取板：旧餐券与本次新赠的其他券合并提醒，不误称新发餐券', async t => {
+  t.after(cleanupGlobals)
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { sessionKey: 'sk' } })
+  global.wx = { showToast() {}, showModal() {} }
+  let queries = 0
+  const gift = { templateId: 16, code: 'GIFT16', name: '老顾客券', bizType: '养护' }
+  const order = { id: 50, member_id: 3, type: '养护', cares: [], availablePayments: [], availableRefunds: [], grantedCoupons: [gift] }
+  const fakeData = {
+    veriCareFinishCodePromise() { return Promise.resolve({ id: 11, grantedCoupons: [gift] }) },
+    getOrderByStaffPromise() { return Promise.resolve(order) },
+    getMemberTicketsPromise(memberId, bizType, canUse) {
+      queries++
+      assert.equal(memberId, 3); assert.equal(canUse, true)
+      return Promise.resolve([{ template_id: 24, code: 'OLDER', member_id: 3, order_id: 44, name: '多呆餐券', valid: 1, used: 0, is_active: 1, shared: 0 }])
+    }
+  }
+  const page = loadPage('pages/admin/care/care_order_detail/care_order_detail.js', fakeData)
+  page.setData({ orderId: 50, order: { id: 50, member_id: 3 }, grantedCoupons: [], cares: [{ id: 11 }], veriCode: '123456' })
+  page.onVeriCodeConfirm({ currentTarget: { dataset: { cidx: 0 } } })
+  await settle(); await settle()
+  assert.equal(queries, 1)
+  assert.equal(page.data.couponRemindModal.show, true)
+  assert.equal(page.data.couponRemindModal.coupons.length, 2)
+  assert.equal(page.data.couponRemindModal.coupons.find(x => x.code === 'OLDER').isExistingFoodVoucher, true)
+  assert.equal(page.data.couponRemindModal.coupons.find(x => x.code === 'GIFT16').isExistingFoodVoucher, undefined)
+})
+
+test('租赁退押金：顾客已有可用餐券时也提醒店员', async t => {
+  t.after(cleanupGlobals)
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { sessionKey: 'sk', staff: { title_level: 100 } } })
+  global.wx = { showToast() {}, showLoading() {}, hideLoading() {}, showModal() {} }
+  const order = { id: 700, member_id: 3, type: '租赁', foodVoucher: { granted: false, pending: false }, grantedCoupons: [] }
+  const fakeData = {
+    refundPromise() { return Promise.resolve(order) },
+    getMemberTicketsPromise(memberId, bizType, canUse) {
+      assert.equal(memberId, 3); assert.equal(canUse, true)
+      return Promise.resolve([{ template_id: 24, code: 'OLDRENT', order_id: 90, name: '多呆餐券', valid: 1, used: 0, is_active: 1, shared: 0 }])
+    }
+  }
+  const page = loadPage('pages/admin/rent/rent_order_detail/rent_order_detail.js', fakeData)
+  t.after(() => page.onUnload())
+  page.getData = callback => { page.setData({ order }); callback() }
+  page.setData({ order })
+  page._submitRefunds([{ payment_id: 1, amount: 200, reason: '租赁退押金' }])
+  await settle(); await settle()
+  assert.equal(page.data.couponRemindModal.show, true)
+  assert.equal(page.data.couponRemindModal.coupons[0].code, 'OLDRENT')
+  assert.equal(page.data.couponRemindModal.coupons[0].isExistingFoodVoucher, true)
+})
+
+test('租赁物全部归还且无需退押金：已有可用餐券仍提醒，部分归还不提前提醒', async t => {
+  t.after(cleanupGlobals)
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { sessionKey: 'sk' } })
+  global.wx = { showToast() {}, showModal(o) { o.complete({ confirm: true }) } }
+  let queries = 0
+  const fakeData = {
+    setRentItemStatsPromise() { return Promise.resolve({ id: 4 }) },
+    getMemberTicketsPromise() {
+      queries++
+      return Promise.resolve([{ template_id: 24, code: 'EXISTING', order_id: 10, name: '多呆餐券', valid: 1, used: 0, is_active: 1, shared: 0 }])
+    }
+  }
+  const page = loadPage('pages/admin/rent/rent_order_detail/rent_order_detail.js', fakeData)
+  t.after(() => page.onUnload())
+  page.setData({ order: { id: 700, member_id: 3, _allRentalsReturned: false, grantedCoupons: [] } })
+  page._getItemRef = () => ({ rental: { rentItems: [{ id: 8, status: '已发放' }] }, item: {} })
+  page.refreshStatus = (rental, done) => { page.data.order._allRentalsReturned = false; if (done) done() }
+  page.onItemReturn({ currentTarget: { dataset: { id: 8, ridx: 0, iidx: 0 } } })
+  await settle(); await settle()
+  assert.equal(queries, 0)
+  page.refreshStatus = (rental, done) => { page.data.order._allRentalsReturned = true; if (done) done() }
+  page.onItemReturn({ currentTarget: { dataset: { id: 8, ridx: 0, iidx: 0 } } })
+  await settle(); await settle()
+  assert.equal(queries, 1)
+  assert.equal(page.data.couponRemindModal.show, true)
+  assert.equal(page.data.couponRemindModal.coupons[0].code, 'EXISTING')
+  assert.match(page.data.couponRemindModal.sceneTitle, /归还/)
+})
+
+test('订单和套餐的全部归还入口均在归还完成后提醒已有餐券', async t => {
+  t.after(cleanupGlobals)
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { sessionKey: 'sk', requestPrefix: 'https://example.test/api/' } })
+  global.wx = {
+    showToast() {},
+    showModal(o) { o.complete({ confirm: true }) },
+    request(o) { o.success({ statusCode: 200, data: { code: 0, data: { id: 4 } } }) }
+  }
+  let queries = 0
+  const fakeData = { getMemberTicketsPromise() {
+    queries++
+    return Promise.resolve([{ template_id: 24, code: 'BULKOLD', order_id: 10, valid: 1, used: 0, is_active: 1, shared: 0 }])
+  } }
+  for (const mode of ['order', 'rental']) {
+    const page = loadPage('pages/admin/rent/rent_order_detail/rent_order_detail.js', fakeData)
+    const order = { id: 700, member_id: 3, _allRentalsReturned: false, grantedCoupons: [],
+      rentals: [{ id: 4, valid: 1, rentItems: [{ id: 8, status: '已发放' }] }] }
+    page.setData({ order })
+    page.getData = cb => { order._allRentalsReturned = true; cb() }
+    page.refreshStatus = (rental, cb) => { order._allRentalsReturned = true; cb() }
+    if (mode === 'order') page.onReturnAllOrder()
+    else page.onReturnAllRental({ currentTarget: { dataset: { ridx: 0 } } })
+    await settle(); await settle()
+    assert.equal(page.data.couponRemindModal.show, true, mode)
+    assert.equal(page.data.couponRemindModal.coupons[0].code, 'BULKOLD', mode)
+    page.onUnload()
+  }
+  assert.equal(queries, 2)
+})
+
+test('养护取板的店长确认、照片和扫码入口均检查已有餐券', async t => {
+  t.after(cleanupGlobals)
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { sessionKey: 'sk' } })
+  global.wx = { showToast() {}, showLoading() {}, hideLoading() {}, showModal(o) { o.success({ confirm: true }) } }
+  let queries = 0
+  const order = { id: 50, member_id: 3, type: '养护', cares: [], availablePayments: [], availableRefunds: [], grantedCoupons: [] }
+  const fakeData = {
+    updateCareTaskStatusPromise() { return Promise.resolve({ id: 11, grantedCoupons: [] }) },
+    uploadFilePromise() { return Promise.resolve({ id: 10 }) },
+    setCarePickImagePromise() { return Promise.resolve() },
+    getOrderByStaffPromise() { return Promise.resolve(order) },
+    getMemberTicketsPromise() {
+      queries++
+      return Promise.resolve([{ template_id: 24, code: 'OLD', order_id: 9, valid: 1, used: 0, is_active: 1, shared: 0 }])
+    }
+  }
+  for (const mode of ['master', 'photo', 'scan']) {
+    const page = loadPage('pages/admin/care/care_order_detail/care_order_detail.js', fakeData)
+    page.setData({ orderId: 50, order, grantedCoupons: [], cares: [{ id: 11, _tasks: [{ id: 101, task_name: '发板' }] }] })
+    const event = { currentTarget: { dataset: { cidx: 0 } }, detail: { file: { tempFilePath: 'tmp.jpg', type: 'image' } } }
+    if (mode === 'master') page.onMasterFinish(event)
+    else if (mode === 'photo') page.onPickPhotoRead(event)
+    else { page._scan = { careId: 11 }; page._onScanResult({ stage: 'matched' }) }
+    await settle(); await settle()
+    assert.equal(page.data.couponRemindModal.show, true, mode)
+    assert.equal(page.data.couponRemindModal.coupons[0].code, 'OLD', mode)
+  }
+  assert.equal(queries, 3)
+})
+
+test('会员餐券查询失败时仍展示本次新券并提示店员人工核对', async t => {
+  t.after(cleanupGlobals)
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { sessionKey: 'sk' } })
+  const toasts = []
+  global.wx = { showToast(o) { toasts.push(o.title) }, showLoading() {}, hideLoading() {} }
+  const newCoupon = { templateId: 16, code: 'NEW16', name: '老顾客券', bizType: '养护' }
+  const order = { id: 50, member_id: 3, type: '养护', cares: [], availablePayments: [], availableRefunds: [], grantedCoupons: [newCoupon] }
+  const page = loadPage('pages/admin/care/care_order_detail/care_order_detail.js', {
+    veriCareFinishCodePromise() { return Promise.resolve({ grantedCoupons: [newCoupon] }) },
+    getOrderByStaffPromise() { return Promise.resolve(order) },
+    getMemberTicketsPromise() { return Promise.reject(new Error('offline')) }
+  })
+  page.setData({ orderId: 50, order, grantedCoupons: [], cares: [{ id: 11 }], veriCode: '123456' })
+  page.onVeriCodeConfirm({ currentTarget: { dataset: { cidx: 0 } } })
+  await settle(); await settle()
+  assert.equal(page.data.couponRemindModal.show, true)
+  assert.equal(page.data.couponRemindModal.coupons[0].code, 'NEW16')
+  assert.ok(toasts.includes('餐券查询失败，请手动核对'))
+})
+
 test('payment_entry.wxml、care_pick_verify.wxml 与店员详情页 WXML 包含提醒弹窗', () => {
   const paymentWxml = fs.readFileSync(path.join(__dirname, '../pages/order/payment_entry.wxml'), 'utf8')
   assert.match(paymentWxml, /subscribeModal\.show/)
