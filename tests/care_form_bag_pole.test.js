@@ -1,5 +1,5 @@
 // 养护开单：装备类型（双板 / 单板）右边的「含包」「含杖」两个勾选。
-//   · 二选一：点含包自动取消含杖、点含杖自动取消含包，再点一下取消，也可以都不选（不可能既含包又含杖）；
+//   · 各勾各的：可以两个都勾（用户 2026-12-12 改，原来是二选一），再点一下取消自己那个，也可以都不选；
 //   · 单板没有雪杖：选单板时含杖取消勾选并置灰、点了没用；单板可以含包；
 //   · 不影响价格（不重新计价）；勾选结果随装备一起同步给开单页（syncCare），存进 care.with_bag / care.with_pole。
 const test = require('node:test')
@@ -35,31 +35,20 @@ function setup(t, rows) {
 const flags = (form, i) => [form.data.displayCares[i || 0].with_bag === true, form.data.displayCares[i || 0].with_pole === true]
 const lastSynced = form => form.events.filter(e => e.name === 'syncCare').at(-1).detail.cares
 
-test('含包、含杖二选一：点一个自动取消另一个，再点一下取消，也可以都不选', async t => {
+test('含包、含杖各勾各的：可以都勾，再点一下只取消自己那个，也可以都不选', async t => {
   const { form } = setup(t)
   assert.deepEqual(flags(form), [false, false])
   form.onWithBagTap(tap({ cidx: 0 }))
   assert.deepEqual(flags(form), [true, false])
-  form.onWithPoleTap(tap({ cidx: 0 }))           // 含杖勾上 → 含包自动取消
+  form.onWithPoleTap(tap({ cidx: 0 }))           // 再勾含杖 → 两个都勾着
+  assert.deepEqual(flags(form), [true, true])
+  form.onWithBagTap(tap({ cidx: 0 }))            // 取消含包，含杖不动
   assert.deepEqual(flags(form), [false, true])
-  form.onWithBagTap(tap({ cidx: 0 }))            // 含包勾上 → 含杖自动取消
-  assert.deepEqual(flags(form), [true, false])
-  form.onWithBagTap(tap({ cidx: 0 }))            // 再点取消
-  assert.deepEqual(flags(form), [false, false])
-  form.onWithPoleTap(tap({ cidx: 0 }))
   form.onWithPoleTap(tap({ cidx: 0 }))
   assert.deepEqual(flags(form), [false, false])
-  await settle()
-})
-
-test('任何操作顺序下都不会既含包又含杖', async t => {
-  const { form } = setup(t)
-  const steps = ['bag', 'pole', 'pole', 'bag', 'bag', 'pole', 'bag', 'pole']
-  for (const s of steps) {
-    s === 'bag' ? form.onWithBagTap(tap({ cidx: 0 })) : form.onWithPoleTap(tap({ cidx: 0 }))
-    const [bag, pole] = flags(form)
-    assert.equal(bag && pole, false, '第 ' + s + ' 步之后既含包又含杖')
-  }
+  form.onWithPoleTap(tap({ cidx: 0 }))           // 先含杖后含包也一样
+  form.onWithBagTap(tap({ cidx: 0 }))
+  assert.deepEqual(flags(form), [true, true])
   await settle()
 })
 
@@ -74,12 +63,11 @@ test('单板没有雪杖：点含杖没用并提示；单板可以含包', async
 })
 
 test('已经勾了含杖的双板改选单板：含杖自动取消勾选（含包不受影响）', async t => {
-  const { form } = setup(t, [care({ with_pole: true })])
-  assert.deepEqual(flags(form), [false, true])
+  const { form } = setup(t, [care({ with_bag: true, with_pole: true })])
+  assert.deepEqual(flags(form), [true, true])
   form.onEquipTap(tap({ cidx: 0, equip: '单板' }))
   assert.equal(form.data.displayCares[0].equipment, '单板')
-  assert.deepEqual(flags(form), [false, false])
-  form.onWithBagTap(tap({ cidx: 0 }))
+  assert.deepEqual(flags(form), [true, false])
   form.onEquipTap(tap({ cidx: 0, equip: '双板' }))          // 换回双板：含包还在，含杖不会自己回来
   assert.deepEqual(flags(form), [true, false])
   await settle()
@@ -92,7 +80,7 @@ test('含包 / 含杖不影响价格：勾选不触发重新计价；勾选结�
   await settle()
   assert.deepEqual(prices, [])
   const synced = lastSynced(form)
-  assert.deepEqual([synced[0].with_bag, synced[0].with_pole], [false, true])
+  assert.deepEqual([synced[0].with_bag, synced[0].with_pole], [true, true])
   assert.equal(synced[1].equipment, '单板')
   assert.notEqual(synced[1].with_pole, true)
 })

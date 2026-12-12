@@ -26,14 +26,13 @@ const KIND_ICONS = {
   '单板': '/images/care/icon-snowboard.svg'
 }
 
-// 含包 / 含杖（care.with_bag / care.with_pole，开单时二选一、单板没有雪杖）：在列表里用小图标放在双板 / 单板图标下面，不写字
+// 含包 / 含杖（care.with_bag / care.with_pole，可以两个都有、单板没有雪杖）：在列表里用小图标放在双板 / 单板图标下面，不写字
 const EXTRA_ICONS = {
   bag: { key: 'bag', label: '含包', src: '/images/care/icon-bag.svg' },
   pole: { key: 'pole', label: '含杖', src: '/images/care/icon-pole.svg' }
 }
 
-// 这件装备带的是包还是杖：返回要显示的图标（顺序：包、杖）。正常数据只会有一个（二选一）；
-// 万一两个都为真（不该发生）如实都显示，不替人选一个
+// 这件装备带了包、杖中的哪些：返回要显示的图标（顺序：包、杖），两个都带就两个都显示
 function equipmentExtras(care) {
   const list = []
   if (care && care.with_bag === true) list.push(EXTRA_ICONS.bag)

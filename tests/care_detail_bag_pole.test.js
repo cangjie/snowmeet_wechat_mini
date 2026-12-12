@@ -38,6 +38,9 @@ test('装备卡的服务 chip：含包有「含包」带包图标，含杖有「
   const none = rendered(page, { with_bag: null, with_pole: null })
   assert.equal(none._chips.some(c => c.text === '含包' || c.text === '含杖'), false)
   assert.equal(none._extrasText, '')
+  const both = rendered(page, { with_bag: true, with_pole: true })
+  assert.deepEqual(both._chips.filter(c => c.text === '含包' || c.text === '含杖').map(c => c.text), ['含包', '含杖'])
+  assert.equal(both._extrasText, '雪包 雪杖')
   const board = rendered(page, { equipment: '单板', with_bag: true })
   assert.equal(board._extrasText, '雪包')
   done()
@@ -71,7 +74,7 @@ test('保存装备信息：仅提交品牌、长度、序列号、备注的修�
   assert.deepEqual([bag.with_bag, bag.with_pole], [true, false])
 
   const both = saved(page, calls, { equipment: '双板', with_bag: true, with_pole: true }, {})
-  assert.deepEqual([both.with_bag, both.with_pole], [true, false])
+  assert.deepEqual([both.with_bag, both.with_pole], [true, true])
 
   const board = saved(page, calls, { equipment: '单板', board_front: '左', with_pole: true }, {})
   assert.equal(board.board_front, '左')

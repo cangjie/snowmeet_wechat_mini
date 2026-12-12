@@ -4,7 +4,7 @@ const data = require('../../utils/data.js')
 const util = require('../../utils/util.js')
 var tsc = require("../../utils/ble_label_printer/tsc.js")
 
-// 含包 / 含杖（care.with_bag / care.with_pole，开单时二选一，单板没有雪杖）：标签上写「含包」或「含杖」，
+// 含包 / 含杖（care.with_bag / care.with_pole，可以两个都有，单板没有雪杖）：标签上写「(包)」「(杖)」或「(包+杖)」，
 // 并且只要含包或含杖，【存根】一次打两张（一张跟装备、一张跟包 / 杖）；顾客联不变，一张
 function extrasText(care) {
   var list = []
@@ -15,6 +15,73 @@ function extrasText(care) {
 function stubCopies(care) {
   return extrasText(care) != '' ? 2 : 1
 }
+// 标签上的取板日期：填了就用填的；没填按立等当天、其他次日（相对订单日期）
+function pickDates(order, care) {
+  var orderDate = new Date((order && order.biz_date) || care.create_date)
+  var pickDate = new Date(orderDate)
+  if (care.member_pick_date != null) {
+    pickDate = new Date(care.member_pick_date)
+  }
+  else if (care.urgent != 1) {
+    pickDate.setDate(pickDate.getDate() + 1)
+  }
+  return { orderDate: orderDate, pickDate: pickDate }
+}
+// 今天要取走的（内部养护没有顾客取板）
+function isPickToday(order, care) {
+  if (order && order.type === '内部养护') return false
+  return pickDates(order, care).pickDate.toDateString() === new Date().toDateString()
+}
+// 点阵字一段文字的宽度（点）：中文占整格，西文半格
+function textWidth(str, size) {
+  return str.split('').reduce(function (w, c) { return w + (c.charCodeAt(0) > 255 ? size : size / 2) }, 0)
+}
+// 纸张实际打得到的右边界（点）。标签标称 75mm = 600 点，但靠右打不下（用户 2026-12-12 实打）；
+// 原版订单日期一直印到 540 点，以它为限
+var LABEL_RIGHT = 540
+// 按最大宽度折行；行数用完还有字时，最后一行截短、以「…」收尾
+function wrapText(str, size, maxWidth, maxLines) {
+  var lines = ['']
+  var chars = str.split('')
+  for (var i = 0; i < chars.length; i++) {
+    var line = lines[lines.length - 1]
+    if (textWidth(line + chars[i], size) <= maxWidth) {
+      lines[lines.length - 1] = line + chars[i]
+    } else if (lines.length < maxLines) {
+      lines.push(chars[i])
+    } else {
+      while (textWidth(line + '…', size) > maxWidth) line = line.slice(0, -1)
+      lines[lines.length - 1] = line + '…'
+      break
+    }
+  }
+  return lines
+}
+// 标签上只印英文品牌（用户 2026-12-12）：「Salomon/萨洛蒙」→「Salomon」；只有中文名、斜杠后不是中文的照印
+function brandOnLabel(brand) {
+  var m = /^(.+?)\/[^\/]*[一-鿿]/.exec(brand)
+  return m ? m[1] : brand
+}
+// 取板日期的候选字号 [字体, 点阵宽, 横向倍数]，由大到小；高度一律放大一倍
+var PICK_SIZES = [['TSS32.BF2', 32, 2], ['TSS24.BF2', 24, 2], ['TSS32.BF2', 32, 1], ['TSS24.BF2', 24, 1]]
+// 取板日期靠右贴边，取不压左边姓名 / 手机号的最大字号。
+// font 是 TSS24.BF2 的打印机（Printer_ 开头）只用 24 点字
+function fitPickDate(pickText, leftEnd, font) {
+  var sizes = PICK_SIZES.filter(function (s) { return font != 'TSS24.BF2' || s[1] == 24 })
+  var pick
+  for (var i = 0; i < sizes.length; i++) {
+    pick = { font: sizes[i][0], size: sizes[i][1], xm: sizes[i][2],
+      x: LABEL_RIGHT - textWidth(pickText, sizes[i][1]) * sizes[i][2] - 2 }
+    if (pick.x >= leftEnd + 8) break
+  }
+  return pick
+}
+// 只比日期、不比钟点
+function dayNumber(date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
+}
+// 蓝牙连接超时（毫秒）：不给超时时部分手机连不上会一直没有回调，就换不到下一台
+var CONNECT_TIMEOUT_MS = 8000
 Component({
 
   /**
@@ -123,8 +190,7 @@ Component({
             })
             return
           }
-          that.data.connectingIndex = that.getDefaultPrinterIndex()
-          that.connectDevice()
+          that.autoConnect()
           console.log('get ble list', availablePrinters)
         }).catch(function (exp) {
           console.log('get ble list failed', exp)
@@ -133,6 +199,7 @@ Component({
     },
     detached() {
       var that = this
+      that.stopAutoConnect()
       if (that._onBLEStateChange && wx.offBLEConnectionStateChange) {
         wx.offBLEConnectionStateChange(that._onBLEStateChange)
       }
@@ -199,30 +266,54 @@ Component({
       }
       printerList[connectingIndex].status = '连接中'
       that.setData({ availablePrinters: printerList })
-      util.connectBLEPromise(printerList[connectingIndex].deviceId).then(function (device) {
+      // 记住这次连的是哪一台：途中店员可能改点别的，结果回来时不能记到那一台上
+      var index = connectingIndex
+      util.connectBLEPromise(printerList[index].deviceId, CONNECT_TIMEOUT_MS).then(function (device) {
         console.log('device connect', device)
         var printers = that.data.availablePrinters
-        var printer = printers[that.data.connectingIndex]
+        var printer = printers[index]
         printer.connected = true
         printer.status = '已连接'
         that.setData({ ready: true, currentDevice: device, availablePrinters: printers, ready: true })
       }).catch(function () {
         var printers = that.data.availablePrinters
-        var connectingIndex = that.data.connectingIndex
-        if (!isNaN(connectingIndex) && connectingIndex != null) {
-          var printer = printers[connectingIndex]
-          printer.status = '连接失败'
-          that.setData({ availablePrinters: printers })
-          wx.closeBLEConnection({
-            deviceId: printer.deviceId,
-          })
+        var printer = printers[index]
+        printer.status = '连接失败'
+        that.setData({ availablePrinters: printers })
+        wx.closeBLEConnection({
+          deviceId: printer.deviceId,
+        })
+        // 自动连接的那一台失败了才换下一台；店员手动操作过就不再接手
+        if (that._autoIndex === index) {
+          that.connectNextAuto()
         }
-        /*
-        connectingIndex++
-        that.data.connectingIndex = connectingIndex
-        that.connectDevice()
-        */
       })
+    },
+    // 打开弹窗后的自动连接。今日取板：先连红色那台，连不上再依次换别的（红色的排前面，
+    // 用户 2026-12-12 要求）；其余只连默认那台，和原来一样
+    autoConnect() {
+      var that = this
+      var first = that.getDefaultPrinterIndex()
+      var rest = []
+      if (isPickToday(that.properties.order, that.properties.care)) {
+        var printers = that.data.availablePrinters
+        var others = printers.map(function (p, i) { return i }).filter(function (i) { return i != first })
+        var isRed = function (i) { return printers[i].printer.color == 'red' }
+        rest = others.filter(isRed).concat(others.filter(function (i) { return !isRed(i) }))
+      }
+      that._autoQueue = [first].concat(rest)
+      that.connectNextAuto()
+    },
+    connectNextAuto() {
+      var queue = this._autoQueue
+      if (!queue || queue.length == 0) return
+      this._autoIndex = queue.shift()
+      this.data.connectingIndex = this._autoIndex
+      this.connectDevice()
+    },
+    stopAutoConnect() {
+      this._autoQueue = null
+      this._autoIndex = null
     },
     getCommand(labelType) {
       var that = this
@@ -233,7 +324,7 @@ Component({
       if (printer.printer.name.indexOf('Printer_')>=0){
         font = 'TSS24.BF2'
       }
-      var brand = care.brand == null ? '未填' : care.brand
+      var brand = care.brand == null ? '未填' : brandOnLabel(care.brand)
       var orderNum = care.task_flow_code
       var name = care.customerName == null ? '' : care.customerName
       var cell = care.customerCell == null ? '' : care.customerCell
@@ -257,58 +348,81 @@ Component({
       var more = care.repair_more ? care.repair_more : ''
       var memo = care.repair_memo ? care.repair_memo : ''
       var extras = extrasText(care)
-      var orderDate = new Date(that.properties.order.biz_date || care.create_date)
+      var dates = pickDates(that.properties.order, care)
+      var orderDate = dates.orderDate
       var orderDateStr = (orderDate.getMonth() + 1).toString() + '-' + orderDate.getDate().toString()
       var urgent = false
       if (care.urgent == 1) {
         urgent = true
       }
-      var pickDate = new Date(orderDate)
-      if (care.member_pick_date != null) {
-        pickDate = new Date(care.member_pick_date)
-      }
-      else {
-        if (!urgent) {
-          pickDate.setDate(pickDate.getDate() + 1)
-        }
-      }
+      var pickDate = dates.pickDate
       var pickDateStr = (pickDate.getMonth() + 1).toString() + '-' + pickDate.getDate().toString()
       var scale = care.scale ? care.scale : '未填'
-      var pickDays = (Date.UTC(pickDate.getFullYear(), pickDate.getMonth(), pickDate.getDate())
-        - Date.UTC(orderDate.getFullYear(), orderDate.getMonth(), orderDate.getDate())) / 86400000
-      var pickDateTitle = pickDays == 0 ? '当日' : (pickDays == 1 ? '次日' : '多日')
       var command = tsc.jpPrinter.createNew()
       command.setCls()//清除缓冲区，防止下一个没生效
       command.setSize(75, 50)//设置标签大小，单位mm.具体参数请用尺子量一下
       command.setGap(4)//设置两个标签之间的间隙，单位mm.具体参数请用尺子量一下
       command.setCls()//清除缓冲区
-      command.setText(20, 20, font, 0, 1, 1, labelType + ' ' + (urgent ? '(急)' : '') + orderNum)
-      command.setText(20, 20 + 40, font, 0, 1, 1, internal ? ('装备编号：' + (care.serials || '')) : (maskedName + " " + maskedCell))
-      command.setText(20, 20 + 40 + 40, font, 0, 1, 1, type + "：" + brand + " 长度：" + scale)
-      if (extras != '') {
-        // 含包 / 含杖：标在右上角（订单号、姓名手机号右边的空位，二维码上方），只有一个时放大一倍更醒目
-        command.setText(420, 45, font, 0, extras.length > 2 ? 1 : 2, extras.length > 2 ? 1 : 2, extras)
+      // 版面（用户 2026-12-12）：右上角取板日期，二维码上头订单日期，含包 / 含杖跟在装备名称后面。
+      // 标签 600×400 点，右边只能打到 LABEL_RIGHT，最下面一行到 382
+      var fontSize = font == 'TSS24.BF2' ? 24 : 32
+      var pickText = ''
+      if (!internal) {
+        // 「今日 / 明日」按打印当天算
+        var daysToPick = dayNumber(pickDate) - dayNumber(new Date())
+        pickText = daysToPick == 0 ? '今日(' + pickDateStr + ')'
+          : (daysToPick == 1 ? '明日(' + pickDateStr + ')' : pickDateStr)
       }
+      // 第一行：【存根】/【客户联】+ 任务编号
+      command.setText(20, 20, font, 0, 1, 1, labelType + ' ' + (urgent ? '(急)' : '') + orderNum)
+      // 姓名、手机号分两行（用户 2026-12-12），右边空出来印取板日期
+      var nameLine = internal ? ('装备编号：' + (care.serials || '')) : String(maskedName)
+      var cellLine = internal ? '' : String(maskedCell)
+      if (nameLine != '') command.setText(20, 62, font, 0, 1, 1, nameLine)
+      if (cellLine != '') command.setText(20, 98, font, 0, 1, 1, cellLine)
+      if (pickText != '') {
+        var pick = fitPickDate(pickText, 20 + Math.max(textWidth(nameLine, fontSize), textWidth(cellLine, fontSize)), font)
+        // 右上角、横竖都放大；点阵字体没有加粗指令，错开 2 点再印一遍
+        command.setText(pick.x, 97 - pick.size, pick.font, 0, pick.xm, 2, pickText)
+        command.setText(pick.x + 2, 97 - pick.size, pick.font, 0, pick.xm, 2, pickText)
+      }
+      // 装备那一行「双板 Salomon - 170」，带包 / 杖时后面加「(包)」「(杖)」，都带写「(包+杖)」（用户 2026-12-12）；
+      // 整行原字号打不下时改小一号
+      var equipText = type + ' ' + brand + ' - ' + scale + (extras != '' ? ' (' + extras.replace(/含/g, '').replace(' ', '+') + ')' : '')
+      command.setText(20, 138, 20 + textWidth(equipText, fontSize) <= LABEL_RIGHT ? font : 'TSS24.BF2', 0, 1, 1, equipText)
+      // 订单日期：二维码正上方居中
+      var orderDateLabel = "订单日期：" + orderDateStr
+      command.setText(434 - textWidth(orderDateLabel, 24) / 2, 176, "TSS24.BF2", 0, 1, 1, orderDateLabel)
       if (edge.toString() == '1') {
-        command.setText(20, 20 + 40 + 40 + 55, font, 0, 1, 1, "修刃 " + degree + "：")
+        command.setText(20, 184, font, 0, 1, 1, "修刃 " + degree + "：")
       }
       else if (summer){
-        command.setText(20, 20 + 40 + 40 + 55, font, 0, 1, 1, "非雪季养护 " + degree + "：")
+        command.setText(20, 184, font, 0, 1, 1, "非雪季养护 " + degree + "：")
       }
       if (more != '') {
-        command.setText(300, 20 + 40 + 40 + 55, font, 0, 1, 1, "其他：" + more)
+        command.setText(200, 224, font, 0, 1, 1, "其他：" + more)
       }
       if (memo != undefined && memo != '') {
-        command.setText(200, 20 + 40 + 40 + 55 + 35, font, 0, 1, 1, "注：" + memo)
+        var memoText = "注：" + memo
+        var memoMaxWidth = 360 - 16 - 20 // 二维码在 x=360，左边留 4 格白边
+        if (textWidth(memoText, fontSize) <= memoMaxWidth) {
+          command.setText(20, 305, font, 0, 1, 1, memoText)
+        }
+        else {
+          // 一行放不下：改小字分两行（用户 2026-12-12），还放不下的在第二行末尾用「…」
+          wrapText(memoText, 24, memoMaxWidth, 2).forEach(function (line, i) {
+            command.setText(20, 300 + i * 25, "TSS24.BF2", 0, 1, 1, line)
+          })
+        }
       }
       if (candle.toString() == '1' || care.maintain_board == 1) {
         // 养板与热蜡同一类业务、互斥：养板那行写「养板：」，其余照旧
-        command.setText(20, 20 + 40 + 40 + 55 + 55, font, 0, 1, 1, care.maintain_board == 1 ? "养板：" : "热打蜡：")
+        command.setText(20, 224, font, 0, 1, 1, care.maintain_board == 1 ? "养板：" : "热打蜡：")
         // 热蜡 / 养板后二选一：刮蜡（做刮蜡工序）/ 封板（不刮蜡，取板后赠开板刮蜡券）
-        command.setText(20, 20 + 40 + 40 + 55 + 55 + 55, font, 0, 1, 1, care.seal_board == 1 ? "封板（不刮蜡）" : "刮蜡：")
+        command.setText(20, 264, font, 0, 1, 1, care.seal_board == 1 ? "封板（不刮蜡）" : "刮蜡：")
       }
       else if (care.free_wax == 1){
-        command.setText(20, 20 + 40 + 40 + 55 + 55, font, 0, 1, 1, "机打蜡：")
+        command.setText(20, 224, font, 0, 1, 1, "机打蜡：")
       }
       var orderInfoStr = ''
       var priceStr = ''
@@ -325,18 +439,16 @@ Component({
         orderInfoStr = that.data.order.code
         priceStr = '金额：' + parseFloat(that.data.order.paidAmount).toFixed(2)
       }
-      command.setText(290, 20 + 40 + 40 + 55 + 55 + 55 + 50, "TSS24.BF2", 0, 1, 1, orderInfoStr)
-      command.setText(20, 20 + 40 + 40 + 55 + 55 + 55 + 50, font, 0, 1, 1, priceStr)
-      if (!internal) command.setText(20, 350, font, 0, 1, 1, "取板 " + pickDateTitle + " " + pickDateStr)
-      command.setText(300, 350, font, 0, 1, 1, "订单日期：" + orderDateStr)
+      if (priceStr != '') {
+        command.setText(20, 350, font, 0, 1, 1, priceStr)
+      }
+      command.setText(290, 358, "TSS24.BF2", 0, 1, 1, orderInfoStr)
       // 二维码使用短链接 care_order_detail，由公众平台扫码规则映射到新版养护详情页。
       // 小程序页面路径与二维码链接路径分别配置，已打印标签保留原链接。
-      // 2026-07-21 cellWidth 3→4（放大二维码，跟食材过期提醒标签同一次调优诉求）+ x 从 400 左移到 360，
-      // 留够右侧安全边距防止在 75mm 标签宽度上出边被裁——见 x=300 处"其他："/"注："两个可选文本字段
-      // 与二维码共享同一竖向区间（y≈150-190），若这两个字段实际内容较长，理论上仍可能与放大后的二维码
-      // 左边缘重叠，需要下一批真机打印时留意实际效果
+      // 每格 4 点、版本 5 共 37 格 = 148 点见方：x 360~508、y 206~354。上面是订单日期，
+      // x 取 360 是给右侧留安全边距，避免在 75mm 标签上被裁
       var qrCodeText = 'https://mini.snowmeet.top/mapp/admin/care/care_order_detail?orderId=' + that.data.order.id.toString() + '&careId=' + care.id.toString()
-      command.setQrcode(360, 20 + 40 + 65 + 25, "L", 4, "M", qrCodeText)
+      command.setQrcode(360, 206, "L", 4, "M", qrCodeText)
       command.setPagePrint()
       return command.getData()
     },
@@ -529,6 +641,7 @@ Component({
     },
     disconnectDevice(e) {
       var that = this
+      that.stopAutoConnect()
       var id = e.currentTarget.id
       that.data.connectingIndex = parseInt(id)
       var printers = that.data.availablePrinters
@@ -545,6 +658,7 @@ Component({
     },
     connectDeviceManual(e) {
       var that = this
+      that.stopAutoConnect()
       var id = e.currentTarget.id
       var connectingIndex = that.data.connectingIndex
       if (!isNaN(connectingIndex) && connectingIndex != null) {
@@ -576,27 +690,27 @@ Component({
       var that = this
       var printers = that.data.availablePrinters
       var care = that.properties.care
-      var index = 0
-      if (care.free_wax == 1 || care.urgent == 1) {
+      // 同一颜色有多台时取最后一台（原有行为）；没有返回 -1
+      var lastOf = function (color) {
+        var found = -1
         for (var i = 0; i < printers.length; i++) {
-          var printer = printers[i]
-          if (printer.printer.color == 'red') {
-            index = i
+          if (printers[i].printer.color == color) {
+            found = i
           }
         }
+        return found
       }
-      else if (care.entertain || care.warranty) {
-        for (var i = 0; i < printers.length; i++) {
-          var printer = printers[i]
-          if (printer.printer.color == 'yellow') {
-            index = i
-          }
-        }
+      var rush = care.free_wax == 1 || care.urgent == 1
+      var index = -1
+      // 今日取板、立等、免费打蜡用红色
+      if (rush || isPickToday(that.properties.order, care)) {
+        index = lastOf('red')
       }
-      else {
-        index = 0
+      // 招待、质保用黄色（今日取板但附近没有红色时也还是黄色）
+      if (index < 0 && !rush && (care.entertain || care.warranty)) {
+        index = lastOf('yellow')
       }
-      return index
+      return index < 0 ? 0 : index
     },
     redayToPrint(e){
       var that = this

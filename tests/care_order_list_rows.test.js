@@ -1257,7 +1257,7 @@ test('含包 / 含杖的装备：行上带对应的小图标（图标文件真�
   }
 })
 
-test('包和杖二选一：数据里万一两个都为真（不该发生），如实两个都显示，不替人选；只有真值才显示（0 / 字符串不算）', () => {
+test('包和杖都带时两个图标都显示；只有真值才显示（0 / 字符串不算）', () => {
   assert.deepEqual(rows.equipmentExtras({ with_bag: true, with_pole: true }).map(e => e.key), ['bag', 'pole'])
   assert.deepEqual(rows.equipmentExtras({ with_bag: 1, with_pole: 'true' }), [])
   assert.deepEqual(rows.equipmentExtras(null), [])

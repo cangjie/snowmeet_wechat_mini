@@ -137,7 +137,7 @@ function blankCare() {
     serials: null,
     boot_length: null,
     with_pole: null,   // 含杖（单板没有）
-    with_bag: null,    // 含包（2026-11-14）；与含杖二选一
+    with_bag: null,    // 含包（2026-11-14）；可以和含杖都勾
     need_edge: 0,
     edge_degree: null,
     need_wax: 0,
@@ -978,16 +978,12 @@ Component({
         this._maybePromptEquipEditChoice(cidx, 'serials', prevSerial, nextSerial, prevDiffSerial);
       }
     },
-    // 含包 / 含杖二选一：点「含包」勾上时自动取消「含杖」，再点一下取消；不影响价格，所以不重新计价
+    // 含包 / 含杖各勾各的，可以都勾（用户 2026-12-12 改，原来是二选一），再点一下取消；不影响价格，所以不重新计价
     onWithBagTap(e) {
       const cidx = Number(e.currentTarget.dataset.cidx);
-      this._mutate(cidx, (c) => {
-        const on = !c.with_bag;
-        c.with_bag = on;
-        if (on) c.with_pole = false;
-      }, true, false);
+      this._mutate(cidx, (c) => { c.with_bag = !c.with_bag; }, true, false);
     },
-    // 点「含杖」勾上时自动取消「含包」；单板没有雪杖，点了没用（按钮已置灰）
+    // 单板没有雪杖，点「含杖」没用（按钮已置灰）
     onWithPoleTap(e) {
       const cidx = Number(e.currentTarget.dataset.cidx);
       const cur = this.data.displayCares[cidx];
@@ -995,11 +991,7 @@ Component({
         wx.showToast({ title: '单板没有雪杖', icon: 'none' });
         return;
       }
-      this._mutate(cidx, (c) => {
-        const on = !c.with_pole;
-        c.with_pole = on;
-        if (on) c.with_bag = false;
-      }, true, false);
+      this._mutate(cidx, (c) => { c.with_pole = !c.with_pole; }, true, false);
     },
     /* ---------- 会员装备选择弹层：会员 + 名下有同类型装备时弹出 ---------- */
     _maybeShowHistory(cidx, equip) {

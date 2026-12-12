@@ -406,10 +406,12 @@ const connectBLEDevicePromise = function (deviceId) {
   })
 }
 */
-const connectBLEPromise = function (deviceId) {
+const connectBLEPromise = function (deviceId, timeout) {
   return new Promise(function (resolve, reject) {
     wx.createBLEConnection({
       deviceId: deviceId,
+      // timeout 不传时 createBLEConnection 不会超时
+      ...(timeout ? { timeout: timeout } : {}),
       success: (res) => {
         console.log('connect ble device', res)
         var device = res
@@ -423,7 +425,7 @@ const connectBLEPromise = function (deviceId) {
             getPrinterCharacteristicsPromise(device).then(function (device) {
               console.log('find service', device)
               resolve(device)
-            })
+            }).catch(reject)
           },
           fail: () => {
             reject()

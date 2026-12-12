@@ -357,7 +357,7 @@ Page({
     if (care.repair_memo) chips.push({ text: '维修:' + care.repair_memo, cls: 'chip-outline' });
     if (care.entertain) chips.push({ text: '招待', cls: 'chip-outline' });
     if (care.warranty) chips.push({ text: '质保', cls: 'chip-outline' });
-    // 含包 / 含杖（开单时二选一，单板没有雪杖）：带小图标的 chip，和订单列表里装备图标下面的小图标同一套
+    // 含包 / 含杖（可以两个都有，单板没有雪杖）：带小图标的 chip，和订单列表里装备图标下面的小图标同一套
     careOrderRows.equipmentExtras(care).forEach((ex) => {
       chips.push({ text: ex.label, cls: 'chip-extra chip-extra--' + ex.key, icon: ex.src });
     });
@@ -1767,7 +1767,7 @@ Page({
       : (care.serials || '');
     // bool 字段 coerce，不发 null（后端非可空 bool，null 反序列化 400）
     payload.with_bag = !!raw.with_bag;
-    payload.with_pole = !!raw.with_pole && raw.equipment !== '单板' && !payload.with_bag;
+    payload.with_pole = !!raw.with_pole && raw.equipment !== '单板';
     payload.entertain = !!raw.entertain;
     payload.warranty = !!raw.warranty;
     payload.use_card = !!raw.use_card;
