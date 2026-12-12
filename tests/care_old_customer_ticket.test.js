@@ -35,6 +35,156 @@ function setup(t, fetch, cares = [care(1)], calculate, cards = []) {
   return { form, prices, requests, cardRequests };
 }
 
+test('已有老顾客券不足时为另一件装备补发并自动选择，按优惠价结算', async t => {
+  const tickets = [ticket('ORIGINAL', '2027-01-01')];
+  const { form } = setup(t, async () => tickets.slice(), [care(1, { timeStamp: 1 }), care(2, { timeStamp: 2 })]);
+  let grants = 0;
+  form.selectOwnerComponent = () => ({ _supplementOldCustomerCoupon: async identity => {
+    assert.equal(identity.timeStamp, 2);
+    grants++;
+    const extra = ticket('SUPPLEMENT', '2027-01-01');
+    tickets.push(extra);
+    return extra;
+  } });
+  form._refreshCares();
+  await settle(); await settle();
+  await form.waitForPrices();
+  assert.equal(grants, 1);
+  assert.deepEqual(form.data.displayCares.map(c => c.ticket_code), ['ORIGINAL', 'SUPPLEMENT']);
+  assert.equal(form.data.displayCares[1].discount, 20);
+});
+
+test('补券响应先于组件收到草稿回填时，保留服务器的装备和订单ID', async t => {
+  const tickets = [ticket('ORIGINAL', '2027-01-01')];
+  const { form } = setup(t, async () => tickets.slice(), [care(1, { timeStamp: 1 }), care(0, { timeStamp: 2 })]);
+  form.selectOwnerComponent = () => ({ _supplementOldCustomerCoupon: async () => {
+    const extra = { ...ticket('SUPPLEMENT', '2027-01-01'), _careId: 302, _orderId: 9 };
+    tickets.push(extra); return extra;
+  } });
+  form._refreshCares();
+  for (let i = 0; i < 4; i++) await settle();
+  await form.waitForPrices();
+  assert.equal(form.data.displayCares[1].ticket_code, 'SUPPLEMENT');
+  assert.equal(form.data.displayCares[1].id, 302);
+  assert.equal(form.data.displayCares[1].order_id, 9);
+});
+
+test('取不到宿主组件时，使用当前养护开单页面补券', async t => {
+  const oldPages = global.getCurrentPages;
+  t.after(() => { global.getCurrentPages = oldPages; });
+  const tickets = [ticket('ORIGINAL', '2027-01-01')];
+  const { form } = setup(t, async () => tickets.slice(), [care(1, { timeStamp: 1 }), care(2, { timeStamp: 2 })]);
+  global.getCurrentPages = () => [{ route: 'pages/admin/reception/recept_new', _supplementOldCustomerCoupon: async () => {
+    const extra = ticket('SUPPLEMENT', '2027-01-01'); tickets.push(extra); return extra;
+  } }];
+  form._refreshCares();
+  for (let i = 0; i < 4; i++) await settle();
+  await form.waitForPrices();
+  assert.equal(form.data.displayCares[1].ticket_code, 'SUPPLEMENT');
+});
+
+test('三件装备仅有一张老顾客券时逐件补足且不重复发券', async t => {
+  const tickets = [ticket('ORIGINAL', '2027-01-01')];
+  const { form } = setup(t, async () => tickets.slice(), [care(1, { timeStamp: 1 }), care(2, { timeStamp: 2 }), care(3, { timeStamp: 3 })]);
+  let grants = 0;
+  form.selectOwnerComponent = () => ({ _supplementOldCustomerCoupon: async () => {
+    const extra = ticket('SUPPLEMENT' + (++grants), '2027-01-01'); tickets.push(extra); return extra;
+  } });
+  form._refreshCares();
+  for (let i = 0; i < 8; i++) await settle();
+  await form.waitForPrices();
+  assert.equal(grants, 2);
+  assert.equal(new Set(form.data.displayCares.map(c => c.ticket_code)).size, 3);
+});
+
+test('前一件装备的手动减免更高时，仍为后面可享优惠的装备补券', async t => {
+  const tickets = [ticket('ORIGINAL', '2027-01-01')];
+  const { form } = setup(t, async () => tickets.slice(), [care(1, { timeStamp: 1, ticket_code: 'ORIGINAL' }),
+    care(2, { timeStamp: 2, discount: 30 }), care(3, { timeStamp: 3 })]);
+  form.selectOwnerComponent = () => ({ _supplementOldCustomerCoupon: async identity => {
+    assert.equal(identity.timeStamp, 3);
+    const extra = ticket('SUPPLEMENT', '2027-01-01'); tickets.push(extra); return extra;
+  } });
+  form._refreshCares();
+  for (let i = 0; i < 4; i++) await settle();
+  await form.waitForPrices();
+  assert.equal(form.data.displayCares[1].ticket_code || null, null);
+  assert.equal(form.data.displayCares[2].ticket_code, 'SUPPLEMENT');
+});
+
+test('新加装备优惠更高时，仍为新装备补券并选中', async t => {
+  const tickets = [ticket('ORIGINAL', '2027-01-01')];
+  const { form } = setup(t, async () => tickets.slice(), [care(1, { timeStamp: 1, need_wax: 0 }), care(2, { timeStamp: 2 })],
+    async req => ({ care: { ...req.care, common_charge: 100,
+      discount: req.care.ticket_code ? (req.care.need_wax ? 30 : 20) : 0 } }));
+  form.selectOwnerComponent = () => ({ _supplementOldCustomerCoupon: async identity => {
+    assert.equal(identity.timeStamp, 2);
+    const extra = { ...ticket('SUPPLEMENT', '2027-01-01'), create_memo: '养护开单补发老顾客券:2' }; tickets.push(extra); return extra;
+  } });
+  form._refreshCares();
+  for (let i = 0; i < 5; i++) await settle();
+  await form.waitForPrices();
+  assert.deepEqual(form.data.displayCares.map(c => c.ticket_code), ['ORIGINAL', 'SUPPLEMENT']);
+});
+
+test('原装备已取消选中补发券后，保留的券可用于另一件装备', async t => {
+  const kept = { ...ticket('SUPPLEMENT', '2027-01-01'), create_memo: '养护开单补发老顾客券:1' };
+  const { form } = setup(t, async () => [kept], [care(1, { timeStamp: 1 }), care(2, { timeStamp: 2 })]);
+  form._refreshCares();
+  form._applyTicketSelection(0, null, null);
+  await settle(); await settle();
+  assert.equal(form.data.displayCares[0].ticket_code, null);
+  assert.equal(form.data.displayCares[1].ticket_code, 'SUPPLEMENT');
+});
+
+test('删除装备后，待后台确认的券不会被其他装备抢先自动选中', async t => {
+  const oldWx = global.wx;
+  global.wx = { showModal: o => o.success({ confirm: true }), showToast: () => {} };
+  t.after(() => { global.wx = oldWx; });
+  const tickets = [ticket('ORIGINAL', '2027-01-01'),
+    { ...ticket('SUPPLEMENT', '2027-01-01'), create_memo: '养护开单补发老顾客券:2' }];
+  const { form } = setup(t, async () => tickets.slice(), [care(1, { ticket_code: 'ORIGINAL' }),
+    care(2, { ticket_code: 'SUPPLEMENT' }), care(3)]);
+  form._refreshCares(); await settle();
+  form.onDeleteCare({ currentTarget: { dataset: { idx: 1 } } });
+  await settle(); await settle();
+  assert.equal(form.data.displayCares[1].ticket_code || null, null);
+  form.onTicketTap({ currentTarget: { dataset: { cidx: 1 } } });
+  assert.ok(form.data.ticketPopup.disabledCodes.includes('SUPPLEMENT'));
+  form.data.ticketPopup.show = false;
+  tickets.splice(1, 1);
+  form.releaseRemovedCareCoupons(['SUPPLEMENT']);
+  await settle();
+  assert.equal(form.data.displayCares[1].ticket_code || null, null);
+});
+
+test('删除装备所选的是顾客原有券时，保存后该券仍可分配给剩余装备', async t => {
+  const oldWx = global.wx;
+  global.wx = { showModal: o => o.success({ confirm: true }), showToast: () => {} };
+  t.after(() => { global.wx = oldWx; });
+  const { form } = setup(t, async () => [ticket('ORIGINAL', '2027-01-01')], [care(1, { ticket_code: 'ORIGINAL' }), care(2)]);
+  form._refreshCares(); await settle();
+  form.onDeleteCare({ currentTarget: { dataset: { idx: 0 } } });
+  await settle();
+  assert.equal(form.data.displayCares[0].ticket_code || null, null);
+  form.releaseRemovedCareCoupons(['ORIGINAL']);
+  await settle(); await settle();
+  assert.equal(form.data.displayCares[0].ticket_code, 'ORIGINAL');
+});
+
+test('补券期间店员改选别的券时保留店员选择', async t => {
+  let resolveGrant;
+  const { form } = setup(t, async () => [ticket('ORIGINAL', '2027-01-01')], [care(1, { timeStamp: 1 }), care(0, { timeStamp: 2 })]);
+  form.selectOwnerComponent = () => ({ _supplementOldCustomerCoupon: () => new Promise(resolve => { resolveGrant = resolve; }) });
+  form._refreshCares(); await settle(); await settle();
+  assert.equal(typeof resolveGrant, 'function');
+  form._applyTicketSelection(1, { code: 'MANUAL', template_id: 12 }, null, { preserveServices: true });
+  resolveGrant({ ...ticket('SUPPLEMENT', '2027-01-01'), _careId: 302, _orderId: 9 });
+  await settle(); await settle();
+  assert.equal(form.data.displayCares[1].ticket_code, 'MANUAL');
+  assert.equal(form.data.displayCares[1].id, 302);
+});
+
 test('手动减免已不低于券优惠时不消耗券，已选项目及维修保留', async t => {
   const { form, prices, requests } = setup(t, async () => [ticket('OLD', '2026-11-01')], [
     care(1, { need_repair: 1, repair_memo: '维修', repair_charge: 5, discount: 30 })

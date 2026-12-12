@@ -21,6 +21,68 @@ function order() {
     cares: [{ id: 30, equipment: '双板', need_edge: 1, need_repair: 1, repair_charge: 0.01 }] };
 }
 
+test('草稿保存期间删除第一件装备，返回的装备ID回填到原来的装备', async t => {
+  setup(t);
+  const util = require('../utils/util.js');
+  const oldRequest = util.performWebRequest;
+  t.after(() => { util.performWebRequest = oldRequest; });
+  global.getApp = () => ({ globalData: { sessionKey: 'test', requestPrefix: 'https://api.invalid/api/' }, loginPromiseNew: Promise.resolve() });
+  let reply;
+  util.performWebRequest = () => new Promise(resolve => { reply = resolve; });
+  const page = loadPage('pages/admin/reception/recept_new.js', {});
+  page.setData({ customer: { memberId: 10 }, order: { id: 9, shop: '万龙服务中心', cares: [
+    { id: 0, timeStamp: 101, equipment: '双板', careImages: [] }, { id: 0, timeStamp: 102, equipment: '单板', careImages: [] },
+  ] } });
+  const saving = page._doSaveCareRecept();
+  page.data.order.cares.splice(0, 1);
+  reply({ id: 9, shop: '万龙服务中心', cares: [
+    { id: 301, order_id: 9, equipment: '双板' }, { id: 302, order_id: 9, equipment: '单板' },
+  ] });
+  await saving;
+  assert.equal(page.data.order.cares[0].timeStamp, 102);
+  assert.equal(page.data.order.cares[0].id, 302);
+});
+
+test('删除选券装备时，即使还有未选择类型的新装备也发送删除信息', async t => {
+  setup(t);
+  const util = require('../utils/util.js');
+  const oldRequest = util.performWebRequest;
+  t.after(() => { util.performWebRequest = oldRequest; });
+  global.getApp = () => ({ globalData: { sessionKey: 'test', requestPrefix: 'https://api.invalid/api/' }, loginPromiseNew: Promise.resolve() });
+  let payload;
+  util.performWebRequest = async (_, body) => { payload = body; return { id: 9, shop: '万龙服务中心', cares: [] }; };
+  const page = loadPage('pages/admin/reception/recept_new.js', {});
+  page.setData({ customer: { memberId: 10 }, order: { id: 9, shop: '万龙服务中心', cares: [{ id: 0, timeStamp: 222, equipment: null }] } });
+  let released;
+  page.selectComponent = () => ({ releaseRemovedCareCoupons: codes => { released = codes; } });
+  page._removedCareCoupons = [{ careId: 10, ticketCode: 'NEW' }];
+  await page._doSaveCareRecept();
+  assert.deepEqual(payload.removedCareCoupons, [{ careId: 10, ticketCode: 'NEW' }]);
+  assert.deepEqual(payload.cares, []);
+  assert.equal(page.data.order.cares[0].timeStamp, 222);
+  assert.deepEqual(page._removedCareCoupons, []);
+  assert.deepEqual(released, ['NEW']);
+});
+
+test('补发老顾客券先保存草稿，再按对应装备ID请求补发', async t => {
+  setup(t);
+  const util = require('../utils/util.js');
+  const oldRequest = util.performWebRequest;
+  t.after(() => { util.performWebRequest = oldRequest; });
+  global.getApp = () => ({ globalData: { sessionKey: 'test', requestPrefix: 'https://api.invalid/api/' }, loginPromiseNew: Promise.resolve() });
+  const page = loadPage('pages/admin/reception/recept_new.js', {});
+  page.setData({ order: { id: 9, cares: [{ id: 0, timeStamp: 101 }, { id: 0, timeStamp: 102 }] } });
+  let saved = false;
+  page.saveCareReceptOrder = async () => { page.data.order.cares[1].id = 302; saved = true; return page.data.order; };
+  util.performWebRequest = async (url, body) => {
+    assert.equal(saved, true);
+    assert.match(url, /Care\/SupplementOldCustomerCoupon\?orderId=9&careId=302&sessionKey=test/);
+    assert.deepEqual(body, {});
+    return { code: 'SUPPLEMENT', template_id: 16 };
+  };
+  assert.equal((await page._supplementOldCustomerCoupon({ timeStamp: 102 })).code, 'SUPPLEMENT');
+});
+
 test('购卡及养护共用原订单ID进入结算，未支付前保留原单与选卡支持回退重算', async t => {
   const { navigations } = setup(t);
   const page = loadPage('pages/admin/reception/recept_new.js', {});

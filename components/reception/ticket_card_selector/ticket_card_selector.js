@@ -89,7 +89,7 @@ Component({
             if (expire === '9999-12-31') expire = '--';
             return Object.assign(t, {
               _expire: expire,
-              _memo: (t.create_memo || '').trim(),
+              _memo: (t.create_memo || '').trim().replace(/^养护开单补发老顾客券:\d+$/, '养护开单补发老顾客券'),
               _disabled: disabled.indexOf(t.code) >= 0,
             });
           });

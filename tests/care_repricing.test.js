@@ -113,6 +113,24 @@ test('删除装备后，原装备的迟到价格不套用到移动后的下一�
   assert.equal(form.data.summary.totalLabel, '230.00');
 });
 
+test('删除装备时同步删除瞬间选中的券号，不能沿用草稿里的旧券', t => {
+  const { form } = setup(t, undefined, [care(11, { ticket_code: 'NEW' }), care(12)]);
+  form.onDeleteCare({ currentTarget: { dataset: { idx: 0 } } });
+  const event = form.events.filter(e => e.name === 'syncCare').at(-1);
+  assert.deepEqual(event.detail.removedCareCoupon, { careId: 11, ticketCode: 'NEW' });
+});
+
+test('删除确认弹窗期间选券变化时，使用确认删除时的券号', t => {
+  const { form } = setup(t, undefined, [care(11, { ticket_code: 'BEFORE' }), care(12)]);
+  let confirm;
+  global.wx.showModal = o => { confirm = o.success; };
+  form.onDeleteCare({ currentTarget: { dataset: { idx: 0 } } });
+  form.data.cares[0].ticket_code = 'AFTER'; form._refreshCares();
+  confirm({ confirm: true });
+  const event = form.events.filter(e => e.name === 'syncCare').at(-1);
+  assert.deepEqual(event.detail.removedCareCoupon, { careId: 11, ticketCode: 'AFTER' });
+});
+
 test('60.01同时显示卡款与230减170的补差，旧响应缺少价格明细时仍兼容', t => {
   setup(t);
   const cards = require('../utils/careCardSale');

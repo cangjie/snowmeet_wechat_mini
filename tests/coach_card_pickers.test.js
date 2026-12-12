@@ -36,6 +36,17 @@ function selector(t, props, opts) {
 }
 const lastEvent = sel => sel.events.at(-1).detail
 
+test('补发老顾客券展示发券原因，不展示内部装备编号', async t => {
+  globals(t)
+  const sel = loadComponent('components/reception/ticket_card_selector/ticket_card_selector.js', {
+    getMemberTicketsPromise: async () => [{ code: 'T1', create_memo: '养护开单补发老顾客券:12345' }],
+    getMemberCardsPromise: async () => [], listUsableCoachCardsPromise: async () => ({ cards: [] }),
+  })
+  Object.assign(sel.data, { memberId: 10, ticketType: '养护', disabledCodes: [] })
+  sel._load(); await settle()
+  assert.equal(sel.data.tickets[0]._memo, '养护开单补发老顾客券')
+})
+
 test('选卡弹层：学员卡随本单上下文请求，并显示在「会员卡」标签里', async t => {
   const { sel, calls } = selector(t)
   sel._load(); await settle()

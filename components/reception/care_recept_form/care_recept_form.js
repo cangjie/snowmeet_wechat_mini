@@ -489,9 +489,15 @@ Component({
       });
       return copy;
     },
-    _emitSync(needUpdate) {
+    _emitSync(needUpdate, removedCareCoupon) {
       const cares = this.data.displayCares.map((c) => this._stripUI(c));
-      this.triggerEvent('syncCare', { cares, needUpdate: !!needUpdate });
+      this.triggerEvent('syncCare', { cares, needUpdate: !!needUpdate, removedCareCoupon });
+    },
+    releaseRemovedCareCoupons(codes) {
+      (codes || []).forEach(code => { if (this._pendingRemovedTicketCodes) delete this._pendingRemovedTicketCodes[code]; });
+      this._memberCareTicketsLoad = null;
+      this._bestBenefitState = null;
+      this._scheduleOldCustomerTicket();
     },
     // 修改某个 care 的字段后：写回 cares 数组 → 刷新派生 → 同步
     _mutate(cidx, mutator, needUpdate = true, recalculate = true) {
@@ -779,21 +785,30 @@ Component({
     },
     onDeleteCare(e) {
       if (this.data.cardSubmitted || this.data.cardBusy) return;
+      if (this._supplementBusy) { wx.showToast({ title: '正在处理优惠券，请稍候', icon: 'none' }); return; }
       const that = this;
       const cidx = Number(e.currentTarget.dataset.idx);
       const care = this.data.displayCares[cidx];
+      const identity = care && { id: care.id || 0, timeStamp: care.timeStamp, key: care._key };
       wx.showModal({
         title: '删除装备',
         content: '确认删除「' + ((care && care._title) || '该装备') + '」？',
         confirmColor: '#e64340',
         success(res) {
           if (!res.confirm) return;
-          if (care && care._key && that._equipEditChoiceMap) delete that._equipEditChoiceMap[care._key];
+          if (that._supplementBusy) { wx.showToast({ title: '正在处理优惠券，请稍候', icon: 'none' }); return; }
+          const index = identity ? that._findPriceCare(identity) : -1;
+          if (index < 0) return;
+          const selected = that.data.displayCares[index];
+          if (selected && selected.id > 0 && selected.ticket_code) {
+            (that._pendingRemovedTicketCodes || (that._pendingRemovedTicketCodes = {}))[selected.ticket_code] = true;
+          }
+          if (selected && selected._key && that._equipEditChoiceMap) delete that._equipEditChoiceMap[selected._key];
           const cares = (that.data.cares || []).slice();
-          cares.splice(cidx, 1);
+          cares.splice(index, 1);
           that.data.cares = cares;
           that._refreshCares();
-          that._emitSync(true);
+          that._emitSync(true, { careId: Number(selected && selected.id) || 0, ticketCode: (selected && selected.ticket_code) || null });
         },
       });
     },
@@ -1758,6 +1773,7 @@ Component({
         }) });
     },
     async _autoSelectOldCustomerTicket() {
+      if (this._supplementBusy) return;
       this._ensureBenefitMember();
       this._seedEditingBenefitChoices();
       const memberId = Number(this.data.memberId) || 0;
@@ -1792,9 +1808,10 @@ Component({
         const coachLoad = typeof data.listUsableCoachCardsPromise === 'function'
           ? data.listUsableCoachCardsPromise(memberId, '养护', { shop: this.data.shop }, app.globalData.sessionKey)
           : Promise.resolve({ cards: [] });
-        const [tickets, cardList, coachResult] = await Promise.all([
+        const [loadedTickets, cardList, coachResult] = await Promise.all([
           this._getMemberCareTickets(memberId).promise, this._getMemberCareCards(memberId).promise, coachLoad,
         ]);
+        const tickets = (loadedTickets || []).filter(t => !(this._pendingRemovedTicketCodes || {})[t.code]);
         if (!stillCurrent()) { abandon(); return; }
         const manual = snapshot.filter(x => x.info.manual && !x.care.is_cancel);
         const occupiedTickets = new Set(manual.map(x => x.care.ticket_code).filter(Boolean));
@@ -1817,7 +1834,16 @@ Component({
           if (coach && coach.cardId) resources.push({ key: 'coach:' + coach.cardId, id: coach.cardId,
             type: 'coach', capacity: targets.length, expire: coach.validUntil, coach });
         });
-        if (!resources.length && targets.every(x => !x.info.auto)) {
+        let supplementOwner = typeof this.selectOwnerComponent === 'function' && this.selectOwnerComponent();
+        if ((!supplementOwner || typeof supplementOwner._supplementOldCustomerCoupon !== 'function')
+          && typeof getCurrentPages === 'function') {
+          const pages = getCurrentPages();
+          const page = pages && pages[pages.length - 1];
+          if (page && page.route === 'pages/admin/reception/recept_new') supplementOwner = page;
+        }
+        const canSupplement = supplementOwner && typeof supplementOwner._supplementOldCustomerCoupon === 'function'
+          && (tickets || []).some(t => t && Number(t.template_id) === 16 && t.code);
+        if (!resources.length && targets.every(x => !x.info.auto) && !canSupplement) {
           if (targets.some(x => x.care.free_wax === 1)) throw new Error('没有可用的养护权益，请重新选择');
           return;
         }
@@ -1835,6 +1861,10 @@ Component({
           jobs.push({ plan, payload, resource: null });
           const grouped = new Map();
           resources.forEach(r => {
+            const supplement = r.ticket && /^养护开单补发老顾客券:(\d+)$/.exec(r.ticket.create_memo || '');
+            if (supplement && (this.data.displayCares || []).some(item => Number(item.id) === Number(supplement[1])
+              && item.ticket_code === r.ticket.code)
+              && Number(c.id) !== Number(supplement[1])) return;
             if (r.card && careFitsCard(c, r.entry) !== true) return;
             if (c.free_wax === 1 && !(r.ticket && Number(r.ticket.template_id) === 12)
               && !(r.card && r.type === 'season' && cardRules.isMachineWaxSeasonCard(r.card.card_name, null))) return;
@@ -1870,6 +1900,20 @@ Component({
         if (!stillCurrent()) { abandon(); return; }
         plans.forEach(p => { if (p.requiresBenefit) p.baseline = null; });
         const selected = bestBenefit.assign(plans, resources);
+        // 不够一券一件时，已有老顾客券先留给较早的装备，让新加入的装备领取补发券。
+        if (canSupplement) {
+          for (let i = 0; i < plans.length; i++) {
+            if (selected[i] || plans[i].baseline == null) continue;
+            for (let j = i + 1; j < plans.length; j++) {
+              const resource = byKey.get(selected[j]);
+              const option = (plans[i].options || []).find(o => o.key === selected[j]);
+              if (resource && resource.ticket && Number(resource.ticket.template_id) === 16
+                && option && option.amount < plans[i].baseline) {
+                selected[i] = selected[j]; selected[j] = null; break;
+              }
+            }
+          }
+        }
         if (!stillCurrent()) { abandon(); return; }
         const changed = [];
         const cares = (this.data.cares || []).slice();
@@ -1901,6 +1945,69 @@ Component({
           this._emitSync(true);
           await Promise.all(changed.map(i => this._fetchPrice(i)));
         }
+        const source = (tickets || []).find(t => Number(t.template_id) === 16 && t.code);
+        const owner = supplementOwner;
+        const missing = source && owner && typeof owner._supplementOldCustomerCoupon === 'function'
+          ? plans.filter((p, i) => !selected[i] && p.baseline != null && !p.requiresBenefit
+            && !isScrapeOnlyCare(p.target.care, this.data.shop)) : [];
+        if (missing.length && !this._supplementBusy) {
+          this._supplementBusy = true;
+          let granted = false;
+          const signatureOf = c => c && JSON.stringify([this.data.shop, c.equipment, c.brand, c.scale, c.need_edge, c.edge_degree,
+            c.need_wax, c.need_unwax, c.maintain_board, c.seal_board, c.summer, c.free_wax, c.urgent,
+            c.need_repair, c.repair_memo, c.repair_charge, c.warranty, c.entertain, c.discount]);
+          try {
+            for (const plan of missing) {
+              const identity = { id: plan.target.care.id || 0, timeStamp: plan.target.care.timeStamp };
+              const targetIndex = this._findPriceCare(identity);
+              if (targetIndex < 0 || selectedBenefitKey(this.data.displayCares[targetIndex])) continue;
+              const current = this.data.displayCares[targetIndex];
+              const signature = signatureOf(current);
+              const payload = this._stripUI(current);
+              Object.assign(payload, { ticket: null, product: null, careImages: null, ticket_code: source.code });
+              const quote = await data.calcCareChargePromise({ shop: this.data.shop, memberId, care: payload, deriveServices: false }, app.globalData.sessionKey);
+              const priced = quote && quote.care;
+              const amount = priced && (Number(priced.common_charge) || 0) + (Number(priced.repair_charge) || 0)
+                - (Number(priced.discount) || 0) - (Number(priced.ticket_discount) || 0);
+              if (priced && priced.ticket_code === source.code && amount >= 0 && amount < plan.baseline) {
+                const beforeIndex = this._findPriceCare(identity);
+                const before = beforeIndex >= 0 && this.data.displayCares[beforeIndex];
+                if (!before || this._autoTicketBlocked() || signature !== signatureOf(before) || selectedBenefitKey(before)
+                  || Number(this.data.memberId) !== memberId || (this._manualTicketChoices || {})[this._careKey(before, beforeIndex)]) continue;
+                const coupon = await owner._supplementOldCustomerCoupon(identity);
+                const i = this._findPriceCare(identity);
+                const latest = i >= 0 && this.data.displayCares[i];
+                if (coupon && latest && !this._autoTicketBlocked() && Number(this.data.memberId) === memberId && signature === signatureOf(latest)
+                  && !selectedBenefitKey(latest) && !(this._manualTicketChoices || {})[this._careKey(latest, i)]) {
+                  const list = (this.data.cares || []).slice();
+                  list[i] = { ...latest, id: latest.id || coupon._careId || 0,
+                    order_id: latest.order_id || coupon._orderId || null, ticket: coupon, ticket_code: coupon.code };
+                  this._autoBenefitSelections[this._benefitIdentity(latest, i)] = 'ticket:' + coupon.code;
+                  this._memberCareTicketsLoad = null;
+                  this._bestBenefitState = null;
+                  this.data.cares = list;
+                  this._refreshCares();
+                  this._emitSync(true);
+                  await this._fetchPrice(i);
+                  granted = true;
+                } else if (coupon) {
+                  // 补发期间店员改变了选择：保留券，并将当前选择重新保存。
+                  if (latest && !latest.id && coupon._careId) {
+                    const list = (this.data.cares || []).slice();
+                    list[i] = { ...latest, id: coupon._careId, order_id: latest.order_id || coupon._orderId || null };
+                    this.data.cares = list;
+                    this._refreshCares();
+                  }
+                  this._emitSync(true);
+                }
+                if (coupon) break;
+              }
+            }
+          } finally {
+            this._supplementBusy = false;
+            if (granted) this._scheduleOldCustomerTicket();
+          }
+        }
         if (this._bestBenefitState === state) this.setData({ priceError: false });
       })().catch(error => {
         if (stillCurrent()) {
@@ -1925,6 +2032,9 @@ Component({
       const disabledCodes = this.data.displayCares
         .filter((c, i) => i !== cidx && c.ticket_code)
         .map((c) => c.ticket_code);
+      Object.keys(this._pendingRemovedTicketCodes || {}).forEach(code => {
+        if (!disabledCodes.includes(code)) disabledCodes.push(code);
+      });
       this.setData({
         ticketPopup: {
           show: true, cidx,

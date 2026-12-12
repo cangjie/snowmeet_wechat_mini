@@ -747,6 +747,12 @@ Page({
   onSyncCare(e) {
     if (this._careCardSubmitting || this.data.careCardSubmitted) return;
     const detail = e.detail || {};
+    const removed = detail.removedCareCoupon;
+    if (removed && Number(removed.careId) > 0 && removed.ticketCode) {
+      (this._removedCareCoupons || (this._removedCareCoupons = [])).push({
+        careId: Number(removed.careId), ticketCode: removed.ticketCode,
+      });
+    }
     const cares = detail.cares || [];
     this.setData({ 'order.cares': cares });
     if (detail.needUpdate === false) return;
@@ -1182,6 +1188,22 @@ Page({
    * 用户可能已继续操作（换卡/改服务项），晚到的响应整体覆盖会把新状态冲掉
    * （曾复现：选机打蜡季卡后加选修刃，季卡选择被更早一次保存的晚到响应冲掉）。
    */
+  async _supplementOldCustomerCoupon(identity) {
+    let saved = await this.saveCareReceptOrder();
+    if (!saved) return null;
+    while (this._careSaveQueued || this._careSaveInFlight) {
+      saved = await (this._careSaveQueued || this._careSaveInFlight);
+      if (!saved) return null;
+    }
+    const order = this.data.order || {};
+    const care = (order.cares || []).find(c => identity.timeStamp ? c.timeStamp === identity.timeStamp : Number(c.id) === Number(identity.id));
+    if (!order.id || !care || !care.id || care.ticket_code || care.use_card || care.coach_card_id) return null;
+    const url = app.globalData.requestPrefix + 'Care/SupplementOldCustomerCoupon?orderId=' + encodeURIComponent(order.id)
+      + '&careId=' + encodeURIComponent(care.id) + '&sessionKey=' + encodeURIComponent(app.globalData.sessionKey || '');
+    const ticket = await util.performWebRequest(url, {});
+    return ticket ? { ...ticket, _careId: care.id, _orderId: order.id } : null;
+  },
+
   _doSaveCareRecept() {
     const order = this.data.order;
     if (!order.shop) {
@@ -1196,14 +1218,20 @@ Page({
     // 装备类型（单板/双板）是每件装备的必填项：只要有一件未选类型就跳过本次保存，
     // 不把 equipment=null 的草稿落库；等类型选定后的下一次 syncCare 再整单保存。
     // 去结算路径不受影响：checkout 由组件 canCheckout 门控（每件「已录入」才可点，含类型必选）。
-    if ((order.cares || []).some((c) => !c.equipment)) {
+    const pendingRemoval = (this._removedCareCoupons || []).length > 0;
+    const untyped = (order.cares || []).filter(c => !c.equipment);
+    if (untyped.length && (!pendingRemoval || !order.id || untyped.some(c => c.id > 0))) {
       console.log('[saveCareReceptOrder] 存在未选类型（单板/双板）的装备，跳过 SaveCareRecept');
       return Promise.resolve(null);
     }
 
-    const localCares = (order.cares || []);
+    // 删除已保存的装备时，即使有新加的空卡片也应及时同步删除；空卡片仍留在页面。
+    const localCares = (order.cares || []).filter(c => c.equipment);
+    const sentCares = localCares.slice();
+    const removedCareCoupons = (this._removedCareCoupons || []).slice();
     const payload = {
       ...order,
+      removedCareCoupons,
       contact_name:   this.data.customer.name || null,
       contact_gender: this.data.customer.gender || null,
       contact_num:    this.data.customer.cell || null,
@@ -1228,15 +1256,25 @@ Page({
       + this._receptQuery()
       + (this._allowCareOrderReopen ? '&allowReopen=true' : '');
     return util.performWebRequest(url, payload).then((submitted) => {
+      if (removedCareCoupons.length) {
+        this._removedCareCoupons = (this._removedCareCoupons || []).filter(item => !removedCareCoupons.includes(item));
+        const released = removedCareCoupons.filter(item => !this._removedCareCoupons.some(pending => pending.ticketCode === item.ticketCode))
+          .map(item => item.ticketCode);
+        const form = typeof this.selectComponent === 'function' && this.selectComponent('#careForm');
+        if (form && typeof form.releaseRemovedCareCoupons === 'function') form.releaseRemovedCareCoupons(released);
+      }
       this._allowCareOrderReopen = false;
       if (submitted && submitted.cares) {
         // 基底 = 响应时刻的最新本地 cares（可能比 POST 时的 localCares 更新）；
-        // 按下标与响应对齐（提交同序），只吸收服务端生成的主键。
-        // 局限：POST 与响应之间增删装备会下标漂移（与旧逻辑同级风险，属既有边界）
+        // 先用装备 ID / 临时时间戳找到提交时的位置，再从同一位置的响应回填主键。
         const curCares = (this.data.order.cares || []);
         const srvCares = submitted.cares;
         submitted.cares = curCares.map((localC, i) => {
-          const srv = srvCares[i];
+          let sentIndex = sentCares.findIndex(c => localC.id && c.id === localC.id);
+          if (sentIndex < 0 && localC.timeStamp) sentIndex = sentCares.findIndex(c => c.timeStamp === localC.timeStamp);
+          if (sentIndex < 0) sentIndex = sentCares.indexOf(localC);
+          if (sentIndex < 0 && !localC.id && !localC.timeStamp && curCares.length === sentCares.length) sentIndex = i;
+          const srv = sentIndex >= 0 ? srvCares[sentIndex] : null;
           if (!srv) return localC; // POST 后新增的装备：本次响应没有它，下次保存再落库
           const merged = { ...localC };
           merged.id = merged.id || srv.id;
