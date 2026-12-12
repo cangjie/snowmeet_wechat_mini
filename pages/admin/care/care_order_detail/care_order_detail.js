@@ -70,7 +70,7 @@ Page({
     veriCode: '',
     scanQr: { careId: 0, url: '', status: '' }, // status: loading / ready / scanned（顾客已扫码、在授权手机号） / broken
     addBrand: { show: false, cidx: -1, name: '', chineseName: '' },
-    cancelModal: { show: false, cidx: -1 },
+    cancelModal: { show: false, cidx: -1, reasonMissing: false, reasonFocus: false },
     // 修刃角度的修改历史弹窗（用户 2026-11-25 要求）
     edgeHistory: { show: false, loading: false, failed: false, careTitle: '', current: '', pendingNote: '', rows: [] },
     // 备注的修改历史弹窗（订单备注 + 装备单项备注共用）
@@ -126,11 +126,13 @@ Page({
   onHide() {
     this._stopElapsedTimer();
     this._closeScan();
+    clearTimeout(this._reasonFocusTimer);
   },
 
   onUnload() {
     this._stopElapsedTimer();
     this._closeScan();
+    clearTimeout(this._reasonFocusTimer);
   },
 
   _loadBrandLists() {
@@ -1443,16 +1445,21 @@ Page({
     if (care && this._uiState) {
       this._uiState.cancelReason[care.id] = value;
     }
+    if ((value || '').trim() && this.data.cancelModal.reasonMissing) {
+      this.setData({ 'cancelModal.reasonMissing': false });
+    }
   },
 
   // 取消是少数情况：单独一个弹窗承载（原因 + 四方式核验），不常驻在页面上
   onOpenCancelModal(e) {
     const cidx = this._careIdx(e);
-    this.setData({ cancelModal: { show: true, cidx } });
+    clearTimeout(this._reasonFocusTimer);
+    this.setData({ cancelModal: { show: true, cidx, reasonMissing: false, reasonFocus: false } });
   },
   onCloseCancelModal() {
     this._closeScan();
-    this.setData({ 'cancelModal.show': false });
+    clearTimeout(this._reasonFocusTimer);
+    this.setData({ 'cancelModal.show': false, 'cancelModal.reasonFocus': false });
   },
 
   // 非取消模式：{ ok:true, isCancel:false }；取消模式下原因必填，未填返回 { ok:false }（已 toast）
@@ -1460,11 +1467,19 @@ Page({
     if (!care._cancelMode) return { ok: true, isCancel: false, reason: undefined };
     const reason = (care._cancelReason || '').trim();
     if (!reason) {
-      // TEMP DEBUG：定位「填了原因仍提示未填」的问题，确认后会删掉
-      wx.showToast({ title: '未填[mode=' + care._cancelMode + ',val=' + JSON.stringify(care._cancelReason) + ']', icon: 'none', duration: 4000 });
+      wx.showToast({ title: '请填写取消原因', icon: 'none' });
+      this._flagMissingReason();
       return { ok: false };
     }
     return { ok: true, isCancel: true, reason };
+  },
+
+  // 星号变红并把焦点放到原因输入框。focus 只有由 false 变 true 才生效；
+  // 延后置 true 是因为 textarea 的失焦可能晚于按钮点击，立即聚焦会被它抵消。
+  _flagMissingReason() {
+    clearTimeout(this._reasonFocusTimer);
+    this.setData({ 'cancelModal.reasonMissing': true, 'cancelModal.reasonFocus': false });
+    this._reasonFocusTimer = setTimeout(() => this.setData({ 'cancelModal.reasonFocus': true }), 100);
   },
 
   _sendVeriCode(cidx) {
@@ -1488,12 +1503,13 @@ Page({
     const cidx = this._careIdx(e);
     const care = this.data.cares[cidx];
     const code = (this.data.veriCode || '').trim();
+    // 取消原因排在取板码前面，两个都没填时先提示原因
+    const cp = this._resolveCancelParams(care);
+    if (!cp.ok) return;
     if (!code) {
       wx.showToast({ title: '请输入取板码', icon: 'none' });
       return;
     }
-    const cp = this._resolveCancelParams(care);
-    if (!cp.ok) return;
     const prevCoupons = (this.data.grantedCoupons || []).slice();
     this.setData({ veriCode: '' });
     data.veriCareFinishCodePromise(care.id, code, app.globalData.sessionKey, cp.isCancel, cp.reason).then((updatedCare) => {

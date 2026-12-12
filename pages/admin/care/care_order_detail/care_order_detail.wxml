@@ -636,9 +636,9 @@
         <view class="cancel-modal-title">取消养护</view>
         <view class="cancel-modal-sub">{{care._title}}</view>
         <view class="cancel-reason-box">
-          <text class="info-label">取消原因 *</text>
+          <text class="info-label">取消原因 <text class="required-mark {{cancelModal.reasonMissing ? 'required-mark--error' : ''}}">*</text></text>
           <textarea class="panel-input panel-input--wide safe-memo-textarea" placeholder="必填，如顾客改约/装备不适合养护等"
-                    value="{{care._cancelReason || ''}}" maxlength="200"
+                    value="{{care._cancelReason || ''}}" maxlength="200" focus="{{cancelModal.reasonFocus}}"
                     data-cidx="{{cidx}}" bindinput="onCancelReasonBlur" bindblur="onCancelReasonBlur"/>
           <view class="veri-hint veri-hint--left">仍有养护任务未完成，本次仅支持取消。请选择下方任一方式核验身份，核验通过后按取消处理，不再赠送养护完成券</view>
         </view>

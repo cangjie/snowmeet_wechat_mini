@@ -469,6 +469,7 @@
   margin-bottom: 20rpx;
 }
 .cancel-reason-box { margin-bottom: 16rpx; }
+.required-mark--error { color: #e64340; }
 
 /* 非雪季订单醒目横幅（琥珀警示系：蓝=操作 绿=成功 红=危险已占用） */
 .summer-banner {
