@@ -205,6 +205,10 @@
             <text class="info-label">前脚</text>
             <text class="info-value">{{care.board_front === '左' ? '左脚' : (care.board_front === '右' ? '右脚' : '--')}}</text>
           </view>
+          <view wx:if="{{order.type !== '内部养护' && care._pickDateLabel}}" class="info-cell">
+            <text class="info-label">取板时间</text>
+            <text class="info-value">{{care._pickDateLabel}}</text>
+          </view>
         </view>
 
         <!-- 曾经合并的装备提示（保留原装备ID，显示合并后目标装备信息） -->

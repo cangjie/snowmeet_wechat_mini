@@ -207,7 +207,7 @@ test('界面：开单页里两处品牌都不再用滚动选择框，改用选�
   const dir = path.join(__dirname, '..', 'components', 'reception', 'care_recept_form')
   const wxml = fs.readFileSync(path.join(dir, 'care_recept_form.wxml'), 'utf8')
   const json = JSON.parse(fs.readFileSync(path.join(dir, 'care_recept_form.json'), 'utf8'))
-  assert.doesNotMatch(wxml, /<picker\b/)
+  assert.doesNotMatch(wxml, /<picker\b(?![^>]*mode="date")/)
   assert.match(wxml, /bindtap="onBrandFieldTap"/)
   assert.match(wxml, /bindtap="onHistoryBrandTap"/)
   assert.match(wxml, /<brand-picker[^>]*bind:select="onBrandPicked"[^>]*bind:add="onBrandPickerAdd"[^>]*bind:close="onBrandPickerClose"/)

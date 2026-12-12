@@ -13,7 +13,7 @@ const FORM = 'components/reception/care_recept_form/care_recept_form.js'
 const photo = (patch) => Object.assign({ id: 0, care_id: 0, image_id: 9, status: 'success', url: 'https://img.test/a.jpg', thumb: 'https://img.test/a_t.jpg' }, patch || {})
 function care(patch) {
   return Object.assign({ id: 1, equipment: '双板', brand: '测试', scale: '170', need_edge: 1, edge_degree: '89', need_wax: 0, need_unwax: 0, free_wax: 0,
-    use_card: false, card_id: null, ticket_code: null, common_charge: 170, repair_charge: 0, discount: 0, careImages: [photo()] }, patch || {})
+    use_card: false, card_id: null, ticket_code: null, common_charge: 170, repair_charge: 0, discount: 0, member_pick_date: '2026-12-13T00:00:00', careImages: [photo()] }, patch || {})
 }
 
 function setup(t, rows) {

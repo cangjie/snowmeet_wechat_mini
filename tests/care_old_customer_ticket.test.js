@@ -7,7 +7,7 @@ function ticket(code, expiry, memberId = 10) {
   return { code, template_id: 16, name: '老顾客优惠券', member_id: memberId, expire_date: expiry };
 }
 function care(id, patch) {
-  return { id, equipment: '双板', brand: '测试', scale: '170', careImages: PHOTO, need_edge: 1, need_wax: 1,
+  return { id, equipment: '双板', brand: '测试', scale: '170', member_pick_date: '2026-12-13T00:00:00', careImages: PHOTO, need_edge: 1, need_wax: 1,
     need_unwax: 1, edge_degree: '89', discount: 0, ...patch };
 }
 function punch(id, patch) {

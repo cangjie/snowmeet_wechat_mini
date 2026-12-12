@@ -10,6 +10,7 @@ const util = require('../../../../utils/util.js');
 const data = require('../../../../utils/data.js');
 const repairMedia = require('../../../../utils/care_repair_media.js');
 const careOrderRows = require('../../../../utils/care_order_rows.js');
+const carePickDate = require('../../../../utils/care_pick_date.js');
 const edgeLabel = require('../../../../utils/care_edge_label.js');
 const equipmentDiff = require('../../../../utils/member_equipment_diff.js');
 const brandMatch = require('../../../../utils/brand_match.js');
@@ -399,6 +400,7 @@ Page({
     }
     // 序列号展示
     care._serialText = care.serials || '';
+    care._pickDateLabel = carePickDate.formatPickDateLabel(care.member_pick_date);
     // 任务时间线：第一个未完成（且非中止）的任务为 current；已开始的任务始终可操作
     const myStaffId = (app.globalData.staff || {}).id;
     const now = Date.now();

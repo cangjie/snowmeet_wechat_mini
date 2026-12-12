@@ -372,3 +372,10 @@
 .equip-change-footer {
   margin-top: 28rpx;
 }
+
+/* 取板时间提示 */
+.pick-date-hint {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #006495;
+}

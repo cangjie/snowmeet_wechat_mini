@@ -11,7 +11,7 @@ const PHOTO = [{ id: 0, care_id: 0, image_id: 9, status: 'success', url: 'https:
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 function care(id = 1, patch = {}) {
-  return { id, equipment: '双板', brand: '测试', scale: '170', careImages: PHOTO, need_edge: 0, edge_degree: null,
+  return { id, equipment: '双板', brand: '测试', scale: '170', member_pick_date: '2026-12-13T00:00:00', careImages: PHOTO, need_edge: 0, edge_degree: null,
     need_wax: 0, need_unwax: 0, seal_board: 0, free_wax: 0, summer: null, use_card: false, card_id: null,
     ticket_code: null, common_charge: 0, repair_charge: 0, discount: 0, ...patch };
 }

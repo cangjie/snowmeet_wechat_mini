@@ -193,7 +193,7 @@ test('开单选板：点双板从装备列表加载并选中，带入品牌/长�
   assert.equal(form.data.summary.canCheckout, false)
 
   // 上传当次照片并选项目后可结算；未改动装备信息时去结算不弹确认框
-  form._mutate(0, (c) => { c.careImages = [photo()]; c.need_wax = 1; c.need_unwax = 1 })
+  form._mutate(0, (c) => { c.careImages = [photo()]; c.need_wax = 1; c.need_unwax = 1; c.member_pick_date = '2026-12-13T00:00:00' })
   await settle()
   assert.equal(form.data.summary.canCheckout, true)
 
@@ -210,7 +210,7 @@ test('改长度失焦立即弹窗→选「更新旧装备」：状态条准确�
   form.onEquipTap(tap({ cidx: 0, equip: '双板' }))
   await settle()
   form.onHistoryPick(tap({ idx: 0 }))
-  form._mutate(0, (c) => { c.careImages = [photo()]; c.need_edge = 1; c.edge_degree = '89' })
+  form._mutate(0, (c) => { c.careImages = [photo()]; c.need_edge = 1; c.edge_degree = '89'; c.member_pick_date = '2026-12-13T00:00:00' })
   await settle()
 
   // 修改长度并失焦 -> 立即弹出选择框
@@ -253,7 +253,7 @@ test('改序列号失焦立即弹窗→选「另存为新装备」：保留新�
   form.onEquipTap(tap({ cidx: 0, equip: '双板' }))
   await settle()
   form.onHistoryPick(tap({ idx: 0 }))
-  form._mutate(0, (c) => { c.careImages = [photo()]; c.need_edge = 1; c.edge_degree = '89' })
+  form._mutate(0, (c) => { c.careImages = [photo()]; c.need_edge = 1; c.edge_degree = '89'; c.member_pick_date = '2026-12-13T00:00:00' })
   await settle()
 
   // 修改序列号并失焦 -> 立即弹窗
@@ -298,13 +298,13 @@ test('多件装备各自独立选择 + 草稿落库id变更不丢失选择，下
   form.onEquipTap(tap({ cidx: 0, equip: '双板' }))
   await settle()
   form.onHistoryPick(tap({ idx: 0 }))
-  form._mutate(0, (c) => { c.careImages = [photo()]; c.need_edge = 1; c.edge_degree = '89' })
+  form._mutate(0, (c) => { c.careImages = [photo()]; c.need_edge = 1; c.edge_degree = '89'; c.member_pick_date = '2026-12-13T00:00:00' })
 
   form.onAddCare()
   form.onEquipTap(tap({ cidx: 1, equip: '单板' }))
   await settle()
   form.onHistoryPick(tap({ idx: 0 }))
-  form._mutate(1, (c) => { c.careImages = [photo()]; c.need_wax = 1; c.need_unwax = 1 })
+  form._mutate(1, (c) => { c.careImages = [photo()]; c.need_wax = 1; c.need_unwax = 1; c.member_pick_date = '2026-12-13T00:00:00' })
   await settle()
 
   // 第 1 件改长度选「更新旧装备」
@@ -351,7 +351,7 @@ test('未实际改值不弹窗；点关闭回滚原值与分左右状态并保�
   form.onEquipTap(tap({ cidx: 0, equip: '双板' }))
   await settle()
   form.onHistoryPick(tap({ idx: 0 }))
-  form._mutate(0, (c) => { c.careImages = [photo()]; c.need_edge = 1; c.edge_degree = '89' })
+  form._mutate(0, (c) => { c.careImages = [photo()]; c.need_edge = 1; c.edge_degree = '89'; c.member_pick_date = '2026-12-13T00:00:00' })
   await settle()
 
   // 传原值均不弹窗
@@ -387,7 +387,7 @@ test('改为新装备或切换会员：解除已有装备关联，避免误改�
   form.onEquipTap(tap({ cidx: 0, equip: '双板' }))
   await settle()
   form.onHistoryPick(tap({ idx: 0 }))
-  form._mutate(0, (c) => { c.careImages = [photo()]; c.need_edge = 1; c.edge_degree = '89'; c.scale = '172' })
+  form._mutate(0, (c) => { c.careImages = [photo()]; c.need_edge = 1; c.edge_degree = '89'; c.scale = '172'; c.member_pick_date = '2026-12-13T00:00:00' })
   await settle()
   assert.equal(form.data.displayCares[0]._equipModified, true)
 

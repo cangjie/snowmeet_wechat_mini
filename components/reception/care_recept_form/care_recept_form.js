@@ -17,6 +17,7 @@ const bestBenefit = require('../../../utils/care_best_benefit.js');
 const equipDiff = require('../../../utils/member_equipment_diff.js');
 const brandMatch = require('../../../utils/brand_match.js');
 const { pickerBrands } = require('../../../utils/brand_filter.js');
+const carePickDate = require('../../../utils/care_pick_date.js');
 
 // 与 data.js uploadFilePromise 的上传域名保持一致（文件落在处理上传那台服务器的磁盘）
 const UPLOAD_HOST = data.IMAGE_HOST;
@@ -148,6 +149,7 @@ function blankCare() {
     repair_memo: null,
     repair_charge: 0,
     urgent: 0,
+    member_pick_date: null,
     summer: null,
     warranty: false,
     entertain: false,
@@ -219,6 +221,7 @@ Component({
     priceError: false,
     hasMachineWaxTicket: false,
     summary: { count: 0, totalLabel: '0.00', canCheckout: false },
+    todayYmd: '',
     // 会员储值（会员且有余额时结算条上方显示 + 「使用储值」复选框；本期仅记录意向，实际扣款后续规划）
     hasDeposit: false,
     depositAvailableStr: '',
@@ -318,6 +321,7 @@ Component({
         || care.summer != null || (care.repair_charge && care.repair_charge > 0)
         || (care.ticket && (care.ticket.template_id === 17 || care.ticket.template_id === 18));
       if (!hasService) return { ok: false, label: '未选项目' };
+      if (!carePickDate.parseDateParts(care.member_pick_date)) return { ok: false, label: '未选取板时间' };
       return { ok: true, label: '已录入' };
     },
     // 服务 chips 文案（折叠态一眼看清做什么）
@@ -358,6 +362,10 @@ Component({
       this.data.expandedMap = expandedMap;
       const hasAnyExpanded = Object.keys(expandedMap).length > 0;
       if (this.data.editingOrder) this._seedEditingBenefitChoices();
+      const now = new Date();
+      const todayParts = carePickDate.parseDateParts(now);
+      const todayYmd = carePickDate.formatYmd(todayParts);
+      const defaultOtherPickYmd = carePickDate.formatYmd(carePickDate.addDaysParts(todayParts, 3));
       const displayCares = raw.map((care, idx) => {
         if (!care.timeStamp) care.timeStamp = Date.now() + idx;
         const key = that._careKey(care, idx);
@@ -433,6 +441,7 @@ Component({
             ? '该季卡尚未开卡，将按本次装备开卡。请先补全' + missing.join('、') + '。'
             : '该季卡尚未开卡：订单生效后将绑定到「' + equipParts.join(' · ') + '」，此后仅限该装备使用。';
         }
+        const pickInfo = carePickDate.formatPickDateInfo(care.member_pick_date, now);
         return {
           ...care,
           _key: key,
@@ -442,6 +451,9 @@ Component({
           _cardOpenHint: cardOpenHint,
           _title: titleParts.join(' · '),
           _svcChipsView: that._svcChips(care),
+          _pickDateMode: pickInfo.mode,
+          _pickDateLabel: pickInfo.label,
+          _pickDatePickerVal: pickInfo.ymd || defaultOtherPickYmd,
           _othersView: othersView,
           _commonChargeStr: util.showAmount(care.common_charge || 0),
           _repairChargeStr: String(care.repair_charge || 0),
@@ -461,6 +473,7 @@ Component({
       this.setData({
         displayCares,
         summary: { count, totalLabel: total.toFixed(2), canCheckout },
+        todayYmd,
       });
       this._scheduleOldCustomerTicket();
       this._ensureEquipOriginsForCares(raw);
@@ -1331,6 +1344,19 @@ Component({
       this._fetchPrice(cidx, { changed: flag });
       // 刚从「只选刮蜡」变成别的组合：老顾客券之前因为一口价没带，现在补上
       if (wasScrapeOnly && !isScrapeOnlyCare(this.data.displayCares[cidx], this.data.shop)) this._scheduleOldCustomerTicket();
+    },
+    onPickDateQuickTap(e) {
+      const cidx = Number(e.currentTarget.dataset.cidx);
+      const offset = Number(e.currentTarget.dataset.offset);
+      if (!Number.isFinite(offset)) return;
+      const iso = carePickDate.quickPickDate(offset, new Date());
+      this._mutate(cidx, (c) => { c.member_pick_date = iso; }, true, false);
+    },
+    onPickDateCustomChange(e) {
+      const cidx = Number(e.currentTarget.dataset.cidx);
+      const iso = carePickDate.normalizePickDate(e.detail && e.detail.value);
+      if (!iso) return;
+      this._mutate(cidx, (c) => { c.member_pick_date = iso; }, true, false);
     },
     onSummerTap(e) {
       const cidx = Number(e.currentTarget.dataset.cidx);

@@ -289,6 +289,7 @@ Page({
       // 装备明细整体可折叠，默认收起（点「装备 N 件」标题展开）。从详情返回会重新加载列表，
       // 所以展开过的订单按订单 id 记在页面上，重新加载后保持展开，免得每次返回都要重新点开
       order.careRows = careOrderRows.buildCareRows(order.cares, IMG_HOST)
+      order.pickDateSummary = careOrderRows.orderPickDateSummary(order.careRows)
       order.careExpanded = !!(this.expandedCareOrderIds && this.expandedCareOrderIds[order.id])
       // 所有装备（不含已取消的）都发板了：整张订单卡片换底色
       order.allCaresDone = careOrderRows.allCaresDone(order.careRows)

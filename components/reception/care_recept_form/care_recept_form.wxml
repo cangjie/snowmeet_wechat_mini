@@ -210,6 +210,29 @@
                 </view>
               </view>
 
+              <!-- 取板时间（强制选择） -->
+              <view class="form-group">
+                <view class="form-label">取板时间<text class="photo-required"> *必填</text></view>
+                <view class="svc-btn-row svc-btn-row--wrap pick-date-row">
+                  <view class="rent-mode-btn {{care._pickDateMode === 'today' ? 'rent-mode-btn--active' : ''}}"
+                        catchtap="onPickDateQuickTap" data-cidx="{{cidx}}" data-offset="0">今天</view>
+                  <view class="rent-mode-btn {{care._pickDateMode === 'tomorrow' ? 'rent-mode-btn--active' : ''}}"
+                        catchtap="onPickDateQuickTap" data-cidx="{{cidx}}" data-offset="1">明天</view>
+                  <view class="rent-mode-btn {{care._pickDateMode === 'day_after' ? 'rent-mode-btn--active' : ''}}"
+                        catchtap="onPickDateQuickTap" data-cidx="{{cidx}}" data-offset="2">后天</view>
+                  <picker mode="date"
+                          value="{{care._pickDatePickerVal}}"
+                          start="{{todayYmd}}"
+                          data-cidx="{{cidx}}"
+                          bindchange="onPickDateCustomChange">
+                    <view class="rent-mode-btn {{care._pickDateMode === 'other' ? 'rent-mode-btn--active' : ''}}">
+                      {{care._pickDateMode === 'other' ? care._pickDateLabel : '其他时间'}}
+                    </view>
+                  </picker>
+                </view>
+                <view wx:if="{{care._pickDateLabel}}" class="pick-date-hint">预计取板：{{care._pickDateLabel}}</view>
+              </view>
+
               <!-- 非雪季养护 -->
               <view class="form-group">
                 <view class="form-label">非雪季养护</view>

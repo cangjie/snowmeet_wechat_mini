@@ -100,7 +100,7 @@ test('学员卡参加真实比价；没有优惠的券不会自动核销', async
 
 test('多件装备共享一张季卡和一张券时按整单最省分配', async t => {
   const { form } = setup(t, { tickets: [ticket('SAVE')], cards: [card(1, '打蜡季卡', null)], cares: [
-    { id: 1, equipment: '双板', brand: 'A', scale: '170', careImages: PHOTO, need_edge: 1, discount: 0 },
+    { id: 1, equipment: '双板', brand: 'A', scale: '170', member_pick_date: '2026-12-13T00:00:00', careImages: PHOTO, need_edge: 1, discount: 0 },
     { id: 2, equipment: '单板', brand: 'B', scale: '150', careImages: PHOTO, need_wax: 1, discount: 0 },
   ] });
   await settle(); await form.waitForPrices();
@@ -110,7 +110,7 @@ test('多件装备共享一张季卡和一张券时按整单最省分配', async
 
 test('去掉已选服务后移除自动权益；点击结算等待比价并同步结果', async t => {
   const { form } = setup(t, { tickets: [ticket('SAVE')], cares: [
-    { id: 1, equipment: '双板', brand: 'A', scale: '170', careImages: PHOTO, need_edge: 1, need_repair: 1,
+    { id: 1, equipment: '双板', brand: 'A', scale: '170', member_pick_date: '2026-12-13T00:00:00', careImages: PHOTO, need_edge: 1, need_repair: 1,
       repair_memo: '维修', repair_charge: 20, discount: 0 },
   ] });
   await form.onCheckout();
@@ -123,7 +123,7 @@ test('去掉已选服务后移除自动权益；点击结算等待比价并同�
 
 test('比价失败不能按未经比较的结果结算', async t => {
   const { form } = setup(t, { tickets: [ticket('SAVE')], cares: [
-    { id: 1, equipment: '双板', brand: 'A', scale: '170', careImages: PHOTO, need_edge: 1, discount: 0 },
+    { id: 1, equipment: '双板', brand: 'A', scale: '170', member_pick_date: '2026-12-13T00:00:00', careImages: PHOTO, need_edge: 1, discount: 0 },
   ], calculate: req => {
     if (req.care.ticket_code) throw new Error('quote failed');
     return { care: { ...req.care, common_charge: 170 } };
@@ -135,7 +135,7 @@ test('比价失败不能按未经比较的结果结算', async t => {
 test('结算时刷新券卡，券已在别处使用则撤销自动选择', async t => {
   let loads = 0;
   const { form } = setup(t, { getTickets: async () => ++loads === 1 ? [ticket('SAVE')] : [], cares: [
-    { id: 1, equipment: '双板', brand: 'A', scale: '170', careImages: PHOTO, need_edge: 1, discount: 0 },
+    { id: 1, equipment: '双板', brand: 'A', scale: '170', member_pick_date: '2026-12-13T00:00:00', careImages: PHOTO, need_edge: 1, discount: 0 },
   ] });
   await settle(); await form.waitForPrices();
   assert.equal(form.data.displayCares[0].ticket_code, 'SAVE');

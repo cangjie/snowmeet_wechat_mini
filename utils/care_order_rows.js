@@ -6,6 +6,7 @@
 // 取消的装备是靠发板任务落库的，所以先看 is_cancel，显示已取消。
 
 const repairMedia = require('./care_repair_media.js')
+const carePickDate = require('./care_pick_date.js')
 
 const DONE_STATUSES = ['已完成', '强行中止']
 const FINISH_TASKS = ['发板', '强行索回']
@@ -216,13 +217,15 @@ function money(n) {
   return '¥' + (Math.round(n * 100) / 100).toFixed(2)
 }
 
-function buildCareRows(cares, imageHost) {
+function buildCareRows(cares, imageHost, now) {
   return (cares || []).map(care => {
     const progress = careProgress(care)
     const amount = careAmounts(care)
     const card = cardInfo(care)
     const benefit = benefitInfo(care)
     const tasks = taskItems(care, progress.cls)
+    const pick = carePickDate.formatPickDateInfo(care.member_pick_date, now)
+    const pickDateClass = !pick.hasValue ? '' : ((progress.cls === 'done' || progress.cls === 'cancel') ? 'muted' : pick.cls)
     return {
       id: care.id,
       title: equipmentTitle(care),
@@ -250,6 +253,9 @@ function buildCareRows(cares, imageHost) {
       // 有没有权益行（质保 / 招待、次卡、券、学员卡任一）；一行都没有的装备，版面上补一行看不见的占位，高度和有一行权益的装备一样
       hasBenefit: benefit.hasFlag || card.usesCard || benefit.usesTicket || benefit.usesCoachCard,
       services: serviceChips(care),
+      pickDateYmd: pick.ymd,
+      pickDateLabel: pick.label,
+      pickDateClass,
       // 这件装备自己的备注（care.memo；整单备注是订单的 memo，另外显示）
       memo: trim(care.memo),
       statusLabel: progress.label,
@@ -281,4 +287,8 @@ function effectiveOrders(orders) {
   return (orders || []).filter(isEffectiveOrder)
 }
 
-module.exports = { buildCareRows, equipmentTitle, equipmentKind, equipmentExtras, serviceChips, careProgress, allCaresDone, isEffectiveOrder, effectiveOrders }
+function orderPickDateSummary(rows) {
+  return carePickDate.summarizeOrderPickDates(rows)
+}
+
+module.exports = { buildCareRows, equipmentTitle, equipmentKind, equipmentExtras, serviceChips, careProgress, allCaresDone, isEffectiveOrder, effectiveOrders, orderPickDateSummary }

@@ -201,7 +201,7 @@
            整体可折叠，默认收起，点标题展开；展开后每件一块（品牌 / 长度 / 项目 / 进度），窄而高的照片在各自那块的右侧 -->
       <view wx:if="{{item.careRows.length > 0}}" class="care-section">
         <view class="care-section-title" data-idx="{{index}}" catchtap="onToggleCares">
-          <text>装备 {{item.careCount}} 件</text>
+          <text class="care-section-left"><text>装备 {{item.careCount}} 件</text><text wx:if="{{item.pickDateSummary && item.pickDateSummary.label}}" class="care-pick-summary care-pick-summary--{{item.pickDateSummary.cls}}">取板 {{item.pickDateSummary.label}}</text></text>
           <text class="care-toggle">{{item.careExpanded ? '收起' : '展开'}}<text class="care-arrow {{item.careExpanded ? 'care-arrow--open' : ''}}">›</text></text>
         </view>
         <block wx:for="{{item.careRows}}" wx:for-item="cr" wx:for-index="ci" wx:key="id">
@@ -216,6 +216,9 @@
                 <view class="care-title">{{cr.title}}<text wx:if="{{cr.isMerged}}" class="care-merged-tag">已合并</text></view>
                 <view wx:if="{{cr.services.length > 0}}" class="care-services">
                   <text wx:for="{{cr.services}}" wx:for-item="sv" wx:key="text" class="svc {{sv.cls}}">{{sv.text}}</text>
+                </view>
+                <view wx:if="{{cr.pickDateLabel}}" class="care-pick-date care-pick-date--{{cr.pickDateClass}}">
+                  <text class="care-pick-label">取板：</text><text class="care-pick-val">{{cr.pickDateLabel}}</text>
                 </view>
                 <!-- 进度：左边一个阶段色块（未开始 / 进行中 / 待发板 / 已完成 / 已取消），后面列出这件装备的全部任务，
                      做完的绿字、正在做（轮到的这一道）的红字、还没轮到的灰字 -->

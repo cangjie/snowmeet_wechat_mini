@@ -664,3 +664,59 @@
   color: #999;
   margin-left: 12rpx;
 }
+
+/* 取板时间摘要与装备行展示 */
+.care-section-left {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+  flex: 1;
+}
+.care-pick-summary {
+  font-size: 20rpx;
+  line-height: 30rpx;
+  padding: 0 10rpx;
+  border-radius: 6rpx;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.care-pick-summary--today,
+.care-pick-date--today .care-pick-val { color: #c2410c; }
+.care-pick-summary--today { background: #ffedd5; }
+.care-pick-summary--overdue,
+.care-pick-date--overdue .care-pick-val { color: #b91c1c; }
+.care-pick-summary--overdue { background: #fee2e2; }
+.care-pick-summary--tomorrow,
+.care-pick-date--tomorrow .care-pick-val { color: #006495; }
+.care-pick-summary--tomorrow { background: #e0f2fe; }
+.care-pick-summary--future,
+.care-pick-date--future .care-pick-val { color: #475569; }
+.care-pick-summary--future { background: #f1f5f9; }
+.care-pick-summary--muted,
+.care-pick-date--muted .care-pick-val { color: #9ca3af; }
+.care-pick-summary--muted { background: #f3f4f6; }
+
+.care-pick-date {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin: 4rpx 0 2rpx;
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+.care-pick-label {
+  color: #888;
+}
+.care-pick-val {
+  font-weight: 600;
+}
+.order-card--unpaid .care-pick-summary {
+  background: #f3f4f6;
+  color: #b0b0b0;
+}
+.order-card--unpaid .care-pick-date .care-pick-label,
+.order-card--unpaid .care-pick-date .care-pick-val {
+  color: #b0b0b0;
+}
