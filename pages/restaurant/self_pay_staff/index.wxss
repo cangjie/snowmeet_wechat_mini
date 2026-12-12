@@ -30,3 +30,5 @@ page{background:#f4f7f9;color:#192b35}.page{padding:28rpx}.card{background:#fff;
 .meituan-dish-price{color:#192b35;font-weight:500;min-width:96rpx;text-align:right}
 .meituan-dish-note{color:#8c6d46;font-size:21rpx;padding-left:8rpx}
 .meituan-discounts{margin-top:6rpx;color:#8c5200;font-size:22rpx}
+/* 选桌后自动填入美团应收的提示 */
+.auto-bill-note { margin-top: 12rpx; font-size: 24rpx; color: #2f6f9f; }

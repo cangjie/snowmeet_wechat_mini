@@ -189,4 +189,12 @@ function formatMeituanOrder(item) {
   }
 }
 
-module.exports = { display, allocateRefund, lineSummary, formatMeituanOrder, REFUND_METHODS }
+// 自助收款出码页自动填「美团账单金额」用：这桌美团未结账单的应收合计（元，最多两位小数）；没有未结账单返回空串
+function meituanBillTotal(orders) {
+  const unpaid = (orders || []).filter(o => o && o.isUnpaid)
+  if (!unpaid.length) return ''
+  const cents = unpaid.reduce((sum, o) => sum + Math.round((Number(o.receivableInputStr) || 0) * 100), 0)
+  return String(cents / 100)
+}
+
+module.exports = { display, allocateRefund, lineSummary, formatMeituanOrder, meituanBillTotal, REFUND_METHODS }

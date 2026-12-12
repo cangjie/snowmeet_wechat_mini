@@ -8,9 +8,10 @@ const selectionOf = tableNo => [{ tableNo, amount: null }]
 Page({
   // 本页只选一桌（data.tables 最多一项），桌号和账单金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是美团账单金额，只做记录、不参与收款；issued 是当前这个码记下的金额，空串表示没有码
-  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanMeta: null },
+  // 选好桌号后自动填入这桌美团未结账单的应收（_autoBill 记着自动填的值，店员自己填过、改过就不再覆盖），autoBillNote 是提示
+  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanMeta: null, autoBillNote: '' },
   ...picker.methods,
-  onLoad() { this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true },
+  onLoad() { this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = '' },
   onShow() {
     if (!this.data.tables.length) return
     this.loadMeituanUnpaid(this.data.tables[0].tableNo, false)
@@ -38,7 +39,7 @@ Page({
     if (current && current.tableNo === tableNo && (this.data.loading || this.data.qr)) return
     return this.choose(tableNo)
   },
-  billInput(e) { this.setData({ bill: e.detail.value.trim(), billError: false }) },
+  billInput(e) { this.setData({ bill: e.detail.value.trim(), billError: false, autoBillNote: '' }) },
   // 金额填完（键盘“完成”、失去焦点或点“确定”）：和当前码记的不一样就换码
   billDone() {
     const table = this.data.tables[0]
@@ -75,9 +76,14 @@ Page({
     const tableChanged = !previous || previous.tableNo !== tableNo
     this.stop(); const version = this._version
     this._id = null
-    const issued = tableNo && picker.money(this.data.bill) ? this.data.bill : ''
-    const nextData = { tables: tableNo ? [{ tableNo }] : [], billError: !!this.data.bill && !picker.money(this.data.bill),
+    // 上一桌自动填的金额不能拿来给新桌出码：清掉，等新桌的美团未结账单查回来再填
+    const dropAuto = tableChanged && !!this.data.bill && this.data.bill === this._autoBill
+    const bill = dropAuto ? '' : this.data.bill
+    if (dropAuto) this._autoBill = ''
+    const issued = tableNo && picker.money(bill) ? bill : ''
+    const nextData = { tables: tableNo ? [{ tableNo }] : [], billError: !!bill && !picker.money(bill),
       issued, qr: '', loading: !!issued, message: issued ? '正在生成二维码' : '' }
+    if (dropAuto) Object.assign(nextData, { bill: '', autoBillNote: '' })
     if (!tableNo) {
       this._meituanReqId++
       Object.assign(nextData, { meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanMeta: null })
@@ -114,11 +120,26 @@ Page({
         refreshWarning: (res && res.refreshWarning) || ''
       }
       this.setData({ meituanOrders: orders, meituanMeta, meituanLoading: false, meituanRefreshing: false })
+      return this.applyAutoBill(orders)
     } catch (_) {
       if (reqId === this._meituanReqId) {
         this.setData({ meituanLoading: false, meituanRefreshing: false, meituanMeta: { collectorOnline: false, message: '暂未获取到美团账单' } })
       }
     }
+  },
+  // 把这桌美团未结账单的应收默认填进账单金额（多张填合计），填了就和手动填一样立即出码。
+  // 店员自己填过或改过的金额（和上次自动填的不一样）不覆盖；还是自动填的就跟着最新应收走。
+  applyAutoBill(orders) {
+    const bill = this.data.bill
+    if (bill && bill !== this._autoBill) return
+    const unpaid = (orders || []).filter(o => o && o.isUnpaid)
+    const amount = restaurantOrder.meituanBillTotal(unpaid)
+    this._autoBill = amount
+    const autoBillNote = unpaid.length > 1 ? `已按这桌 ${unpaid.length} 张美团未结账单的应收合计填入`
+      : unpaid.length === 1 ? '已按美团未结账单的应收填入' : ''
+    this.setData({ bill: amount, billError: false, autoBillNote })
+    if (amount === bill) return
+    return this.billDone()
   },
   refreshMeituan() {
     const table = this.data.tables[0]

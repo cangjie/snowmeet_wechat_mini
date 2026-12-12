@@ -4,6 +4,7 @@
     <template is="tablePicker" data="{{areas, area, numbers, custom, tables, addText: '确定'}}"/>
     <view class="label">美团账单金额（必填，只做记录）</view>
     <view class="custom"><input type="digit" placeholder="照美团账单填" maxlength="11" value="{{bill}}" bindinput="billInput" bindblur="billDone" bindconfirm="billDone"/><button class="self-pay-btn self-pay-btn--small" bindtap="billDone">确定</button></view>
+    <view wx:if="{{autoBillNote}}" class="auto-bill-note">{{autoBillNote}}，可以改</view>
   </view>
   <view class="card qr-card">
     <block wx:if="{{tables.length && issued}}">
