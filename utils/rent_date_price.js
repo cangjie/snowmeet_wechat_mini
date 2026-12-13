@@ -15,8 +15,9 @@ function parseLocalDate(dateStr) {
 }
 
 // 起租日是今天时按钟点分场次，其它日期一律日场
-function rentTypeForDate(dateStr, now) {
+function rentTypeForDate(dateStr, now, shop) {
   const current = now || new Date()
+  if (String(shop || '').trim() === '崇礼旗舰店') return '日场'
   if (dateStr === util.formatDate(current)) {
     if (current.getHours() >= 16) return '夜场'
     if (current.getHours() >= 13) return '下午场'
@@ -30,10 +31,10 @@ function dayTypeForDate(dateStr) {
 }
 
 // 返回新的价格预设；没有预设也没有价目表价格时返回 null（调用方保持原样）
-function repricePreset(preset, priceList, dateStr, now) {
+function repricePreset(preset, priceList, dateStr, now, shop) {
   const date = parseLocalDate(dateStr)
   if (!date) return preset || null
-  const rentType = rentTypeForDate(dateStr, now)
+  const rentType = rentTypeForDate(dateStr, now, shop)
   const catalog = (priceList && priceList.length) ? util.getRentPrice(priceList, date, rentType) : null
 
   if (!preset) {
@@ -58,10 +59,10 @@ function repricePreset(preset, priceList, dateStr, now) {
 
 // 价目表（某个场景：门市 / 预约 的价目）里，这一天、现在这个钟点的价；没有就返回 null。
 // 租赁开单选「门市价 / 预约价」时用它判断：选中的场景在这一天有没有价（没有就不能切过去）。
-function catalogPriceFor(priceList, dateStr, now) {
+function catalogPriceFor(priceList, dateStr, now, shop) {
   const date = parseLocalDate(dateStr)
   if (!date || !priceList || !priceList.length) return null
-  return util.getRentPrice(priceList, date, rentTypeForDate(dateStr, now)) || null
+  return util.getRentPrice(priceList, date, rentTypeForDate(dateStr, now, shop)) || null
 }
 
 // 店员改起租日期时，租赁模式怎么跟着变（返回 'delay' / 'now'，不用变返回 null）：

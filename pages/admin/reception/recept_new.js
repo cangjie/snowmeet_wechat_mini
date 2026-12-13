@@ -845,7 +845,7 @@ Page({
       category: null,
       rentItems: [mainItem],
     };
-    util.createRentalDetail(rental, new Date(startDate), new Date(startDate));
+    util.createRentalDetail(rental, new Date(startDate), new Date(startDate), this.data.shop);
     this._appendRentals([rental]);
   },
 
@@ -950,7 +950,7 @@ Page({
         category: product.category,
         rentItems: [mainItem].concat(associateItems),
       };
-      util.createRentalDetail(rental, new Date(startDate), new Date(startDate));
+      util.createRentalDetail(rental, new Date(startDate), new Date(startDate), this.data.shop);
       this._appendRentals([rental]);
     } catch (err) {
       wx.hideLoading();

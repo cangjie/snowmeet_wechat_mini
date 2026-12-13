@@ -501,19 +501,25 @@ Component({
       if (!r) return;
       const key = pkgKey(r, ridx);
       const list = await this._scenePriceList(r, scene);
+      const shop = ((this.properties && this.properties.shop) || '').trim();
+      const singleDayList = shop === '崇礼旗舰店' ? await this._scenePriceList(r, '门市') : list;
       const cur = this.data.displayRentals[ridx];
       if (!cur || pkgKey(cur, ridx) !== key || (cur._priceScene || '门市') === scene) return;
       const dateStr = splitISODateTime(cur.start_date).date || cur._startDate || formatDate(new Date());
       const presets = (cur.pricePresets || []).slice();
       const preset0 = presets[0] || null;
       const manual = !!(preset0 && preset0.manual);
-      if (!manual && !catalogPriceFor(list, dateStr, new Date())) {
+      if (!manual && !catalogPriceFor(list, dateStr, new Date(), shop)) {
         wx.showToast({ title: scene === '预约' ? '这一天没有预约价' : '这一天没有门市价', icon: 'none' });
+        return;
+      }
+      if (!manual && !catalogPriceFor(singleDayList, dateStr, new Date(), shop)) {
+        wx.showToast({ title: '这一天没有门市日场价', icon: 'none' });
         return;
       }
       const next = manual
         ? Object.assign({}, preset0, { scene })
-        : Object.assign({}, repricePreset(preset0, list, dateStr, new Date()), { scene });
+        : Object.assign({}, repricePreset(preset0, singleDayList, dateStr, new Date(), shop), { scene });
       if (presets.length) presets[0] = next; else presets.push(next);
       const rate = Number(next.price) || 0;
       this.setData({
@@ -983,12 +989,13 @@ Component({
         : (r.category_id ? { type: '分类', id: r.category_id } : null);
       const preset0 = (r.pricePresets || [])[0] || null;
       const isServiceCenter = ((this.properties && this.properties.shop) || '').trim() === '万龙服务中心';
+      const shop = ((this.properties && this.properties.shop) || '').trim();
       // 租金按预约价的租赁，换日期后按预约价目重算；那天没有预约价就退回门市价（提示一下），不能留着门市价却标预约价
       let scene = r._priceScene === '预约' ? '预约' : '门市';
       let fellBack = false;
       if (scene === '预约') {
         priceList = await this._scenePriceList(r, '预约');
-        if (!(preset0 && preset0.manual) && !catalogPriceFor(priceList, dateStr, new Date())) {
+        if (!(preset0 && preset0.manual) && !catalogPriceFor(priceList, dateStr, new Date(), shop)) {
           wx.showToast({ title: '这一天没有预约价，已改回门市价', icon: 'none' });
           scene = '门市';
           fellBack = true;
@@ -1005,10 +1012,13 @@ Component({
           console.warn('取价目表失败，只挪日期不改价', err);
         }
       }
+      if (shop === '崇礼旗舰店' && scene === '预约' && !(preset0 && preset0.manual)) {
+        priceList = await this._scenePriceList(r, '门市');
+      }
       const cur = this.data.displayRentals[ridx];
       if (!cur || pkgKey(cur, ridx) !== key || splitISODateTime(cur.start_date).date !== dateStr) return;
       const presets = (cur.pricePresets || []).slice();
-      const next = repricePreset(presets[0] || null, priceList, dateStr, new Date());
+      const next = repricePreset(presets[0] || null, priceList, dateStr, new Date(), shop);
       if (!next) return;
       if (scene === '预约' || fellBack) next.scene = scene;
       if (presets.length) presets[0] = next; else presets.push(next);
@@ -1588,7 +1598,7 @@ Component({
         const sd = splitISODateTime(rental.start_date);
         const startDateStr = sd.date || formatDate(new Date());
         try {
-          util.createRentalDetail(rental, new Date(startDateStr), new Date(startDateStr));
+          util.createRentalDetail(rental, new Date(startDateStr), new Date(startDateStr), this.properties.shop);
         } catch (e) {
           console.warn('createRentalDetail failed', e);
         }

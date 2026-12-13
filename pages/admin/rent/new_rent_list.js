@@ -10,7 +10,7 @@ Page({
   data: {
     queryOptions: [
       { key: 'isTest', value: false },
-      { key: 'isEntertain', value: false },
+      { key: 'isEntertain', value: null },
       { key: 'haveDiscount', value: null },
       { key: 'rentCategory', value: null },
       { key: 'rentItemName', value: null },

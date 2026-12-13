@@ -188,7 +188,7 @@ Page({
             atOnce: defaultAtOnce,
           };
         });
-        util.createRentalDetail(rental, new Date(startDate), new Date(startDate));
+        util.createRentalDetail(rental, new Date(startDate), new Date(startDate), this.data.shop);
         return rental;
       });
 

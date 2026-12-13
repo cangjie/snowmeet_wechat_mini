@@ -186,6 +186,23 @@ async function formWithReserve(extra) {
   return f
 }
 
+test('旗舰店选预约价仍显示门市日场价，保留预约选择供续租', async () => {
+  const f = await formWithReserve()
+  try {
+    f.instance.properties.shop = '崇礼旗舰店'
+    const date = daysFromToday(2)
+    f.instance.onPkgSceneTap(tapScene('预约'))
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(preset0(f.instance).scene, '预约')
+    assert.equal(preset0(f.instance).rent_type, '日场')
+    assert.equal(preset0(f.instance).price, dayPrice(date, 260, 360))
+    assert.equal(syncedPreset(f.syncs).scene, '预约')
+    await f.instance._repriceForDate(0, date)
+    assert.equal(preset0(f.instance).price, dayPrice(date, 260, 360))
+    assert.equal(preset0(f.instance).scene, '预约')
+  } finally { f.restore() }
+})
+
 test('点预约价：租金/日换成预约价目的价，预设记 scene=预约，随保存带给后端', async () => {
   const { instance, syncs, restore } = await formWithReserve()
   try {
