@@ -10,6 +10,7 @@
       <view class="section-title">订单信息</view>
       <view class="chip {{view.statusChip}}">{{view.status}}</view>
     </view>
+    <order-test-toggle order-id="{{order.id}}" is-test="{{order.is_test}}" bind:changed="onOrderTestChanged" />
     <view class="info-grid">
       <view class="info-cell">
         <text class="info-label">订单号</text>

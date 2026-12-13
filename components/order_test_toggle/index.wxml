@@ -1,0 +1,4 @@
+<view wx:if="{{visible}}" class="order-test">
+  <text class="order-test__tag {{isTest ? 'order-test__tag--test' : ''}}">{{isTest ? '测试订单' : '营业订单'}}</text>
+  <view class="order-test__btn {{busy ? 'order-test__btn--busy' : ''}}" catchtap="onToggle">{{isTest ? '设为营业' : '设为测试'}}</view>
+</view>

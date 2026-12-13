@@ -1,0 +1,5 @@
+.order-test { display: flex; align-items: center; justify-content: flex-end; padding: 8rpx 0; font-weight: normal; }
+.order-test__tag { font-size: 24rpx; color: #888; margin-right: 16rpx; }
+.order-test__tag--test { color: #e67e22; font-weight: bold; }
+.order-test__btn { font-size: 24rpx; line-height: 1.2; color: #1677ff; border: 1rpx solid #1677ff; border-radius: 8rpx; padding: 10rpx 20rpx; }
+.order-test__btn--busy { opacity: 0.4; }

@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "养护订单",
   "usingComponents": {
+    "order-test-toggle": "/components/order_test_toggle/index",
     "van-icon": "@vant/weapp/icon/index",
     "van-popup": "@vant/weapp/popup/index",
     "van-uploader": "@vant/weapp/uploader/index",

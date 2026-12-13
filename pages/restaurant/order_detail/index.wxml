@@ -1,6 +1,7 @@
 <view class="page-root">
   <view wx:if="{{order}}" class="card">
     <view class="card-heading"><text>订单信息</text></view>
+    <order-test-toggle order-id="{{order.id}}" is-test="{{order.is_test}}" bind:changed="onOrderTestChanged" />
     <view class="row"><text class="label">订单号</text><text class="value">{{order.code || ('#' + order.id)}}</text></view>
     <view class="row"><text class="label">收款人</text><text class="value">{{order.payeeNameStr}}</text></view>
     <view class="payment-date-time">

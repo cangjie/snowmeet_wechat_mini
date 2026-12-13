@@ -88,6 +88,9 @@ Page({
     couponRemindModal: { show: false, sceneTitle: '', coupons: [] },
   },
 
+  // 「营业 / 测试订单」开关改成功后，只改页面上的标记（不整页重载，免得丢掉编辑中的内容）
+  onOrderTestChanged(e) { this.setData({ 'order.is_test': e.detail.isTest }) },
+
   async onLoad(options) {
     await app.loginPromiseNew;
     // 标签二维码「扫普通链接二维码打开小程序」进入时，原始 URL 在 options.q（URL-encoded）

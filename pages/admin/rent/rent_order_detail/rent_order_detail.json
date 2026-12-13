@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "租赁订单明细",
   "usingComponents": {
+    "order-test-toggle": "/components/order_test_toggle/index",
     "van-icon": "/miniprogram_npm/@vant/weapp/icon/index",
     "van-button": "/miniprogram_npm/@vant/weapp/button/index",
     "payment-records": "/components/payment-records/index",

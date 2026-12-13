@@ -85,6 +85,9 @@ Page({
     maxImages: MAX_IMAGES,
   },
 
+  // 「营业 / 测试订单」开关改成功后，只改页面上的标记（不整页重载，免得丢掉编辑中的内容）
+  onOrderTestChanged(e) { this.setData({ 'order.is_test': e.detail.isTest }) },
+
   onLoad(options) {
     this.setData({ id: parseInt(options.id || options.orderId, 10) || 0 });
   },
