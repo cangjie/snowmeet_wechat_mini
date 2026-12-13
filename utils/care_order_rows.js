@@ -102,7 +102,8 @@ function careProgress(care) {
   if (finish && isDone(finish)) return { label: '已完成', cls: 'done' }
   // 除安全检查、发板外的任务：养护 / 维修的具体工序
   const service = tasks.filter(t => trim(t.task_name) !== SAFETY_TASK && !isFinish(t))
-  if (service.length === 0) return { label: '未开始', cls: 'idle' }
+  if (service.length === 0) return finish && tasks.every(isFinish)
+    ? { label: '待发板', cls: 'ready' } : { label: '未开始', cls: 'idle' }
   if (service.every(isDone)) return finish ? { label: '待发板', cls: 'ready' } : { label: '进行中', cls: 'run' }
   if (service.some(t => trim(t.status) !== '' && trim(t.status) !== '未开始')) return { label: '进行中', cls: 'run' }
   return { label: '未开始', cls: 'idle' }

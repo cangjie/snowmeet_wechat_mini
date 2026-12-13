@@ -23,6 +23,20 @@ function detail() {
 }
 const rendered = (page, extra) => page._renderCare(Object.assign({ id: 7, order_id: 11, equipment: '双板', brand: 'ATOMIC', scale: '170', careImages: [], tasks: tasks() }, extra || {}))
 
+test('退款关单后只显示发板并可直接发板', () => {
+  const { page, done } = detail()
+  const result = rendered(page, { status: '未开始', tasks: [
+    { id: 1, task_name: '安全检查', status: '已完成', valid: 0, sort: 10 },
+    { id: 2, task_name: '修刃', status: '未开始', valid: 0, sort: 20 },
+    { id: 3, task_name: '发板', status: '未开始', valid: 1, sort: 60 },
+  ] })
+  assert.deepEqual(result._tasks.map(t => t.task_name), ['发板'])
+  assert.equal(result._status, '待发板')
+  assert.equal(result._canCancel, false)
+  assert.equal(result._tasks[0]._current, true)
+  done()
+})
+
 test('装备带差异时给出逐项文字', () => {
   const { page, done } = detail()
   const texts = (diffs) => rendered(page, { equipmentDiffs: diffs })._equipDiffLines.map(l => l.text)

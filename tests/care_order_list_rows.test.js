@@ -8,6 +8,14 @@ const rows = require('../utils/care_order_rows.js')
 
 const task = (name, status, sort, extra) => Object.assign({ id: sort + 1, task_name: name, status, sort, valid: 1 }, extra)
 
+test('全额退款后仅剩发板的装备显示待发板，已失效的安全检查和养护工序不再显示', () => {
+  const item = { id: 1, equipment: '双板', tasks: [task('安全检查', '已完成', 10, { valid: 0 }),
+    task('修刃', '未开始', 20, { valid: 0 }), task('发板', '未开始', 60)] }
+  assert.deepEqual(rows.careProgress(item), { label: '待发板', cls: 'ready' })
+  const [row] = rows.buildCareRows([item], '')
+  assert.equal(row.statusLabel, '待发板')
+})
+
 function care(extra) {
   return Object.assign({ id: 1, equipment: '双板', brand: 'ATOMIC', scale: '170', careImages: [], tasks: [] }, extra)
 }

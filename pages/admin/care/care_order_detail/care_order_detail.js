@@ -418,7 +418,7 @@ Page({
     const edgeTaskRaw = (care.tasks || []).find((t) => t && t.task_name === edgeLabel.EDGE_TASK_NAME && t.valid !== 0);
     care._edgeEditable = edgeLabel.whyCannotEdit(care, edgeTaskRaw) === null;
     care._edgeLabelPending = !!edgeTaskRaw && edgeTaskRaw.status === '未开始' && edgeLabel.isPending(care);
-    const orderedTasks = sortCareTasks(care.tasks);
+    const orderedTasks = sortCareTasks((care.tasks || []).filter(t => t && t.valid !== 0));
     care.tasks = orderedTasks;
     care._tasks = orderedTasks.map((t) => {
       const task = { ...t };
@@ -500,6 +500,7 @@ Page({
     care._expanded = ui.expanded[care.id] !== undefined ? ui.expanded[care.id] : (care._status !== '已完成');
     const finishTask = care._tasks.find((t) => t.task_name === '发板');
     const finishDone = !!finishTask && (finishTask.status === '已完成' || finishTask.status === '强行中止');
+    if (!care.is_cancel && finishTask && !finishDone && care._tasks.length === 1) care._status = '待发板';
     const nonFinishTasks = care._tasks.filter((t) => t.task_name !== '发板');
     const allNonFinishDone = nonFinishTasks.every((t) => t.status === '已完成' || t.status === '强行中止');
     // 可取消：发板本身未完成，且不是"只剩发板没完成"（那个终态走正常发板，不提供取消——
