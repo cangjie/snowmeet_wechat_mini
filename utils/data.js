@@ -32,10 +32,13 @@ const getPackagePromise = function (packageId) {
 
 }
 //模糊查询租赁物
-const searchBarCodeFuzzyPromise = function (key, categoryId) {
-  var searchUrl = app.globalData.requestPrefix + 'Rent/GetRentProductFuzzy?key=' + key
+const searchBarCodeFuzzyPromise = function (key, categoryId, topCategory) {
+  var searchUrl = app.globalData.requestPrefix + 'Rent/GetRentProductFuzzy?key=' + encodeURIComponent(key)
   if (categoryId != null) {
     searchUrl += '&categoryId=' + categoryId.toString()
+  }
+  if (topCategory) {
+    searchUrl += '&topCategory=true'
   }
   return new Promise(function (resolve, reject) {
     util.performWebRequest(searchUrl, null).then(function (products) {

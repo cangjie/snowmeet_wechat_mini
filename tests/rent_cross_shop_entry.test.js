@@ -175,22 +175,25 @@ function assignSetup(extra) {
 }
 const tapAssign = { currentTarget: { dataset: { ridx: 0, iidx: 0 } } }
 
-test('无码的异店租赁物点「录入装备」：先选「录入名称」还是「按编码选择租赁物」', () => {
-  const { page, calls, cleanup } = assignSetup({ id: 1, noCode: true, category_id: 5, class_name: '【中级】全能板' })
-  try {
-    page.onCrossItemAssign(tapAssign)
-    assert.equal(calls.sheets.length, 1)
-    assert.deepEqual(calls.sheets[0].itemList, ['录入名称', '按编码选择租赁物'])
-    assert.equal(calls.modals.length, 0, '选之前不直接弹名称框')
-  } finally { cleanup() }
+test('异店租赁物（无论带码还是无码）点「录入装备」：均可选「按编码选择租赁物」或「录入无码装备」', () => {
+  for (const noCode of [true, false]) {
+    const { page, calls, cleanup } = assignSetup({ id: 1, noCode, category_id: 5, class_name: '【中级】全能板' })
+    try {
+      page.onCrossItemAssign(tapAssign)
+      assert.equal(calls.sheets.length, 1)
+      assert.deepEqual(calls.sheets[0].itemList, ['按编码选择租赁物', '录入无码装备'])
+      assert.equal(calls.modals.length, 0, '选之前不直接弹名称框')
+    } finally { cleanup() }
+  }
 })
 
-test('选「录入名称」：弹名称框，填了名称才保存（空的不保存）', () => {
-  const { page, calls, cleanup } = assignSetup({ id: 1, noCode: true })
+test('选「录入无码装备」：弹名称框，填了名称才保存（空的不保存）', () => {
+  const { page, calls, cleanup } = assignSetup({ id: 1, noCode: false })
   try {
     page.onCrossItemAssign(tapAssign)
-    calls.sheetPick(0)
-    assert.equal(calls.modals[0].title, '录入租赁物名称')
+    calls.sheetPick(1)
+    assert.equal(calls.modals[0].title, '录入无码装备名称')
+    assert.equal(calls.modals[0].content, '')
     calls.modalAnswer('   ')
     assert.deepEqual(calls.saves, [], '空名称不保存')
     calls.modalAnswer(' 雪鞋 红色 42 ')
@@ -198,11 +201,11 @@ test('选「录入名称」：弹名称框，填了名称才保存（空的不�
   } finally { cleanup() }
 })
 
-test('选「按编码选择租赁物」：打开按这件分类的搜索页，选中租赁物后按 productId 保存（后端把它改成带码的）', () => {
+test('选「按编码选择租赁物」：打开按这件分类的搜索页，选中租赁物后按 productId 保存', () => {
   const { page, calls, cleanup } = assignSetup({ id: 1, noCode: true, category_id: 5, class_name: '【中级】全能板' })
   try {
     page.onCrossItemAssign(tapAssign)
-    calls.sheetPick(1)
+    calls.sheetPick(0)
     assert.equal(page.data._crossSearchShow, true)
     assert.equal(page.data._crossCategoryId, 5)
     assert.equal(page.data._crossCategoryName, '【中级】全能板')
@@ -213,13 +216,8 @@ test('选「按编码选择租赁物」：打开按这件分类的搜索页，�
   } finally { cleanup() }
 })
 
-test('带码的异店租赁物点「录入装备」：直接打开搜索页，不弹选择', () => {
-  const { page, calls, cleanup } = assignSetup({ id: 1, noCode: false, category_id: 5 })
-  try {
-    page.onCrossItemAssign(tapAssign)
-    assert.equal(calls.sheets.length, 0)
-    assert.equal(page.data._crossSearchShow, true)
-  } finally { cleanup() }
+test('异店录入装备的搜索组件开启 top-category="{{true}}" 按大分类查询', () => {
+  assert.match(WXML, /<search-product-fuzzy[^>]*top-category="\{\{true\}\}"/)
 })
 
 test('已发放的、本店的租赁物点「录入装备」没反应', () => {

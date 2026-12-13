@@ -6,6 +6,7 @@ Component({
     show: { type: Boolean, value: false },
     categoryId: { type: null, value: null },
     categoryName: { type: String, value: '' },
+    topCategory: { type: Boolean, value: false },
   },
 
   data: {
@@ -60,7 +61,7 @@ Component({
         return;
       }
       this.setData({ loading: true });
-      data.searchBarCodeFuzzyPromise(key, this.data.categoryId || null)
+      data.searchBarCodeFuzzyPromise(key, this.data.categoryId || null, !!this.data.topCategory)
         .then(products => {
           const list = this._decorateProducts(products);
           const exact = list.filter(p => String(p.barcode || '').trim() === key);

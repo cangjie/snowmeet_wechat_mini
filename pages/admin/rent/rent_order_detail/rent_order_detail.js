@@ -1104,24 +1104,25 @@ Page({
     var item = ref.item
     var that = this
     this.setData({ _crossItemId: item.id })
-    if (item.noCode) {
-      // 无码的异店租赁物：可以只录入名称，也可以按编码选择具体的租赁物（选了就改成带码的，2026-11-19 用户要求）
-      wx.showActionSheet({
-        itemList: ['录入名称', '按编码选择租赁物'],
-        success: function (res) {
-          if (res.tapIndex === 0) that._promptCrossName(item)
-          else if (res.tapIndex === 1) that._openCrossSearch(item)
-        },
-      })
-    } else {
-      this._openCrossSearch(item)
-    }
+    // 异店租赁物（无论带码还是无码）都允许按编码选择或录入无码装备
+    wx.showActionSheet({
+      itemList: ['按编码选择租赁物', '录入无码装备'],
+      success: function (res) {
+        if (res.tapIndex === 0) that._openCrossSearch(item)
+        else if (res.tapIndex === 1) that._promptCrossName(item)
+      },
+    })
   },
   _promptCrossName(item) {
     var that = this
-    wx.showModal({ title: '录入租赁物名称', editable: true, content: item.name || '', success: function (res) {
-      if (res.confirm && res.content && res.content.trim()) that._saveCrossItem({ name: res.content.trim() })
-    } })
+    wx.showModal({
+      title: '录入无码装备名称',
+      editable: true,
+      content: item.noCode ? (item.name || '') : '',
+      success: function (res) {
+        if (res.confirm && res.content && res.content.trim()) that._saveCrossItem({ name: res.content.trim() })
+      }
+    })
   },
   _openCrossSearch(item) {
     this.setData({ _crossSearchShow: true, _crossCategoryId: item.category_id, _crossCategoryName: item.class_name || '' })
