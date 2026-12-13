@@ -41,6 +41,19 @@ const util = require('../../utils/util.js')
 const shopArea = require('../../utils/shop_area.js')
 
 const SCAN_TIMEOUT_MS = 30 * 1000
+const SAMPLE_WINDOW_MS = 2000
+const MIN_VALID_RSSI = -95
+
+function _isValidRssi(rssi) {
+  return typeof rssi === 'number' && !isNaN(rssi) && rssi < 0 && rssi >= MIN_VALID_RSSI
+}
+
+function _median(values) {
+  if (!values || values.length === 0) return -999
+  var sorted = values.slice().sort(function (a, b) { return a - b })
+  var mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+}
 
 // 系统级默认店铺：staff 没有基地店（或基地店不在列表里）时的兜底默认（用户拍板 2026-07-08）
 const DEFAULT_SHOP_NAME = '万龙服务中心'
@@ -479,7 +492,9 @@ Component({
 
       // 实例字段（不进 data，避免 setData 开销 + 帧间稳定）
       that._scanShopList = shopList
-      that._beaconHitMap = {}  // shopId → max RSSI
+      that._beaconSamples = {}  // shopId → number[]（有效 RSSI 样本）
+      that._beaconHitMap = {}   // shopId → 中位 RSSI
+      that._sampleWindowTimer = null
       that._foundHandler = null
       that._beaconHandler = null
       that._scanActive = true
@@ -498,6 +513,10 @@ Component({
       // 30 秒超时兜底（首批命中会在 _finalizeIfHit 里 clearTimeout）
       that._scanTimeoutTimer = setTimeout(function () {
         if (!that._scanActive) return
+        if (that._beaconSamples && Object.keys(that._beaconSamples).length > 0) {
+          that._finalizeIfHit()
+          return
+        }
         that._stopScan()
         var bleCount = Object.keys(that._diagSeenBleSet || {}).length
         var beaconCount = Object.keys(that._diagSeenBeaconSet || {}).length
@@ -690,13 +709,10 @@ Component({
         }
 
         if (shop) {
-          var prev = this._beaconHitMap[shop.id]
-          if (prev == null || d.RSSI > prev) {
-            this._beaconHitMap[shop.id] = d.RSSI
-          }
+          this._recordBeaconHit(shop, d.RSSI)
         }
       }
-      this._finalizeIfHit()
+      this._scheduleFinalizeIfHit()
     },
 
     // iOS 路径回调（CoreLocation iBeacon），按 uuid 比 beacon_uuid
@@ -714,32 +730,75 @@ Component({
         var shop = uuidShopMap[uuid]
         if (shop) {
           console.log('[shop_selector] iOS UUID 命中：', uuid, 'major:', b.major, 'minor:', b.minor, '→', shop.name, 'RSSI:', b.rssi)
-          var prev = this._beaconHitMap[shop.id]
-          if (prev == null || b.rssi > prev) {
-            this._beaconHitMap[shop.id] = b.rssi
-          }
+          this._recordBeaconHit(shop, b.rssi)
         } else {
           // CoreLocation 居然回了不在 uuids list 里的 UUID（理论上不会，但记一下做防御）
           console.log('[shop_selector] iOS 扫到非配置 UUID（异常）：', uuid)
         }
       }
-      this._finalizeIfHit()
+      this._scheduleFinalizeIfHit()
     },
 
-    // 首批命中即停扫：选 _beaconHitMap 中 RSSI 最大那家
+    _recordBeaconHit: function (shop, rssi) {
+      if (!_isValidRssi(rssi)) {
+        console.log('[shop_selector] 忽略无效 RSSI：', shop.name, 'RSSI=', rssi)
+        return
+      }
+      if (!this._beaconSamples) this._beaconSamples = {}
+      if (!this._beaconHitMap) this._beaconHitMap = {}
+      if (!this._beaconSamples[shop.id]) this._beaconSamples[shop.id] = []
+      this._beaconSamples[shop.id].push(rssi)
+      this._beaconHitMap[shop.id] = _median(this._beaconSamples[shop.id])
+    },
+
+    _scheduleFinalizeIfHit: function () {
+      if (!this._scanActive) return
+      var samples = this._beaconSamples || {}
+      if (Object.keys(samples).length === 0) return
+      if ((this._diagConfigCount || 0) <= 1) {
+        this._finalizeIfHit()
+        return
+      }
+      if (!this._sampleWindowTimer) {
+        var that = this
+        this._sampleWindowTimer = setTimeout(function () {
+          that._sampleWindowTimer = null
+          that._finalizeIfHit()
+        }, SAMPLE_WINDOW_MS)
+      }
+    },
+
+    // 按有效样本的中位 RSSI 最大选店；样本并列时看样本数，再看最大单帧 RSSI
     _finalizeIfHit: function () {
       if (!this._scanActive) return
-      var hits = this._beaconHitMap
+      var samples = this._beaconSamples || {}
+      var hits = this._beaconHitMap || {}
+      var hasSamples = Object.keys(samples).length > 0
       var bestShopId = null
-      var bestRssi = null
-      for (var sid in hits) {
-        if (!Object.prototype.hasOwnProperty.call(hits, sid)) continue
-        if (bestRssi == null || hits[sid] > bestRssi) {
-          bestRssi = hits[sid]
+      var bestMedian = null
+      var bestCount = -1
+      var bestMax = -999
+      var summary = []
+      var source = hasSamples ? samples : hits
+      for (var sid in source) {
+        if (!Object.prototype.hasOwnProperty.call(source, sid)) continue
+        var arr = hasSamples ? samples[sid] : [hits[sid]]
+        var med = _median(arr)
+        var cnt = arr.length
+        var maxVal = Math.max.apply(null, arr)
+        summary.push({ shopId: sid, count: cnt, median: med, max: maxVal })
+        if (bestMedian == null || med > bestMedian
+          || (med === bestMedian && (cnt > bestCount || (cnt === bestCount && maxVal > bestMax)))) {
+          bestMedian = med
+          bestCount = cnt
+          bestMax = maxVal
           bestShopId = sid
         }
       }
       if (bestShopId == null) return
+      if (summary.length > 1) {
+        console.log('[shop_selector] 多店 beacon 比对结果：', summary, '→ 选中 shopId=', bestShopId)
+      }
       var shopList = this._scanShopList || []
       var picked = null
       for (var i = 0; i < shopList.length; i++) {
@@ -767,6 +826,10 @@ Component({
       if (this._beaconHandler) {
         try { wx.offBeaconUpdate(this._beaconHandler) } catch (e) {}
         this._beaconHandler = null
+      }
+      if (this._sampleWindowTimer) {
+        clearTimeout(this._sampleWindowTimer)
+        this._sampleWindowTimer = null
       }
       if (this._scanTimeoutTimer) {
         clearTimeout(this._scanTimeoutTimer)
