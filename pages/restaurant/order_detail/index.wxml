@@ -56,7 +56,7 @@
             </view>
             <view wx:if="{{vouchers.canRedeem}}" class="line-voucher-actions">
               <button class="voucher-button" data-line="{{line.id}}" catchtap="onScanVoucher" disabled="{{voucherScanning}}">扫码核销</button>
-              <button wx:if="{{vouchers.own}}" class="voucher-button voucher-button--solid" data-line="{{line.id}}" catchtap="onRedeemOwn">核销本人券</button>
+              <button wx:if="{{vouchers.own}}" class="voucher-button voucher-button--solid" data-line="{{line.id}}" catchtap="onRedeemOwn">{{vouchers.ownCount > 1 ? '核销本人券(' + vouchers.ownCount + ')' : '核销本人券'}}</button>
             </view>
             <view wx:for="{{meituanByLine[line.id]}}" wx:for-item="mt" wx:key="linkId" class="meituan-block">
               <view class="meituan-head">

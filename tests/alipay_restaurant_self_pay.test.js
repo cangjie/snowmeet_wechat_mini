@@ -135,3 +135,93 @@ test('支付宝 payment_entry 结果页：已支付订单不再调用 CheckPayer
   assert.equal(page.data.order.payStatus, '支付成功')
   assert.equal(checks, 0)
 })
+
+test('支付宝首页：stripHtml 清洗商品规则 HTML 标签与实体，首页产品生成纯文本 rulesText', () => {
+  const alipayUtil = require(path.join(ALIPAY_ROOT, 'utils/util.js'))
+  const raw = '<p><br /><br /><strong style="line-height:30px;height:30px;color:#333333;">退款说明</strong><br />未使用、未激活可随时申请退订&nbsp;&amp;&nbsp;全额退款</p>'
+  const cleaned = alipayUtil.stripHtml(raw)
+  assert.equal(cleaned, '退款说明\n未使用、未激活可随时申请退订 & 全额退款')
+  assert.ok(!/[<>]/.test(cleaned))
+
+  let captured
+  const dataPath = path.join(ALIPAY_ROOT, 'utils/data.js')
+  const oldData = require.cache[dataPath]
+  require.cache[dataPath] = { id: dataPath, filename: dataPath, loaded: true, exports: {} }
+  const fullPath = path.join(ALIPAY_ROOT, 'pages/index/index.js')
+  const src = fs.readFileSync(fullPath, 'utf8')
+  const sandbox = {
+    Page: def => { captured = def },
+    getApp: () => ({}),
+    my: {},
+    require: id => require(id.startsWith('.') ? path.resolve(path.dirname(fullPath), id) : id),
+    module: { exports: {} },
+    exports: {},
+    console, Date, Math, Array, Object
+  }
+  try {
+    vm.runInNewContext(src, sandbox, { filename: fullPath })
+  } finally {
+    if (oldData) require.cache[dataPath] = oldData; else delete require.cache[dataPath]
+  }
+  const enriched = captured._enrichProducts(
+    [{ product_id: 1, name: '【万龙】全雪区日场4小时雪票', sale_price: 100, resort: '万龙', rules: raw, dailyPrice: [{ reserve_date: '2026-12-12', deal_price: 100 }] }],
+    '2026-12-12',
+    new Date('2026-12-11T10:00:00+08:00')
+  )
+  assert.equal(enriched[0].rulesText, '退款说明\n未使用、未激活可随时申请退订 & 全额退款')
+})
+
+test('支付宝首页：剔除南山等雪场，万龙按微信上架规则过滤并排除次卡', async () => {
+  let captured
+  const dataPath = path.join(ALIPAY_ROOT, 'utils/data.js')
+  const oldData = require.cache[dataPath]
+  require.cache[dataPath] = {
+    id: dataPath,
+    filename: dataPath,
+    loaded: true,
+    exports: { getResortsPromise: async () => ['万龙', '南山', '富龙', '云顶', '太舞'] }
+  }
+  const fullPath = path.join(ALIPAY_ROOT, 'pages/index/index.js')
+  const src = fs.readFileSync(fullPath, 'utf8')
+  const sandbox = {
+    Page: def => { captured = def },
+    getApp: () => ({}),
+    my: {},
+    require: id => require(id.startsWith('.') ? path.resolve(path.dirname(fullPath), id) : id),
+    module: { exports: {} },
+    exports: {},
+    console, Date, Math, Array, Object, Number, String, RegExp
+  }
+  try {
+    vm.runInNewContext(src, sandbox, { filename: fullPath })
+  } finally {
+    if (oldData) require.cache[dataPath] = oldData; else delete require.cache[dataPath]
+  }
+
+  const page = Object.assign({}, captured)
+  page.data = JSON.parse(JSON.stringify(captured.data))
+  page.setData = function (patch) { Object.assign(this.data, patch) }
+  page._loadProducts = () => {}
+  await page._loadResorts()
+  assert.deepEqual(page.data.resorts, ['万龙'])
+  assert.equal(page.data.activeResort, '万龙')
+  assert.equal(page.data.showResortTabs, false)
+
+  const dp = [{ reserve_date: '2026-12-12', deal_price: 500 }]
+  const rawList = [
+    { product_id: 732, name: '【万龙预售2026-27】夜场3次卡(不含雪具)限平日使用', resort: '万龙', dailyPrice: dp },
+    { product_id: 733, name: '【万龙预售2026-27】夜场3次卡(不含雪具)全雪季通用', resort: '万龙', dailyPrice: dp },
+    { product_id: 655, name: '【万龙】全雪区日场4小时雪票(含雪具)-11.6', resort: '万龙', dailyPrice: dp },
+    { product_id: 638, name: '【万龙】全雪区日场4小时雪票(含全套装备)-11.6', resort: '万龙', dailyPrice: dp },
+    { product_id: 650, name: '【万龙】全雪区日场1.5天雪票(含雪具)-11.5', resort: '万龙', dailyPrice: [] },
+    { product_id: 656, name: '【万龙】全雪区下午场+夜场滑雪票', resort: '万龙', dailyPrice: [{ reserve_date: '2026-12-12', deal_price: 629 }] },
+    { product_id: 737, name: '【万龙】夜场-自带板雪票', resort: '万龙', dailyPrice: [{ reserve_date: '2026-12-12', deal_price: 263 }] },
+    { product_id: 642, name: '【万龙】全雪区日场2天雪票', resort: '万龙', dailyPrice: [{ reserve_date: '2026-12-12', deal_price: 1189 }] },
+    { product_id: 637, name: '【万龙】全雪区日场1.5天雪票', resort: '万龙', dailyPrice: [{ reserve_date: '2026-12-12', deal_price: 1019 }] },
+    { product_id: 639, name: '【万龙】全雪区日场1天雪票', resort: '万龙', dailyPrice: [{ reserve_date: '2026-12-12', deal_price: 609 }] },
+    { product_id: 643, name: '【万龙】全雪区日场6小时雪票', resort: '万龙', dailyPrice: [{ reserve_date: '2026-12-12', deal_price: 569 }] },
+    { product_id: 641, name: '【万龙】全雪区日场4小时雪票', resort: '万龙', dailyPrice: [{ reserve_date: '2026-12-12', deal_price: 469 }] }
+  ]
+  const out = page._enrichProducts(rawList, '2026-12-12', new Date('2026-12-11T21:30:00+08:00'))
+  assert.deepEqual(Array.from(out.map(x => x.product_id)), [641, 643, 639, 637, 642, 737, 656])
+})

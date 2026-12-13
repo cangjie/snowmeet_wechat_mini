@@ -95,6 +95,7 @@ Page({
     const byLine = {}
     redeemed.forEach(row => { (byLine[row.lineId] || (byLine[row.lineId] = [])).push(row) })
     this.setData({ vouchers: { canRedeem: !!state.canRedeem, redeemed, byLine,
+      ownCount: (state.memberVouchers || []).length,
       own: own ? Object.assign({}, own, { holderStr: holderText(own) }) : null } })
   },
   voucherTargetLine(e) {

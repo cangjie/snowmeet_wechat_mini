@@ -148,3 +148,24 @@ test('非招待的 0 元单没有付款记录时，支付日期时间用结账�
   const unpaid = display({ id: 57, type: '餐饮', dealed: 0, totalCharge: 30, restaurantInfo: {}, availablePayments: [] })
   assert.equal(unpaid.paidDateStr, '--')
 })
+
+test('本人有多张可用餐券时显示数量，核销一张后仍可继续核销下一张', async t => {
+  setup(t)
+  let step = 0
+  const page = await open({
+    getRestaurantVouchersPromise: async () => step === 0
+      ? state({ memberVouchers: [voucher({ code: '900001' }), voucher({ code: '900002' })] })
+      : state({ redeemed: [redeemedRow({ code: '900001' })], memberVouchers: [voucher({ code: '900002' })] }),
+    redeemRestaurantVoucherPromise: async () => {
+      step = 1
+      return state({ redeemed: [redeemedRow({ code: '900001' })], memberVouchers: [voucher({ code: '900002' })] })
+    }
+  })
+  assert.equal(page.data.vouchers.ownCount, 2)
+  assert.equal(page.data.vouchers.own.code, '900001')
+  page.onRedeemOwn(tap({ line: 11 }))
+  await page.onConfirmVoucher()
+  assert.equal(page.data.vouchers.ownCount, 1)
+  assert.equal(page.data.vouchers.own.code, '900002')
+  assert.equal(page.data.vouchers.byLine[11].length, 1)
+})
