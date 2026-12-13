@@ -286,11 +286,11 @@ Page({
       order.totalEarnAmountStr = util.showAmount(order.totalEarnAmount)
       order.careCount = order.cares ? order.cares.length : 0
       // 每件装备一块：品牌 / 长度 / 项目 / 照片 / 养护进度（utils/care_order_rows.js）；
-      // 装备明细整体可折叠，默认收起（点「装备 N 件」标题展开）。从详情返回会重新加载列表，
-      // 所以展开过的订单按订单 id 记在页面上，重新加载后保持展开，免得每次返回都要重新点开
+      // 装备明细整体可折叠，默认展开（点「装备 N 件」标题收起）。从详情返回会重新加载列表，
+      // 所以收起过的订单按订单 id 记在页面上，重新加载后保持收起，免得每次返回都要重新收一遍
       order.careRows = careOrderRows.buildCareRows(order.cares, IMG_HOST)
       order.pickDateSummary = careOrderRows.orderPickDateSummary(order.careRows)
-      order.careExpanded = !!(this.expandedCareOrderIds && this.expandedCareOrderIds[order.id])
+      order.careExpanded = !(this.collapsedCareOrderIds && this.collapsedCareOrderIds[order.id])
       // 所有装备（不含已取消的）都发板了：整张订单卡片换底色
       order.allCaresDone = careOrderRows.allCaresDone(order.careRows)
       // 应收 / 减免合计：每件装备卡上的「金额」「减免」加起来（招待 / 质保按标准价、减免到 0 元，与卡上显示一致）。
@@ -356,15 +356,15 @@ Page({
     this.getData(d.page, d.pageSize)
   },
 
-  // 点「装备 N 件」标题：展开 / 收起本单的装备明细，只切这一单，不进详情（wxml 用 catchtap）
+  // 点「装备 N 件」标题：收起 / 展开本单的装备明细，只切这一单，不进详情（wxml 用 catchtap）
   onToggleCares(e) {
     var index = parseInt(e.currentTarget.dataset.idx)
     var order = this.data.orders[index]
     if (!order) return
     var expanded = !order.careExpanded
-    this.expandedCareOrderIds = this.expandedCareOrderIds || {}
-    if (expanded) this.expandedCareOrderIds[order.id] = true
-    else delete this.expandedCareOrderIds[order.id]
+    this.collapsedCareOrderIds = this.collapsedCareOrderIds || {}
+    if (expanded) delete this.collapsedCareOrderIds[order.id]
+    else this.collapsedCareOrderIds[order.id] = true
     this.setData({ ['orders[' + index + '].careExpanded']: expanded })
   },
 

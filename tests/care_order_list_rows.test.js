@@ -167,45 +167,50 @@ function loadList() {
   return page
 }
 
-test('列表渲染：装备行、装备数量；每一单的装备明细默认都是收起的（不管几件）', () => {
+test('列表渲染：装备行、装备数量；每一单的装备明细默认都是展开的（不管几件）', () => {
   const page = loadList()
   page.renderOrders([orderWith(2), orderWith(5)], 2, 1, 50)
   const [two, five] = page.data.orders
   assert.equal(two.careCount, 2)
   assert.equal(two.careRows.length, 2)
-  assert.equal(two.careExpanded, false)
+  assert.equal(two.careExpanded, true)
   assert.equal(five.careCount, 5)
   assert.equal(five.careRows.length, 5)
-  assert.equal(five.careExpanded, false)
+  assert.equal(five.careExpanded, true)
 })
 
-test('点「装备 N 件」标题展开、再点收起；只影响点的那一单', () => {
+test('点「装备 N 件」标题收起、再点展开；只影响点的那一单', () => {
   const page = loadList()
   page.renderOrders([orderWith(2), orderWith(5)], 2, 1, 50)
   page.onToggleCares(tap({ idx: '1' }))
-  assert.equal(page.data.orders[0].careExpanded, false)
-  assert.equal(page.data.orders[1].careExpanded, true)
-  page.onToggleCares(tap({ idx: '1' }))
+  assert.equal(page.data.orders[0].careExpanded, true)
   assert.equal(page.data.orders[1].careExpanded, false)
+  page.onToggleCares(tap({ idx: '1' }))
+  assert.equal(page.data.orders[1].careExpanded, true)
 })
 
-test('从详情返回重新加载列表后，已展开的订单保持展开，其余仍收起', () => {
+test('从详情返回重新加载列表后，收起过的订单保持收起，其余仍展开', () => {
   const page = loadList()
   const first = orderWith(2), second = Object.assign(orderWith(2), { id: 2, code: 'WF_YH_261110_00003' })
   page.renderOrders([first, second], 2, 1, 50)
-  page.onToggleCares(tap({ idx: '1' }))               // 展开第二单
+  page.onToggleCares(tap({ idx: '1' }))               // 收起第二单
   const reloaded = [Object.assign(orderWith(2), { id: 3, code: 'WF_YH_261110_00004' }), orderWith(2), Object.assign(orderWith(2), { id: 2, code: 'WF_YH_261110_00003' })]
   page.renderOrders(reloaded, 3, 1, 50)               // onShow 重查：顺序变了，还来了新订单
-  assert.deepEqual(page.data.orders.map(o => [o.id, o.careExpanded]), [[3, false], [1, false], [2, true]])
+  assert.deepEqual(page.data.orders.map(o => [o.id, o.careExpanded]), [[3, true], [1, true], [2, false]])
 })
 
-test('收起后再重新加载，不会又变成展开', () => {
+test('收起后又展开，再重新加载还是展开的', () => {
   const page = loadList()
   page.renderOrders([orderWith(2)], 1, 1, 50)
   page.onToggleCares(tap({ idx: '0' }))
   page.onToggleCares(tap({ idx: '0' }))
   page.renderOrders([orderWith(2)], 1, 1, 50)
-  assert.equal(page.data.orders[0].careExpanded, false)
+  assert.equal(page.data.orders[0].careExpanded, true)
+})
+
+test('默认展开后一页的装备照片很多：缩略图滚到附近才加载', () => {
+  const xml = fs.readFileSync(path.join(__dirname, '..', 'pages/admin/care/care_order_list.wxml'), 'utf8')
+  assert.match(xml, /<image class="care-thumb"[^>]*\slazy-load[\s/>]/)
 })
 
 test('没有装备的临时订单没有装备行，不报错', () => {

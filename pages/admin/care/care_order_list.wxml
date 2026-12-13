@@ -198,7 +198,7 @@
         </view>
       </view>
       <!-- 装备：通栏放在订单信息下面（不在右侧详情列里），每件装备左边的图标列和上面订单标签列对齐——双板 / 单板在这一列放图标；
-           整体可折叠，默认收起，点标题展开；展开后每件一块（品牌 / 长度 / 项目 / 进度），窄而高的照片在各自那块的右侧 -->
+           整体可折叠，默认展开，点标题收起；展开后每件一块（品牌 / 长度 / 项目 / 进度），窄而高的照片在各自那块的右侧 -->
       <view wx:if="{{item.careRows.length > 0}}" class="care-section">
         <view class="care-section-title" data-idx="{{index}}" catchtap="onToggleCares">
           <text class="care-section-left"><text>装备 {{item.careCount}} 件</text><text wx:if="{{item.pickDateSummary && item.pickDateSummary.label}}" class="care-pick-summary care-pick-summary--{{item.pickDateSummary.cls}}">取板 {{item.pickDateSummary.label}}</text></text>
@@ -248,7 +248,7 @@
               </view>
               <!-- 照片：盒子跟着整块装备的高度走（次卡多一行时也一样高），照片铺满盒子 -->
               <view wx:if="{{cr.thumb}}" class="care-thumb-box">
-                <image class="care-thumb" mode="aspectFill" src="{{cr.thumb}}"
+                <image class="care-thumb" mode="aspectFill" lazy-load src="{{cr.thumb}}"
                        data-idx="{{index}}" data-cid="{{cr.id}}" catchtap="onCarePhotoTap" />
               </view>
             </view>
