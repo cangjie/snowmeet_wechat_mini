@@ -53,6 +53,10 @@
         <text class="info-label">装备数量</text>
         <text class="info-value">{{cares.length}}</text>
       </view>
+      <view wx:if="{{order.type === '养护' && order.closed === 1}}" class="info-cell">
+        <text class="info-label">订单状态</text>
+        <text class="info-value">订单关闭</text>
+      </view>
     </view>
     <!-- 订单备注：只读 / 编辑二态 + 修改历史 -->
     <view class="order-memo-block">
@@ -123,6 +127,7 @@
     <!-- 未收款：去结算页收款 / 核销 -->
     <view wx:if="{{payment.showGoPay}}" class="btn btn--primary btn--block" catchtap="onGoPay">{{payment.goPayLabel}}</view>
     <view wx:if="{{payment.canModifyOrder}}" class="btn btn--plain btn--block" catchtap="onModifyOrder">修改订单</view>
+    <view wx:if="{{payment.canCloseOrder}}" class="btn btn--danger btn--block {{closingOrder ? 'btn--disabled' : ''}}" catchtap="onCloseOrder">{{closingOrder ? '关闭中...' : '关闭订单'}}</view>
     <view wx:if="{{order.careCardSale && order.careCardSale.retailOrderId !== order.id}}" class="btn btn--plain btn--block" catchtap="onViewCardPurchase">查看关联购卡单</view>
 
     <view class="divider"></view>

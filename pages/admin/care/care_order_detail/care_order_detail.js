@@ -249,6 +249,9 @@ Page({
       && !isLegacyTwoOrderCardSale
       && !hasEffectedCare
       && !hasRefundBatch;
+    const canCloseOrder = order.type === '养护' && order.valid == 1 && order.recepting != 1
+      && order.dealed != 1 && order.closed != 1 && paid === 0 && !hasPaidOrDebt && !hasEffectedCare && !hasRefundBatch
+      && !(order.careCardSale && (order.careCardSale.completed || order.careCardSale.hasPaymentOrDebt));
     const payingAmount = order.paying_amount || 0;
     let goPayLabel = '去核销';
     if (order.careCardSale) {
@@ -290,6 +293,7 @@ Page({
         showGoPay: unpaid || cardProcessing,
         goPayLabel,
         canModifyOrder,
+        canCloseOrder,
       },
     });
     this._collectRunning(cares);
@@ -640,6 +644,32 @@ Page({
     if (!order || !order.id || !this.data.payment || !this.data.payment.canModifyOrder) return;
     wx.navigateTo({
       url: '/pages/admin/reception/recept_new?bizType=maintain&orderId=' + order.id + '&editCareOrder=1',
+    });
+  },
+
+  onCloseOrder() {
+    const order = this.data.order;
+    if (!order || !order.id || !this.data.payment.canCloseOrder || this._closingOrder) return;
+    this._closingOrder = true;
+    wx.showModal({
+      title: '关闭订单',
+      content: '关闭后不能继续收款或返回开单页修改，确定关闭吗？',
+      confirmText: '关闭订单',
+      success: res => {
+        if (!res.confirm) { this._closingOrder = false; return; }
+        this.setData({ closingOrder: true });
+        const url = app.globalData.requestPrefix + 'Order/CloseUnpaidCareOrder/' + encodeURIComponent(order.id)
+          + '?sessionKey=' + encodeURIComponent(app.globalData.sessionKey || '');
+        util.performWebRequest(url, {}).then(() => {
+          this.setData({ 'order.closed': 1, 'payment.canCloseOrder': false, 'payment.canModifyOrder': false, 'payment.showGoPay': false });
+          wx.showToast({ title: '订单已关闭', icon: 'success' });
+          this.loadOrder();
+        }).catch(() => { this.loadOrder(); }).finally(() => {
+          this._closingOrder = false;
+          this.setData({ closingOrder: false });
+        });
+      },
+      fail: () => { this._closingOrder = false; },
     });
   },
 
