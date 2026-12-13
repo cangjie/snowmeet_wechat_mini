@@ -13,7 +13,7 @@ function care(id, patch) {
 function punch(id, patch) {
   return { id, biz_type: '养护', card_name: '养护单项次卡', total: 5, punches: 1, remaining: 4, isSeason: false, ...patch };
 }
-function setup(t, fetch, cares = [care(1)], calculate, cards = []) {
+function setup(t, fetch, cares = [care(1)], calculate, cards = [], coaches = []) {
   const previous = global.getApp;
   global.getApp = () => ({ globalData: { sessionKey: 'staff' }, loginPromiseNew: Promise.resolve() });
   t.after(() => { global.getApp = previous; });
@@ -21,6 +21,7 @@ function setup(t, fetch, cares = [care(1)], calculate, cards = []) {
   const form = loadComponent('components/reception/care_recept_form/care_recept_form.js', {
     getMemberTicketsPromise: (...args) => { requests.push(args); return fetch(...args); },
     getMemberCardsPromise: (...args) => { cardRequests.push(args); return typeof cards === 'function' ? cards(...args) : Promise.resolve(cards); },
+    listUsableCoachCardsPromise: async () => ({ cards: coaches }),
     calcCareChargePromise: async req => {
       prices.push(req);
       if (calculate) return calculate(req);
@@ -52,6 +53,61 @@ test('已有老顾客券不足时为另一件装备补发并自动选择，按�
   assert.equal(grants, 1);
   assert.deepEqual(form.data.displayCares.map(c => c.ticket_code), ['ORIGINAL', 'SUPPLEMENT']);
   assert.equal(form.data.displayCares[1].discount, 20);
+});
+
+test('还有可用养护券时，即使它没有产生额外减免也不补发', async t => {
+  const tickets = [ticket('ORIGINAL', '2027-01-01'), { ...ticket('OTHER', '2027-01-01'), template_id: 99 }];
+  const { form } = setup(t, async () => tickets.slice(), [care(1, { timeStamp: 1, ticket_code: 'ORIGINAL' }), care(2, { timeStamp: 2 })],
+    async req => ({ care: { ...req.care, common_charge: 100, discount: req.care.ticket_code === 'ORIGINAL' ? 20 : 0 } }));
+  let grants = 0;
+  form.selectOwnerComponent = () => ({ _supplementOldCustomerCoupon: async () => { grants++; return null; } });
+  form._refreshCares();
+  for (let i = 0; i < 4; i++) await settle();
+  await form.waitForPrices();
+  assert.equal(grants, 0);
+});
+
+test('还有可用于该装备的养护次卡时，即使自动比价没有选卡也不补发', async t => {
+  const tickets = [ticket('ORIGINAL', '2027-01-01')];
+  const { form } = setup(t, async () => tickets.slice(), [care(1, { timeStamp: 1, ticket_code: 'ORIGINAL' }), care(2, { timeStamp: 2 })],
+    async req => ({ care: { ...req.care, common_charge: 100, discount: req.care.ticket_code ? 20 : 0 } }), [punch(30)]);
+  let grants = 0;
+  form.selectOwnerComponent = () => ({ _supplementOldCustomerCoupon: async () => { grants++; return null; } });
+  form._refreshCares();
+  for (let i = 0; i < 4; i++) await settle();
+  await form.waitForPrices();
+  assert.equal(grants, 0);
+});
+
+test('有可用机打蜡次卡或学员卡时，不因它未自动选中而补券', async t => {
+  for (const kind of ['machine', 'coach']) {
+    const tickets = [ticket('ORIGINAL', '2027-01-01')];
+    const cards = kind === 'machine' ? [punch(30, { card_name: '机打蜡次卡' })] : [];
+    const coaches = kind === 'coach' ? [{ cardId: 50 }] : [];
+    const { form } = setup(t, async () => tickets.slice(), [care(1, { timeStamp: 1, ticket_code: 'ORIGINAL' }), care(2, { timeStamp: 2 })],
+      async req => ({ care: { ...req.care, common_charge: 100, discount: req.care.ticket_code ? 20 : 0 },
+        coach: req.care.coach_card_id ? { mode: 'rate', discount: 0 } : null }), cards, coaches);
+    let grants = 0;
+    form.selectOwnerComponent = () => ({ _supplementOldCustomerCoupon: async () => { grants++; return null; } });
+    form._refreshCares();
+    for (let i = 0; i < 4; i++) await settle();
+    await form.waitForPrices();
+    assert.equal(grants, 0, kind);
+  }
+});
+
+test('分享中的养护券不能阻止补发', async t => {
+  const tickets = [ticket('ORIGINAL', '2027-01-01'), { ...ticket('SHARED', '2027-01-01'), template_id: 99, shared: 1 }];
+  const { form } = setup(t, async () => tickets.slice(), [care(1, { timeStamp: 1, ticket_code: 'ORIGINAL' }), care(2, { timeStamp: 2 })]);
+  let grants = 0;
+  form.selectOwnerComponent = () => ({ _supplementOldCustomerCoupon: async () => {
+    grants++; const extra = ticket('SUPPLEMENT', '2027-01-01'); tickets.push(extra); return extra;
+  } });
+  form._refreshCares();
+  for (let i = 0; i < 4; i++) await settle();
+  await form.waitForPrices();
+  assert.equal(grants, 1);
+  assert.equal(form.data.displayCares[1].ticket_code, 'SUPPLEMENT');
 });
 
 test('补券响应先于组件收到草稿回填时，保留服务器的装备和订单ID', async t => {

@@ -56,9 +56,9 @@ function isScrapeOnlyCare(care, shop) {
 // 季卡不限总次数，但每天限用一次（本单最多一件装备用），次卡的次数是剩余次数。
 // 卡名含「机打蜡」的次卡推导出来的是机打蜡服务，不在自动带出之列；用完的次卡、已退款的卡不带。
 // 季卡判定与选卡弹层一致：total 为空，或旧数据卡名含「季卡」。
-function autoCareCards(cards, memberId) {
+function autoCareCards(cards, memberId, includeManualOnly = false) {
   return (cards || []).map(card => {
-    if (!card || !card.id || card.is_refund) return null;
+    if (!card || !card.id || card.is_refund || card.refund_pending) return null;
     if (card.member_id != null && Number(card.member_id) !== memberId) return null;
     if (card.biz_type && card.biz_type !== '养护') return null;
     const name = card.card_name || '';
@@ -66,9 +66,10 @@ function autoCareCards(cards, memberId) {
     // 单项/双项以卡上的 care_project_count 为准，历史卡没有才看卡名（服务端 ApplyDefaultServices 同一口径）
     const double = card.care_project_count != null ? Number(card.care_project_count) === 2 : name.indexOf('双项') >= 0;
     if (season) return { card, season, double, capacity: 1 };
-    if (name.indexOf('机打蜡') >= 0) return null;
+    const manualOnly = name.indexOf('机打蜡') >= 0;
+    if (manualOnly && !includeManualOnly) return null;
     const remaining = card.remaining != null ? Number(card.remaining) : Number(card.total) - Number(card.punches || 0);
-    return remaining > 0 ? { card, season, double, capacity: remaining } : null;
+    return remaining > 0 ? { card, season, double, capacity: remaining, manualOnly } : null;
   }).filter(Boolean).sort((a, b) => Number(b.season) - Number(a.season) || Number(b.double) - Number(a.double)
     || Number(a.card.id) - Number(b.card.id));
 }
@@ -1803,11 +1804,12 @@ Component({
         const [loadedTickets, cardList, coachResult] = await Promise.all([
           this._getMemberCareTickets(memberId).promise, this._getMemberCareCards(memberId).promise, coachLoad,
         ]);
-        const tickets = (loadedTickets || []).filter(t => !(this._pendingRemovedTicketCodes || {})[t.code]);
+        const tickets = (loadedTickets || []).filter(t => Number(t.shared) !== 1
+          && !(this._pendingRemovedTicketCodes || {})[t.code]);
         if (!stillCurrent()) { abandon(); return; }
         const manual = snapshot.filter(x => x.info.manual && !x.care.is_cancel);
         const occupiedTickets = new Set(manual.map(x => x.care.ticket_code).filter(Boolean));
-        const cardEntries = autoCareCards(cardList, memberId);
+        const cardEntries = autoCareCards(cardList, memberId, true);
         const resources = [];
         (tickets || []).forEach(ticket => {
           if (!ticket || !ticket.code || occupiedTickets.has(ticket.code)) return;
@@ -1820,7 +1822,7 @@ Component({
           const occupied = manual.filter(x => x.care.use_card && Number(x.care.card_id) === Number(card.id)).length;
           const capacity = entry.capacity - occupied;
           if (capacity > 0) resources.push({ key: 'card:' + card.id, id: card.id, type: entry.season ? 'season' : 'punch',
-            capacity, card, entry });
+            capacity, card, entry, availabilityOnly: !!entry.manualOnly });
         });
         ((coachResult && coachResult.cards) || []).forEach(coach => {
           if (coach && coach.cardId) resources.push({ key: 'coach:' + coach.cardId, id: coach.cardId,
@@ -1848,7 +1850,7 @@ Component({
           Object.assign(payload, { ticket: null, product: null, careImages: null, ticket_code: null,
             ticket_discount: 0, use_card: false, card_id: null, card_name: null, coach_card_id: null,
             discount: target.info.discount });
-          const plan = { target, baseline: null, options: [], requiresBenefit: c.free_wax === 1 };
+          const plan = { target, baseline: null, options: [], applicable: [], requiresBenefit: c.free_wax === 1 };
           plans.push(plan);
           jobs.push({ plan, payload, resource: null });
           const grouped = new Map();
@@ -1859,7 +1861,8 @@ Component({
               && Number(c.id) !== Number(supplement[1])) return;
             if (r.card && careFitsCard(c, r.entry) !== true) return;
             if (c.free_wax === 1 && !(r.ticket && Number(r.ticket.template_id) === 12)
-              && !(r.card && r.type === 'season' && cardRules.isMachineWaxSeasonCard(r.card.card_name, null))) return;
+              && !(r.card && ((r.type === 'season' && cardRules.isMachineWaxSeasonCard(r.card.card_name, null))
+                || r.entry.manualOnly))) return;
             if (r.card && (c.summer || c.maintain_board)) return;
             const group = r.ticket ? 'ticket-template:' + (r.ticket.template_id || r.id)
               : r.card ? 'card-pricing:' + JSON.stringify([r.type, r.card.card_name, r.card.care_project_count]) : r.key;
@@ -1880,14 +1883,18 @@ Component({
           const priced = result.care;
           const net = (Number(priced.common_charge) || 0) + (Number(priced.repair_charge) || 0)
             - (Number(priced.discount) || 0) - (Number(priced.ticket_discount) || 0);
-          // 下单会累加原始金额；手动减免加上卡优惠导致负数时，不能当成免费自动选卡。
-          if (r && net < -0.005) return;
           const amount = Math.max(0, net);
           if (!r) { job.plan.baseline = amount; job.plan.baselineQuote = priced; return; }
           const kept = r.ticket ? priced.ticket_code === r.ticket.code
             : r.card ? priced.use_card && Number(priced.card_id) === Number(r.card.id)
-              : Number(priced.coach_card_id) === Number(r.coach.cardId) && result.coach && result.coach.discount > 0;
-          if (kept) job.group.forEach(item => job.plan.options.push({ key: item.key, amount, quote: priced }));
+              : Number(priced.coach_card_id) === Number(r.coach.cardId) && result.coach && result.coach.mode !== 'none';
+          const covered = !r.card || (r.type === 'season' && /打蜡|热蜡/.test(r.card.card_name || '')
+            ? cardRules.isMachineWaxSeasonCard(r.card.card_name, null) ? !!(care.free_wax || care.need_edge || care.need_wax) : !!care.need_wax
+            : !!(care.need_edge || care.need_wax || ((r.card.card_name || '').includes('机打蜡') && care.free_wax)));
+          if (kept && covered) job.group.forEach(item => job.plan.applicable.push(item.key));
+          // 手动减免叠加后不能自动选出负价，但已存在的可用权益仍应阻止补发。
+          if (net < -0.005) return;
+          if (kept) job.group.filter(item => !item.availabilityOnly).forEach(item => job.plan.options.push({ key: item.key, amount, quote: priced }));
         });
         if (!stillCurrent()) { abandon(); return; }
         plans.forEach(p => { if (p.requiresBenefit) p.baseline = null; });
@@ -1939,9 +1946,15 @@ Component({
         }
         const source = (tickets || []).find(t => Number(t.template_id) === 16 && t.code);
         const owner = supplementOwner;
+        const assigned = new Map();
+        selected.filter(Boolean).forEach(key => assigned.set(key, (assigned.get(key) || 0) + 1));
+        const hasAvailableBenefit = plan => (plan.applicable || []).some(key => {
+          const resource = byKey.get(key);
+          return resource && (assigned.get(key) || 0) < resource.capacity;
+        });
         const missing = source && owner && typeof owner._supplementOldCustomerCoupon === 'function'
           ? plans.filter((p, i) => !selected[i] && p.baseline != null && !p.requiresBenefit
-            && !isScrapeOnlyCare(p.target.care, this.data.shop)) : [];
+            && !hasAvailableBenefit(p) && !isScrapeOnlyCare(p.target.care, this.data.shop)) : [];
         if (missing.length && !this._supplementBusy) {
           this._supplementBusy = true;
           let granted = false;
