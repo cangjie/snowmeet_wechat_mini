@@ -56,6 +56,6 @@
 </view>
 <view wx:if="{{!blocked}}" class="bottom-bar">
   <view class="btn" bindtap="onShareList">分销商分账</view>
-  <view class="btn" bindtap="onIssue">批量发券{{selectedCount ? '（' + selectedCount + '）' : ''}}</view>
+  <view class="btn" bindtap="onIssue">释放优惠券{{selectedCount ? '（' + selectedCount + '）' : ''}}</view>
   <view class="btn primary" bindtap="onAdd">添加分销商</view>
 </view>

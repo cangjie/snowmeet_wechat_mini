@@ -6,7 +6,9 @@ const ENTRIES = {
   customers: { title: '我的顾客与消费', url: '/pages/distributor/customers/customers' },
   // 机构自己制作会员卡（教练的价格由管理员设置，服务端不会给教练这个条目）
   makeCard: { title: '制作会员卡', url: '/pages/coach/card_standard/card_standard' },
-  // 机构按管理员设的底价生成自己的优惠券（教练没有这个条目）
+  // 发放优惠券（按管理员释放的模板批次发券，教练 / KOL / 机构均有）
+  issueCoupon: { title: '发放优惠券', url: '/pages/coach/coupon_maker/coupon_maker' },
+  // 已停用：原自主制作优惠券
   makeCoupon: { title: '制作优惠券', url: '/pages/coach/coupon_maker/coupon_maker' },
   // 领取情况（每次分享一条，可取消没领取的）、券复用教练中心，按 tab 直达；分享在「制作会员卡」页（2026-11-17）
   cards: { title: '发卡与领取情况', url: '/pages/coach/home/home?tab=status' },
@@ -16,7 +18,7 @@ const ENTRIES = {
 
 // 暂时不在「我的」菜单里显示的条目（用户 2026-11-18：「我的顾客与消费」「发卡与领取情况」「我的优惠券」暂时去掉，以后再加回来）。
 // 页面、ENTRIES、服务端返回的条目都没动，只是菜单不显示；要加回来，把对应的 key 从这个列表里删掉就行。
-const HIDDEN = ['customers', 'cards', 'coupons']
+const HIDDEN = ['customers', 'cards', 'coupons', 'makeCoupon']
 
 // resp: GetMyDistributor 的 data。返回 { distributor, title, entries }；不是分销商时 distributor 为 null、entries 为空。
 // hidden 默认是上面的 HIDDEN（测试里传 [] 可以看到加回来之后的样子）。

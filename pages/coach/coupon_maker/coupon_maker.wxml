@@ -1,96 +1,73 @@
 <view class="co-page">
   <view wx:if="{{blocked}}" class="co-blocked">{{blocked}}</view>
   <block wx:elif="{{!loading}}">
-    <!-- 批次列表：每个批次上有分享二维码 / 分享小程序卡片；创建批次要点上面的按钮 -->
-    <block wx:if="{{!editing}}">
-      <view class="note blue">做优惠券：每创建一个批次，规定这批多少张，创建时不生成券；用批次上的「分享二维码」「分享小程序卡片」转发给个人或放进群里让大家领，顾客领取时才生成券。每位顾客每天只能领一张，同一批次只能领一次，领满不能再领。</view>
-      <view wx:if="{{!canMake}}" class="note">{{reason}}</view>
-      <view wx:elif="{{!cells.length}}" class="note">管理员还没有给你开放优惠券的项目，请联系管理员设置优惠券底价。</view>
-      <view wx:else class="btn primary btn-block" bindtap="onNew">＋ 创建批次</view>
+    <view class="note blue">发放优惠券：以下是由管理员为你分配的优惠券批次。每次点「分享二维码」或「分享小程序卡片」会占用 1 张额度，顾客点开领取时才真正生成优惠券。还没人领取的分享可以撤回，额度会退回批次。</view>
+    <view wx:if="{{!canIssue}}" class="note">{{reason}}</view>
 
-      <view class="co-section-title"><text>优惠券批次</text><text class="side" bindtap="onGoCoupons">看领取后的券和消费 ›</text></view>
-      <view wx:for="{{batches}}" wx:key="id" class="card card-pad">
-        <view class="card-row">
-          <view class="grow">
-            <view class="card-title small">{{item.name}}</view>
-            <view class="card-meta">创建于 {{item.created}} · {{item.progress}}</view>
+    <view class="co-section-title"><text>我的优惠券批次</text><text class="side" bindtap="onGoCoupons">看我的券 ›</text></view>
+    <view wx:for="{{batches}}" wx:key="id" class="card card-pad" style="{{item.status === 'revoked' ? 'opacity: 0.72;' : ''}}">
+      <view class="card-row">
+        <view class="grow">
+          <view class="card-title small">{{item.name}}</view>
+          <view class="card-meta">批次 #{{item.id}} · 释放于 {{item.created}}</view>
+        </view>
+        <text class="tag {{item.tone}}">{{item.statusText}}</text>
+      </view>
+      <view wx:if="{{item.validityText}}" class="card-meta">{{item.validityText}}</view>
+      <view wx:if="{{item.memo}}" class="card-meta">{{item.memo}}</view>
+      <view wx:if="{{item.batchMemo}}" class="card-meta">备注：{{item.batchMemo}}</view>
+      <view class="report-counts">释放 {{item.total}} · 已领 {{item.claimed}} · 待领 {{item.pending}} · 剩余可发 {{item.remaining}}</view>
+
+      <view wx:if="{{item.canShare}}" class="btn-row">
+        <view class="btn primary {{sharingQr ? 'disabled' : ''}}" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="onShareQr">分享二维码</view>
+        <button wx:if="{{item.coverPath}}" class="btn primary" open-type="share" data-batch-id="{{item.id}}" data-name="{{item.name}}" data-cover="{{item.coverPath}}">分享小程序卡片</button>
+        <view wx:elif="{{item.coverError}}" class="card-meta" data-name="{{item.name}}" bindtap="onRetryCover">封面生成失败，点此重试</view>
+        <view wx:else class="btn disabled">分享小程序卡片（封面生成中…）</view>
+      </view>
+
+      <!-- 发放记录：默认折叠 -->
+      <view class="share-toggle" data-id="{{item.id}}" bindtap="onToggleShares">
+        <text class="card-title small">发放记录（{{item.issued}}）</text>
+        <text class="card-meta grow" style="text-align: right; font-size: 20rpx;">{{item.statsText}}</text>
+        <text class="share-arrow">{{expanded['b' + item.id] ? '收起 ▴' : '展开 ▾'}}</text>
+      </view>
+      <block wx:if="{{expanded['b' + item.id]}}">
+        <view wx:if="{{!item.shares.length}}" class="card-meta">还没有发出过优惠券</view>
+        <view wx:for="{{item.shares}}" wx:for-item="rec" wx:key="id" class="share-rec">
+          <view wx:if="{{rec.status === 'claimed'}}" class="card-row">
+            <image wx:if="{{rec.avatarUrl}}" class="share-avatar" src="{{rec.avatarUrl}}" mode="aspectFill" />
+            <view wx:else class="share-avatar">{{rec.initial}}</view>
+            <view class="grow">
+              <view class="card-title small">{{rec.nickName}}</view>
+              <view class="card-meta">券码 …{{rec.codeTail}} · {{rec.claimedText}} 领取</view>
+            </view>
+            <text class="tag {{rec.used ? 'ok' : 'warn'}}">{{rec.used ? '已使用' : '未使用'}}</text>
           </view>
-          <text class="tag {{item.tone}}">{{item.statusText}}</text>
-        </view>
-        <!-- 优惠项目：这张券适用的每个服务和价格 -->
-        <view wx:for="{{item.itemLines}}" wx:for-item="line" wx:key="shop" class="card-meta">{{line.shop}}：{{line.text}}</view>
-        <view class="btn-row">
-          <view class="btn primary" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="onViewQr">分享二维码</view>
-          <button wx:if="{{item.coverPath}}" class="btn primary" open-type="share" data-path="{{item.sharePath}}" data-name="{{item.name}}" data-cover="{{item.coverPath}}">分享小程序卡片</button>
-          <view wx:elif="{{item.coverError}}" class="card-meta" data-name="{{item.name}}" bindtap="onRetryCover">封面生成失败，点此重试</view>
-          <view wx:else class="btn disabled">分享小程序卡片（封面生成中…）</view>
-          <view wx:if="{{item.canDelete}}" class="btn danger" data-id="{{item.id}}" bindtap="onDeleteBatch">删除</view>
-        </view>
-
-        <!-- 领取记录：默认折叠；领取人的头像、昵称、券码、有没有用 -->
-        <view class="share-toggle" data-id="{{item.id}}" bindtap="onToggleClaimers">
-          <text class="card-title small">领取记录（{{item.claimed}}）</text>
-          <text class="card-meta grow" style="text-align: right; font-size: 20rpx; line-height: 1.4;">{{item.statsText}}</text>
-          <text class="share-arrow">{{expanded['c' + item.id] ? '收起 ▴' : '展开 ▾'}}</text>
-        </view>
-        <block wx:if="{{expanded['c' + item.id]}}">
-          <view wx:if="{{!item.claimers.length}}" class="card-meta">还没有人领取，没人领取过的批次可以删除</view>
-          <view wx:for="{{item.claimers}}" wx:for-item="rec" wx:key="ticketCode" class="share-rec">
+          <block wx:else>
             <view class="card-row">
-              <image wx:if="{{rec.avatarUrl}}" class="share-avatar" src="{{rec.avatarUrl}}" mode="aspectFill" />
-              <view wx:else class="share-avatar">{{rec.initial}}</view>
               <view class="grow">
-                <view class="card-title small">{{rec.nickName}}</view>
-                <view class="card-meta">券码 …{{rec.codeTail}} · {{rec.claimed}} 领取</view>
+                <view class="card-title small">待领取（{{rec.channel === 'qr' ? '二维码' : '小程序卡片'}}）</view>
+                <view class="card-meta">发出于 {{rec.createdText}}</view>
               </view>
-              <text class="tag {{rec.used ? 'ok' : 'warn'}}">{{rec.used ? '已使用' : '未使用'}}</text>
+              <text wx:if="{{rec.invalidatedByBatch}}" class="tag muted">已失效（批次停用）</text>
+              <text wx:else class="tag warn">待领取</text>
             </view>
-          </view>
-        </block>
-      </view>
-      <view wx:if="{{!batches.length}}" class="co-empty">还没有批次，点上面的「＋ 创建批次」做第一批</view>
-    </block>
-
-    <!-- 创建批次表单：和做会员卡一样，每个服务各自定价（一张券可以适用于不同的服务）；创建时不生成券 -->
-    <block wx:else>
-      <view class="note blue">起个券名，给这张券适用的每个服务设置价格（和做会员卡选项目一样，没设价格的服务这张券不适用）。创建时只定张数，不生成券，顾客领取时才生成。每张券限用一次，顾客开单时在适用的服务里任选一项使用；加急加价、维修费照收，有效期至 {{validUntil}}。</view>
-      <view class="card card-pad"><view class="card-title small">券名</view><input class="input" placeholder="例如 养护体验券（最多 24 个汉字）" value="{{nameText}}" maxlength="24" bindinput="onName" /></view>
-
-      <view class="card card-pad">
-        <view class="card-row"><text class="card-title small">适用的服务和价格</text><text class="card-meta">留空 = 不适用</text></view>
-        <block wx:for="{{editCells}}" wx:key="key" wx:for-index="i">
-          <view wx:if="{{item.showShop}}" class="shop-title" style="{{i === 0 ? 'border-top: none; padding-top: 0;' : ''}}">{{item.shop}}</view>
-          <view class="price-row">
-            <text class="lab">{{item.tier}}</text>
-            <!-- 只有底价里设置了不止一种方式时才有方式按钮；没设置的方式不显示 -->
-            <view wx:if="{{item.modes.length > 1}}" class="seg">
-              <view wx:for="{{item.modes}}" wx:for-item="m" wx:key="key" class="chip-sq {{item.mode === m.key ? 'on' : ''}}" data-i="{{i}}" data-mode="{{m.key}}" bindtap="onMode">{{m.label}}</view>
+            <view wx:if="{{!rec.invalidatedByBatch}}" class="btn-row" style="margin-top: 10rpx;">
+              <view class="btn" data-id="{{rec.id}}" data-name="{{item.name}}" bindtap="onViewQr">看二维码</view>
+              <button wx:if="{{item.coverPath}}" class="btn" open-type="share" data-path="{{rec.sharePath}}" data-name="{{item.name}}" data-cover="{{item.coverPath}}">再次分享</button>
+              <view class="btn danger" data-id="{{rec.id}}" bindtap="onRevokeShare">撤回</view>
             </view>
-            <view class="val" style="flex: 1;">
-              <input type="digit" placeholder="{{item.placeholder}}" value="{{item.text}}" data-i="{{i}}" bindinput="onCellText" />
-              <text class="unit">{{item.unit}}</text>
-            </view>
-          </view>
-          <view class="floor-hint">底价：{{item.hint}}</view>
-        </block>
-        <view class="card-meta">一口价 = 养护服务费封顶价，维修费不打折；加急单只对单/双项的基础价生效，加急加价照收。</view>
-      </view>
-
-      <view class="card card-pad">
-        <view class="card-row"><text class="card-title small">这批规定多少张</text></view>
-        <view class="row-val">
-          <view class="input"><input type="number" value="{{countText}}" bindinput="onCount" /></view>
-          <text class="card-meta">张（一批最多 {{maxBatchSize}}）</text>
+          </block>
         </view>
-        <view class="hint-line">券在顾客领取时才生成。还没领完的批次，剩余可领张数合计最多 {{maxOpenCapacity}} 张。每位顾客每天只能领一张，同一批次只能领一次。</view>
-      </view>
-    </block>
+      </block>
+    </view>
+    <view wx:if="{{!batches.length}}" class="co-empty">管理员还没有为你分配优惠券额度，请联系管理员释放批次</view>
   </block>
 
   <view wx:if="{{qr.show}}" class="qr-mask">
     <view class="qr-pop">
       <view class="card-title">{{qr.name}}</view>
-      <view class="card-meta">让顾客用微信「扫一扫」或长按识别二维码领取，也可以保存图片放进群里。每位顾客每天只能领一张，领满后不能再领。</view>
+      <view class="card-meta">让顾客用微信「扫一扫」或长按识别二维码领取。每张二维码仅限一位顾客领取。</view>
       <image wx:if="{{qr.url}}" class="qr-img" src="{{qr.url}}" mode="aspectFit" show-menu-by-longpress bindload="onQrLoad" binderror="onQrError" />
       <view wx:if="{{qr.loading}}" class="card-meta">正在生成二维码…</view>
       <view wx:if="{{qr.error}}" class="danger-line">{{qr.error}}</view>
@@ -103,7 +80,3 @@
   </view>
 </view>
 <canvas canvas-id="membershipShareCover" style="position: fixed; left: -10000px; top: 0; width: 500px; height: 400px; pointer-events: none;"></canvas>
-<view wx:if="{{!blocked && !loading && editing && canMake && cells.length}}" class="bottom-bar">
-  <view class="btn" bindtap="onBackToList">返回</view>
-  <view class="btn primary {{!submitting ? '' : 'disabled'}}" bindtap="onSubmit">{{submitting ? '创建中…' : '创建批次'}}</view>
-</view>

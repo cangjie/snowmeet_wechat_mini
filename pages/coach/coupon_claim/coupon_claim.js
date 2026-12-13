@@ -7,26 +7,35 @@ const api = require('../common/api.js')
 const data = require('../../../utils/data.js')
 const profileAuth = require('../../../utils/profile_auth.js')
 
-function parseToken(options) {
+function parseEntry(options) {
   options = options || {}
-  let c = options.c
-  if (c == null) {
-    let query = options.scene || options.q || ''
-    try { query = decodeURIComponent(query) } catch (err) { return '' }
-    const m = /(?:^|[?&])c=([0-9a-zA-Z]+)(?:&|$)/.exec(query)
-    c = m ? m[1] : ''
+  if (options.s != null) {
+    const s = String(options.s)
+    return { mode: 'single', token: /^[0-9a-zA-Z]{8,32}$/.test(s) ? s : '' }
   }
-  return /^[0-9a-zA-Z]{8,32}$/.test(String(c)) ? String(c) : ''
+  if (options.c != null) {
+    const c = String(options.c)
+    return { mode: 'batch', token: /^[0-9a-zA-Z]{8,32}$/.test(c) ? c : '' }
+  }
+  let query = options.scene || options.q || ''
+  try { query = decodeURIComponent(query) } catch (err) { return { mode: 'single', token: '' } }
+  const ms = /(?:^|[?&])s=([0-9a-zA-Z]+)(?:&|$)/.exec(query)
+  if (ms) return { mode: 'single', token: /^[0-9a-zA-Z]{8,32}$/.test(ms[1]) ? ms[1] : '' }
+  const mc = /(?:^|[?&])c=([0-9a-zA-Z]+)(?:&|$)/.exec(query)
+  if (mc) return { mode: 'batch', token: /^[0-9a-zA-Z]{8,32}$/.test(mc[1]) ? mc[1] : '' }
+  return { mode: 'single', token: '' }
 }
 
 Page({
   data: {
-    token: '', loading: true, claiming: false, loginError: false, errMsg: '', needMember: false,
-    state: '', message: '', name: '', memo: '', distributorName: '', total: 0, remaining: 0, validUntil: '', code: ''
+    mode: 'single', token: '', isSingleShare: true,
+    loading: true, claiming: false, loginError: false, errMsg: '', needMember: false,
+    state: '', message: '', name: '', memo: '', distributorName: '', total: 0, remaining: 0, validUntil: '', validityText: '', code: ''
   },
 
   onLoad(options) {
-    this.setData({ token: parseToken(options) })
+    const parsed = parseEntry(options)
+    this.setData({ mode: parsed.mode, token: parsed.token, isSingleShare: parsed.mode === 'single' })
     return this.load()
   },
 
@@ -41,7 +50,10 @@ Page({
         this.setData({ loginError: true, errMsg: '微信登录未完成，请检查网络后重新登录。' })
         return
       }
-      this.apply(await api.getCouponShare(this.data.token))
+      const res = this.data.mode === 'single'
+        ? await api.getSingleCouponShare(this.data.token)
+        : await api.getCouponShare(this.data.token)
+      this.apply(res)
     } catch (err) {
       this.setData({ errMsg: (err && err.message) || '加载失败，请重试' })
     } finally {
@@ -55,7 +67,11 @@ Page({
     const v = d.view || {}
     this.setData({
       state: v.state || 'invalid', message: v.message || '', name: v.name || '', memo: v.memo || '', distributorName: v.distributorName || '',
-      total: v.total || 0, remaining: v.remaining || 0, validUntil: v.validUntil ? String(v.validUntil).slice(0, 10) : '', code: v.code || '',
+      total: v.total || 0, remaining: v.remaining || 0,
+      validUntil: v.validUntil ? String(v.validUntil).slice(0, 10) : '',
+      validityText: v.validityText || '',
+      isSingleShare: v.isSingleShare !== undefined ? !!v.isSingleShare : (this.data.mode === 'single'),
+      code: v.code || '',
       needMember: !!d.needMember
     })
   },
@@ -65,7 +81,10 @@ Page({
     if (this.data.loading || this.data.claiming) return
     this.setData({ claiming: true, errMsg: '' })
     try {
-      this.apply(await api.claimCoupon(this.data.token))
+      const res = this.data.mode === 'single'
+        ? await api.claimSingleCoupon(this.data.token)
+        : await api.claimCoupon(this.data.token)
+      this.apply(res)
       this.setData({ needMember: false })
       if (this.data.state === 'claimed_by_me') wx.showToast({ title: '领取成功', icon: 'success' })
     } catch (err) {

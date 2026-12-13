@@ -1,1 +1,7 @@
 @import "../../common/coach.wxss";
+.tpl-picker-bar { display: flex; align-items: center; gap: 14rpx; margin-bottom: 18rpx; }
+.tpl-card { border: 2rpx solid transparent; }
+.tpl-card-on { border-color: var(--blue); background: var(--blue-soft); }
+.tpl-rules { display: flex; flex-direction: column; gap: 6rpx; margin: 4rpx 0; }
+.tpl-rule-line { font-size: 24rpx; color: var(--ink); line-height: 1.5; }
+.tpl-selected-box { background: var(--gray); border-radius: 14rpx; padding: 16rpx 18rpx; margin-bottom: 18rpx; display: flex; flex-direction: column; gap: 6rpx; }

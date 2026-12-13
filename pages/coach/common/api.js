@@ -55,6 +55,9 @@ module.exports = {
   revokeCard: cardId => post('CoachAdmin', 'RevokeCard', { cardId }),
   listCouponTemplates: () => get('CoachAdmin', 'ListCouponTemplates'),
   grantCoupons: (coachIds, templateId, countEach, requestId) => post('CoachAdmin', 'GrantCoupons', { coachIds, templateId, countEach, requestId }),
+  releaseCouponQuota: (coachIds, templateId, countEach, memo, requestId) => post('CoachAdmin', 'ReleaseCouponQuota', { coachIds, templateId, countEach, memo, requestId }),
+  listCouponQuotaBatches: coachId => get('CoachAdmin', 'ListCouponQuotaBatches', { coachId }),
+  revokeCouponQuotaBatch: batchId => post('CoachAdmin', 'RevokeCouponQuotaBatch', { batchId }),
   // ---- 机构自己制作会员卡（Distributor 控制器；教练看到 canEdit=false）----
   getMyCardStandard: () => get('Distributor', 'GetMyCardStandard'),
   saveMyCardStandard: (care, rentalRate) => post('Distributor', 'SaveMyCardStandard', { care, rental_rate: rentalRate }),
@@ -63,15 +66,13 @@ module.exports = {
   saveCardTemplate: form => post('Distributor', 'SaveMyCardTemplate', form),
   // 删除卡种：只有从来没人领取过的卡种能删，它还没人领取的分享一并撤销
   deleteCardTemplate: id => post('Distributor', 'DeleteMyCardTemplate', { id }),
-  // 机构按管理员设的底价生成自己的优惠券（Distributor 控制器；教练 canMake=false）
-  getMyCouponMaker: () => get('Distributor', 'GetMyCouponMaker'),
-  makeMyCoupons: form => post('Distributor', 'MakeMyCoupons', form),
-  // 优惠券分享批次（2026-11-18）：创建时不生成券，领取时才生成；二维码是 PNG 图片，直接给 <image src>
-  createCouponBatch: form => post('Distributor', 'CreateMyCouponBatch', form),
-  deleteCouponBatch: id => post('Distributor', 'DeleteMyCouponBatch', { id }),
-  couponBatchQrUrl: (batchId, envVersion) => {
+  // 分销商发放优惠券（2026-12-13）：按管理员释放的模板批次发单张券，顾客领取时才生成
+  listMyCouponQuota: () => get('Distributor', 'ListMyCouponQuota'),
+  createCouponShare: (quotaBatchId, channel) => post('Distributor', 'CreateMyCouponShare', { quotaBatchId, channel }),
+  revokeCouponShare: shareId => post('Distributor', 'RevokeMyCouponShare', { shareId }),
+  couponShareQrUrl: (shareId, envVersion) => {
     const g = getApp().globalData
-    return g.requestPrefix + 'Distributor/GetCouponBatchQr?sessionKey=' + g.sessionKey + '&batchId=' + encodeURIComponent(batchId) + '&envVersion=' + encodeURIComponent(envVersion || 'release')
+    return g.requestPrefix + 'Distributor/GetCouponShareQr?sessionKey=' + g.sessionKey + '&shareId=' + encodeURIComponent(shareId) + '&envVersion=' + encodeURIComponent(envVersion || 'release')
   },
   // ---- 教练自己 ----
   getMyCoach: () => get('Coach', 'GetMyCoach'),
@@ -93,7 +94,9 @@ module.exports = {
   claimShareTemplate: t => request('POST', 'CoachCard', 'ClaimShareTemplate', { t }, {}),
   claimShareCard: t => get('CoachCard', 'ClaimShareCard', { t }),
   getMyCards: () => get('CoachCard', 'GetMyCards'),
-  // 顾客领取分销商的优惠券批次
+  // 顾客领取分销商的优惠券（c=旧批次；s=新单张分享）
   getCouponShare: c => get('CouponBatch', 'GetShare', { c }),
-  claimCoupon: c => request('POST', 'CouponBatch', 'Claim', { c }, {})
+  claimCoupon: c => request('POST', 'CouponBatch', 'Claim', { c }, {}),
+  getSingleCouponShare: s => get('CouponBatch', 'GetSingleShare', { s }),
+  claimSingleCoupon: s => request('POST', 'CouponBatch', 'ClaimSingleShare', { s }, {})
 }

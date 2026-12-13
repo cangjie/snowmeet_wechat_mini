@@ -7,8 +7,8 @@ const view = require('../../common/coach-view.js')
 
 Page({
   data: {
-    blocked: '', loading: true, tab: 'coupon', coach: null,
-    couponCells: [], couponDirty: false,
+    blocked: '', loading: true, tab: 'quota', coach: null,
+    quotaBatches: [], quotaLoading: false, quotaError: '',
     cardFilter: '', cardCounts: null, cards: [], name: '',
     floorCells: [], floorRentalText: '', floorDirty: false,
     reportLoading: false, reportLoaded: false, reportError: '', cardKinds: [], couponKinds: [],
@@ -19,7 +19,7 @@ Page({
     this.id = Number(options.id)
     base.boot(this, 'admin').then(() => this.load()).catch(() => {})
   },
-  onShow() { if (this.loadedOnce && !this.data.couponDirty && !this.data.floorDirty) this.load() },
+  onShow() { if (this.loadedOnce && !this.data.floorDirty) this.load() },
   onPullDownRefresh() { this.load().then(() => wx.stopPullDownRefresh()) },
 
   load() {
@@ -29,7 +29,7 @@ Page({
         loading: false, coach: c, name: c.name
       })
       wx.setNavigationBarTitle({ title: c.name })
-      if (this.data.tab === 'coupon') return this.loadCouponFloors()
+      if (this.data.tab === 'quota') return this.loadQuotaBatches()
       if (this.data.tab === 'cards') return this.loadCards()
       if (this.data.tab === 'floor') return this.loadFloors()
       if (this.data.tab === 'cardReport' || this.data.tab === 'couponReport') return this.loadDistribution()
@@ -40,10 +40,37 @@ Page({
     const tab = e.currentTarget.dataset.tab
     this._recipientVersion = (this._recipientVersion || 0) + 1
     this.setData({ tab, reportOpen: '', recipients: [], recipientError: '', recipientLoading: false })
-    if (tab === 'coupon') this.loadCouponFloors()
+    if (tab === 'quota') this.loadQuotaBatches()
     if (tab === 'cards') this.loadCards()
     if (tab === 'floor') this.loadFloors()
     if ((tab === 'cardReport' || tab === 'couponReport') && !this.data.reportLoaded && !this.data.reportLoading) this.loadDistribution()
+  },
+
+  // ---- 优惠券批次（管理员按模板释放额度） ----
+  loadQuotaBatches() {
+    this.setData({ quotaLoading: true, quotaError: '' })
+    return api.listCouponQuotaBatches(this.id).then(d => {
+      const batches = (d.batches || []).map(b => Object.assign({}, b, {
+        created: view.dateText(b.createDate),
+        revokedText: view.dateText(b.revokedAt)
+      }))
+      this.setData({ quotaLoading: false, quotaBatches: batches })
+    }).catch(err => {
+      this.setData({ quotaLoading: false, quotaError: (err && err.message) || '加载失败，请重试' })
+    })
+  },
+  onReleaseQuota() {
+    wx.navigateTo({ url: '../issue/issue?ids=' + this.id })
+  },
+  onRevokeQuota(e) {
+    const id = Number(e.currentTarget.dataset.id)
+    base.confirm('撤销停用批次 #' + id, '停用后分销商不能继续从该批次发券，已发出但未领取的分享链接会一并失效；顾客已领到手的券继续有效。', '撤销停用').then(ok => {
+      if (!ok) return
+      api.revokeCouponQuotaBatch(id).then(r => {
+        base.done(r.invalidatedPending ? '已撤销（作废 ' + r.invalidatedPending + ' 张待领取）' : '已撤销')
+        this.loadQuotaBatches()
+      }).catch(base.fail)
+    })
   },
 
   // ---- 每种会籍卡 / 优惠券的领取统计 ----
@@ -80,30 +107,6 @@ Page({
     }).catch(err => {
       if (version === this._recipientVersion) this.setData({ recipientLoading: false, recipientError: (err && err.message) || '加载失败，请重试' })
     })
-  },
-
-  // ---- 优惠券底价：这位分销商自己生成单张优惠券时，一口价不能低于 / 折扣不能低于 / 减免不能超过；某种方式留空 = 没开放，他的界面不显示 ----
-  loadCouponFloors() {
-    return api.getCouponFloors(this.id).then(f => {
-      this.setData({ couponCells: view.couponFloorEditCells(f), couponDirty: false })
-    }).catch(base.fail)
-  },
-  onCouponFixed(e) { this.setCouponText(e, 'fixedText') },
-  onCouponRate(e) { this.setCouponText(e, 'rateText') },
-  onCouponOff(e) { this.setCouponText(e, 'offText') },
-  setCouponText(e, key) {
-    const patch = { couponDirty: true }
-    patch['couponCells[' + Number(e.currentTarget.dataset.i) + '].' + key] = e.detail.value
-    this.setData(patch)
-  },
-  onCouponSave() {
-    if (!this.data.couponDirty) return
-    const r = view.couponFloorsPayload(this.data.couponCells)
-    if (r.error) { wx.showToast({ title: r.error, icon: 'none', duration: 2800 }); return }
-    api.setCouponFloors(this.id, r.care).then(f => {
-      this.setData({ couponCells: view.couponFloorEditCells(f), couponDirty: false })
-      base.done('优惠券底价已保存')
-    }).catch(base.fail)
   },
 
   // ---- 会籍卡底价（只有机构有）：机构自己制作会籍卡时，价格不能低于这里设的底价；没设的格子 = 不开放 ----

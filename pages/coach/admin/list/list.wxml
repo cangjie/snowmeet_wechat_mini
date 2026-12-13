@@ -34,5 +34,5 @@
 </view>
 <view wx:if="{{!blocked}}" class="bottom-bar">
   <view class="btn ghost" bindtap="onAdd">添加教练</view>
-  <view class="btn primary" bindtap="onIssue">批量发券{{selectedCount ? '（已选 ' + selectedCount + '）' : ''}}</view>
+  <view class="btn primary" bindtap="onIssue">释放优惠券{{selectedCount ? '（已选 ' + selectedCount + '）' : ''}}</view>
 </view>

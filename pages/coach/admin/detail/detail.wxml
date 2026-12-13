@@ -2,7 +2,7 @@
   <view wx:if="{{blocked}}" class="co-blocked">{{blocked}}</view>
   <block wx:elif="{{coach}}">
     <view class="tabs detail-tabs">
-      <view class="tab {{tab === 'coupon' ? 'on' : ''}}" data-tab="coupon" bindtap="onTab">优惠券底价</view>
+      <view class="tab {{tab === 'quota' ? 'on' : ''}}" data-tab="quota" bindtap="onTab">优惠券批次</view>
       <view wx:if="{{coach.introducerType === '机构'}}" class="tab {{tab === 'floor' ? 'on' : ''}}" data-tab="floor" bindtap="onTab">会籍卡底价</view>
       <view class="tab {{tab === 'cards' ? 'on' : ''}}" data-tab="cards" bindtap="onTab">他的卡</view>
       <view class="tab {{tab === 'cardReport' ? 'on' : ''}}" data-tab="cardReport" bindtap="onTab">会籍卡领取</view>
@@ -10,22 +10,30 @@
       <view class="tab {{tab === 'manage' ? 'on' : ''}}" data-tab="manage" bindtap="onTab">停用</view>
     </view>
 
-    <!-- 优惠券底价（原来的「价格设置」） -->
-    <block wx:if="{{tab === 'coupon'}}">
-      <view class="card card-pad">
-        <view class="card-row"><text class="card-title small">养护优惠券底价</text><text class="card-meta">限制他自己生成的单张优惠券</text></view>
-        <block wx:for="{{couponCells}}" wx:key="key" wx:for-index="i">
-          <view wx:if="{{i % 2 === 0}}" class="shop-title" style="{{i === 0 ? 'border-top: none; padding-top: 0;' : ''}}">{{item.shop}}</view>
-          <view class="price-row">
-            <text class="lab">{{item.tier}}</text>
-            <view class="val" style="flex: 1;"><input type="digit" placeholder="最低价" value="{{item.fixedText}}" data-i="{{i}}" bindinput="onCouponFixed" /><text class="unit">元</text></view>
-            <view class="val" style="flex: 1;"><input type="digit" placeholder="最低折" value="{{item.rateText}}" data-i="{{i}}" bindinput="onCouponRate" /><text class="unit">折</text></view>
-            <view class="val" style="flex: 1;"><input type="digit" placeholder="最高减" value="{{item.offText}}" data-i="{{i}}" bindinput="onCouponOff" /><text class="unit">元</text></view>
+    <!-- 优惠券批次（管理员按模板释放额度） -->
+    <block wx:if="{{tab === 'quota'}}">
+      <view wx:if="{{coach.valid}}" class="btn primary btn-block" bindtap="onReleaseQuota">＋ 释放新批次</view>
+      <view wx:if="{{quotaLoading}}" class="co-empty">正在加载…</view>
+      <view wx:elif="{{quotaError}}" class="co-blocked" bindtap="loadQuotaBatches">{{quotaError}}，点击重试</view>
+      <block wx:else>
+        <view wx:for="{{quotaBatches}}" wx:key="id" class="card card-pad" style="{{item.status === 'revoked' ? 'opacity: 0.7;' : ''}}">
+          <view class="card-row">
+            <view class="grow">
+              <view class="card-title small">#{{item.id}} · {{item.templateName}}</view>
+              <view class="card-meta">{{item.created}} · {{item.staffName || '管理员'}}释放</view>
+            </view>
+            <text class="tag {{item.status === 'active' ? 'ok' : 'muted'}}">{{item.status === 'active' ? '启用中' : '已撤销'}}</text>
           </view>
-        </block>
-        <view class="card-meta">每格三个框依次是：<text style="font-weight: 700;">一口价不能低于</text>多少元、<text style="font-weight: 700;">折扣不能低于</text>几折（7 = 7 折）、<text style="font-weight: 700;">减免不能超过</text>多少元。某一种留空 = 没开放，他生成优惠券时看不到这种方式；三个都留空 = 这一项整格不开放。</view>
-      </view>
-      <view class="note">这是限制他生成<text style="font-weight: 700;">单张优惠券</text>（单次核销）的底价，教练、KOL、机构都一样。只有机构能发整个雪季有效的会籍卡，会籍卡的底价在「会籍卡底价」里。修改只影响他之后生成的券，已生成的券不变。</view>
+          <view wx:if="{{item.validityText}}" class="card-meta">{{item.validityText}}<text wx:if="{{!item.templateValid}}"> · 模板已停用</text><text wx:elif="{{item.templateExpired}}"> · 模板已过期</text></view>
+          <view wx:if="{{item.memo}}" class="card-meta">备注：{{item.memo}}</view>
+          <view class="report-counts">释放 {{item.totalCount}} · 已发 {{item.issuedCount}}（已领 {{item.claimedCount}} / 待领 {{item.pendingCount}}）· 已用 {{item.usedCount}} · 剩余 {{item.remainingCount}}</view>
+          <view wx:if="{{item.status === 'revoked' && item.revokedAt}}" class="card-meta">已于 {{item.revokedText}} 由 {{item.revokedByStaffName || '管理员'}} 撤销</view>
+          <view wx:if="{{item.canRevoke}}" class="btn-row" style="justify-content: flex-end;">
+            <view class="btn danger" data-id="{{item.id}}" bindtap="onRevokeQuota">撤销停用</view>
+          </view>
+        </view>
+        <view wx:if="{{!quotaBatches.length}}" class="co-empty">还没有给这位分销商释放优惠券批次</view>
+      </block>
     </block>
 
     <!-- 会籍卡底价（机构自己制作会籍卡的下限） -->
@@ -145,9 +153,6 @@
     <view wx:elif="{{!recipients.length}}" class="card-meta">暂无领取人</view>
   </view>
 </template>
-<view wx:if="{{!blocked && coach && tab === 'coupon'}}" class="bottom-bar">
-  <view class="btn primary {{couponDirty ? '' : 'disabled'}}" bindtap="onCouponSave">保存优惠券底价</view>
-</view>
 <view wx:if="{{!blocked && coach && tab === 'floor'}}" class="bottom-bar">
   <view class="btn primary {{floorDirty ? '' : 'disabled'}}" bindtap="onFloorSave">保存会籍卡底价</view>
 </view>

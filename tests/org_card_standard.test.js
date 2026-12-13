@@ -161,7 +161,7 @@ test('管理员分销商详情：机构才有「会籍卡底价」标签；加�
   const COACH = introducerType => ({ id: 9, memberId: 6, name: '某机构', valid: true, phoneTail: '1006', introducerType, rentalRate: null, carePrices: [], cards: { total: 0, issued: 0, claimed: 0, revoked: 0 } })
   const calls = env(t, (p, body) => {
     if (p === 'CoachAdmin/GetCoach') return OK(COACH('机构'))
-    if (p === 'CoachAdmin/GetCouponFloors') return OK({ care: [] })           // 默认先开「优惠券底价」标签
+    if (p === 'CoachAdmin/ListCouponQuotaBatches') return OK({ batches: [] })           // 默认先开「优惠券批次」标签
     if (p === 'CoachAdmin/GetCoachFloors') return OK(floor)
     if (p === 'CoachAdmin/SetCoachFloors') { floor = { care: body.care.map(c => ({ shop: c.shop, tier: c.tier, minRate: c.min_rate, minFixed: c.min_fixed })), rentalMinRate: body.rental_min_rate }; return OK(floor) }
     throw new Error(p)

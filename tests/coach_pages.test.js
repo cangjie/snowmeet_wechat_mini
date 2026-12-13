@@ -93,17 +93,16 @@ const FLOORS = () => ({ care: [
   { shop: WL, tier: '单项', minFixed: null, minRate: null, maxOff: 50 }, { shop: WL, tier: '双项', minFixed: null, minRate: null, maxOff: null },
   { shop: CL, tier: '单项', minFixed: 80, minRate: 0.8, maxOff: null }, { shop: CL, tier: '双项', minFixed: null, minRate: null, maxOff: null }] })
 
-test('分销商详情：「优惠券底价」每格三种方式各自可空；校验不过不发请求；没改动不保存；他的卡、停用仍可用', async t => {
-  let floors = FLOORS()
+test('分销商详情：默认打开「优惠券批次」，可撤销停用；没有「优惠券底价」；他的卡、停用仍可用', async t => {
+  const batches = [{ id: 10, templateId: 16, templateName: '老顾客券', templateMemo: '说明', templateValid: true, templateExpired: false,
+    validityText: '长期有效', totalCount: 10, issuedCount: 2, claimedCount: 1, pendingCount: 1, usedCount: 0, remainingCount: 8,
+    status: 'active', memo: '12月', staffName: '管理员', createDate: '2026-12-13T10:00:00', canRevoke: true }]
   const s = setup(t, {
     staff: ADMIN,
-    handler: (c, a, p, body) => {
+    handler: (c, a) => {
       if (a === 'GetCoach') return OK(COACH())
-      if (a === 'GetCouponFloors') return OK(floors)
-      if (a === 'SetCouponFloors') {
-        floors = { care: body.care.map(x => ({ shop: x.shop, tier: x.tier, minFixed: x.min_fixed, minRate: x.min_rate, maxOff: x.max_off })) }
-        return OK(floors)
-      }
+      if (a === 'ListCouponQuotaBatches') return OK({ batches })
+      if (a === 'RevokeCouponQuotaBatch') return OK({ id: 10, alreadyRevoked: false, invalidatedPending: 1 })
       if (a === 'ListCoachCards') return OK({ counts: { total: 2, issued: 1, claimed: 1, revoked: 0 }, cards: [
         { id: 9, tokenTail: 'A1B2', status: 'claimed', createDate: '2026-10-08T09:00:00', memberId: 3, studentName: '学员A', phoneTail: '1003', claimedAt: '2026-10-08T14:20:00', validUntil: '2027-04-30T23:59:59', useCount: 3, carePrices: [], rentalRate: null },
         { id: 10, tokenTail: 'C7D9', status: 'issued', createDate: '2026-10-30T09:12:00', carePrices: [], rentalRate: null, useCount: 0 }
@@ -112,25 +111,12 @@ test('分销商详情：「优惠券底价」每格三种方式各自可空；�
     }
   })
   const page = s.load('pages/coach/admin/detail/detail.js'); page.onLoad({ id: '1' }); await settle()
-  assert.equal(page.data.tab, 'coupon')
-  assert.equal(page.data.couponCells.length, 4)
-  assert.deepEqual(page.data.couponCells.map(c => [c.fixedText, c.rateText, c.offText]), [['', '', '50'], ['', '', ''], ['80', '8', ''], ['', '', '']])
-  page.onCouponSave(); await settle(); assert.ok(!s.calls.some(c => c.action === 'SetCouponFloors'))                 // 没改动
-  page.onCouponRate({ currentTarget: { dataset: { i: 0 } }, detail: { value: '15' } })
-  page.onCouponSave(); await settle()
-  assert.match(s.toasts.at(-1), /万龙单项：最低折扣填 0.1～10/); assert.ok(!s.calls.some(c => c.action === 'SetCouponFloors'))   // 校验不过不发请求
-  page.onCouponRate({ currentTarget: { dataset: { i: 0 } }, detail: { value: '7' } })
-  page.onCouponFixed({ currentTarget: { dataset: { i: 0 } }, detail: { value: '60' } })
-  page.onCouponOff({ currentTarget: { dataset: { i: 1 } }, detail: { value: '20.5' } })
-  page.onCouponSave(); await settle()
-  const sent = s.calls.find(c => c.action === 'SetCouponFloors').body
-  assert.equal(sent.coachId, 1); assert.equal(sent.care.length, 4)
-  assert.deepEqual(sent.care[0], { shop: WL, tier: '单项', min_fixed: 60, min_rate: 0.7, max_off: 50 })
-  assert.deepEqual(sent.care[1], { shop: WL, tier: '双项', min_fixed: null, min_rate: null, max_off: 20.5 })     // 空的方式传 null = 没开放
-  assert.deepEqual(sent.care[3], { shop: CL, tier: '双项', min_fixed: null, min_rate: null, max_off: null })
-  assert.equal(page.data.couponDirty, false)
+  assert.equal(page.data.tab, 'quota')
+  assert.equal(page.data.quotaBatches.length, 1)
   const wxml = fs.readFileSync(path.join(__dirname, '../pages/coach/admin/detail/detail.wxml'), 'utf8')
-  assert.match(wxml, />优惠券底价</); assert.match(wxml, />会籍卡底价</); assert.doesNotMatch(wxml, />价格设置</)
+  assert.match(wxml, />优惠券批次</); assert.match(wxml, />会籍卡底价</); assert.doesNotMatch(wxml, />优惠券底价</)
+  page.onRevokeQuota(tap({ id: 10 })); await settle()
+  assert.ok(s.calls.some(c => c.action === 'RevokeCouponQuotaBatch' && c.body.batchId === 10))
   // 他的卡：列表、撤销
   page.onTab(tap({ tab: 'cards' })); await settle()
   assert.equal(page.data.cards.length, 2); assert.equal(page.data.cards[0].tag.text, '已领取'); assert.equal(page.data.cards[0].until, '2027-04-30')
@@ -189,26 +175,38 @@ test('添加教练：先查找会员；已是教练不能再加；新手机号�
   assert.equal(s.nav.at(-1), 'redirect:../detail/detail?id=7')
 })
 
-test('批量发券：二次确认后提交，requestId 页面内固定（重试不重复发），已发的提示跳过', async t => {
+test('释放优惠券额度：打开模板列表页展示优惠规则、支持搜索与选择，二次确认后提交且 requestId 固定', async t => {
   const s = setup(t, {
     staff: ADMIN,
     handler: (c, a) => a === 'ListCoaches' ? OK({ coaches: [{ coach: COACH() }, { coach: COACH({ id: 2, name: '李教练' }) }, { coach: COACH({ id: 3, name: '赵教练' }) }] })
-      : a === 'ListCouponTemplates' ? OK({ templates: [{ id: 16, name: '老顾客券' }, { id: 12, name: '免费打蜡券' }] })
-      : OK({ granted: 8, skipped: 2, perCoach: [] })
+      : a === 'ListCouponTemplates' ? OK({ templates: [
+        { id: 16, name: '老顾客券', bizTypeText: '养护', validityText: '永久有效', memo: '说明', rules: [{ summary: '万龙服务中心 · 单项：一口价 ¥68' }] },
+        { id: 12, name: '免费打蜡券', bizTypeText: '养护', validityText: '领取后 7 天有效', memo: '', rules: [{ summary: '全部商品：免费（一口价 ¥0）' }] }
+      ] })
+      : OK({ released: 1, skipped: 1, totalCount: 11, batches: [{ batchId: 21, repeated: false }] })
   })
   const page = s.load('pages/coach/admin/issue/issue.js'); page.onLoad({ ids: '1,2' }); await settle()
   assert.deepEqual(page.data.coaches.map(c => c.name), ['张教练', '李教练'])
-  page.onSend(); assert.match(s.toasts.at(-1), /请选择券模板/)
-  page.onTemplate({ detail: { value: '0' } }); page.onPlus(); page.onPlus(); page.onMinus()
+  page.onSend(); assert.match(s.toasts.at(-1), /请选择优惠券模板/)
+  page.onOpenTemplatePicker()
+  assert.equal(page.data.pickingTemplate, true)
+  assert.equal(page.data.filteredTemplates.length, 2)
+  page.onTplSearch({ detail: { value: '68' } })
+  assert.equal(page.data.filteredTemplates.length, 1)
+  assert.equal(page.data.filteredTemplates[0].id, 16)
+  page.onSelectTemplate(tap({ id: 16 }))
+  assert.equal(page.data.pickingTemplate, false)
+  assert.equal(page.data.selectedTemplate.id, 16)
+  page.onPlus(); page.onPlus(); page.onMinus()
   page.onRemove(tap({ id: 2 })); assert.equal(page.data.coaches.length, 1)
   page.onSend(); await settle()
-  const first = s.calls.find(c => c.action === 'GrantCoupons').body
-  assert.deepEqual([first.coachIds, first.templateId, first.countEach], [[1], 16, 6])
-  assert.match(page.data.doneText, /已发放 8 张.*2 张之前已发过/)
+  const first = s.calls.find(c => c.action === 'ReleaseCouponQuota').body
+  assert.deepEqual([first.coachIds, first.templateId, first.countEach], [[1], 16, 11])
+  assert.match(page.data.doneText, /已释放 1 个批次.*#21/)
   page.onSend(); await settle()
-  const grants = s.calls.filter(c => c.action === 'GrantCoupons')
-  assert.equal(grants[1].body.requestId, grants[0].body.requestId)                    // 同一次填写的重复提交不会重复发放
-  assert.ok(s.modals.includes('确认发放'))
+  const releases = s.calls.filter(c => c.action === 'ReleaseCouponQuota')
+  assert.equal(releases[1].body.requestId, releases[0].body.requestId)
+  assert.ok(s.modals.includes('确认释放额度'))
 })
 
 function homeSetup(t, getCoach) {

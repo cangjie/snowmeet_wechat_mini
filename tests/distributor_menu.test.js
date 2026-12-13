@@ -12,26 +12,26 @@ const ROOT = path.join(__dirname, '..')
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8')
 const PREFIX = 'https://x/api/'
 const ALL = ['qrcode', 'customers', 'cards', 'coupons', 'payee']
-const ORG = ['qrcode', 'customers', 'makeCard', 'makeCoupon', 'cards', 'coupons', 'payee']
+const ORG = ['qrcode', 'customers', 'makeCard', 'issueCoupon', 'cards', 'coupons', 'payee']
 
 function resp(type, entries) {
   return { isDistributor: true, distributor: { id: 2, type, name: type + '甲', coachId: 3 }, entries: entries || ALL }
 }
 
-// 暂时不显示的条目（用户 2026-11-18：「我的顾客与消费」「发卡与领取情况」「我的优惠券」暂时去掉，以后再加回来）
-const SHOWN_ORG = ['qrcode', 'makeCard', 'makeCoupon', 'payee']
+// 暂时不显示的条目（用户 2026-11-18：「我的顾客与消费」「发卡与领取情况」「我的优惠券」暂时去掉；2026-12-13：makeCoupon 已停用）
+const SHOWN_ORG = ['qrcode', 'makeCard', 'issueCoupon', 'payee']
 const SHOWN_COACH = ['qrcode', 'payee']
 
-test('菜单：不是分销商 / 空响应 → 没有区域；教练和机构按服务端顺序列出条目并带页面，暂时去掉的三个不显示', () => {
+test('菜单：不是分销商 / 空响应 → 没有区域；教练和机构按服务端顺序列出条目并带页面，暂时去掉的四个不显示', () => {
   for (const r of [null, undefined, {}, { isDistributor: false }]) {
     assert.deepEqual(menu.build(r), { distributor: null, title: '', entries: [] })
   }
-  assert.deepEqual(menu.HIDDEN, ['customers', 'cards', 'coupons'])
+  assert.deepEqual(menu.HIDDEN, ['customers', 'cards', 'coupons', 'makeCoupon'])
   for (const type of ['教练', '机构']) {
     const m = menu.build(resp(type, type === '机构' ? ORG : ALL))
     assert.equal(m.title, '分销商 · ' + type)
     assert.deepEqual(m.entries.map(e => e.key), type === '机构' ? SHOWN_ORG : SHOWN_COACH)
-    assert.deepEqual(m.entries.map(e => e.title), type === '机构' ? ['订票二维码', '制作会员卡', '制作优惠券', '收款资料'] : ['订票二维码', '收款资料'])
+    assert.deepEqual(m.entries.map(e => e.title), type === '机构' ? ['订票二维码', '制作会员卡', '发放优惠券', '收款资料'] : ['订票二维码', '收款资料'])
   }
 })
 
@@ -47,7 +47,7 @@ test('菜单：发卡 / 券直达教练中心对应标签；顾客有自己的�
   const m = menu.build(resp('机构', ['qrcode', 'makeSomethingNew', 'customers', 'coupons', 'payee']), [])
   assert.deepEqual(m.entries.map(e => e.key), ['qrcode', 'customers', 'coupons', 'payee'])      // 以后服务端新增、这版小程序还不认识的条目，直接忽略
   assert.equal(menu.ENTRIES.makeCard.url, '/pages/coach/card_standard/card_standard')
-  assert.equal(menu.ENTRIES.makeCoupon.url, '/pages/coach/coupon_maker/coupon_maker')
+  assert.equal(menu.ENTRIES.issueCoupon.url, '/pages/coach/coupon_maker/coupon_maker')
   assert.equal(menu.ENTRIES.customers.url, '/pages/distributor/customers/customers')
   assert.equal(menu.ENTRIES.cards.url, '/pages/coach/home/home?tab=status')
   assert.equal(menu.ENTRIES.coupons.url, '/pages/coach/home/home?tab=coupons')
