@@ -1,2 +1,26 @@
 /* pages/order/recept_checkin.wxss：与身份核验落地页同一版式 */
 @import "./identity_verify.wxss";
+
+/* 开单成功后的订单内容 */
+.done-card {
+  width: 100%;
+  margin-top: 24rpx;
+  padding: 20rpx 24rpx;
+  box-sizing: border-box;
+  border-radius: 12rpx;
+  background: #f5f6f8;
+  text-align: left;
+}
+.done-title { font-size: 30rpx; font-weight: 600; color: #1a1a1a; margin-bottom: 6rpx; }
+.done-tag {
+  margin-left: 12rpx;
+  padding: 2rpx 12rpx;
+  border-radius: 6rpx;
+  background: #fff1e0;
+  color: #d9730d;
+  font-size: 22rpx;
+  font-weight: 400;
+}
+.done-row { display: flex; padding: 6rpx 0; font-size: 26rpx; line-height: 1.5; }
+.done-label { flex: 0 0 76rpx; color: #888; }
+.done-value { flex: 1; min-width: 0; color: #1a1a1a; word-break: break-all; }

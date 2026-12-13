@@ -21,8 +21,26 @@
 
     <block wx:elif="{{state == 'waiting'}}">
       <view class="verify-title">请耐心等待店员开单</view>
-      <view class="verify-sub">店员开好单后，本页会自动打开付款页面，请不要关闭</view>
+      <view class="verify-sub">店员开好单后，本页会自动打开付款页面；不需要付款的单会直接显示订单，请不要关闭</view>
       <view wx:if="{{maskedCell}}" class="verify-sub">已验证手机号 {{maskedCell}}</view>
+    </block>
+
+    <block wx:elif="{{state == 'done'}}">
+      <view class="verify-icon verify-icon--ok">✓</view>
+      <view class="verify-title">开单成功</view>
+      <view class="verify-sub">{{order.payText}}</view>
+      <view class="done-card">
+        <view class="done-row"><text class="done-label">单号</text><text class="done-value" user-select>{{order.code}}</text></view>
+        <view class="done-row"><text class="done-label">门店</text><text class="done-value">{{order.shop}}</text></view>
+        <view class="done-row"><text class="done-label">时间</text><text class="done-value">{{order.time}}</text></view>
+      </view>
+      <view class="done-card" wx:for="{{order.items}}" wx:key="id">
+        <view class="done-title">{{item.title}}<text wx:if="{{item.tag}}" class="done-tag">{{item.tag}}</text></view>
+        <view wx:if="{{item.services}}" class="done-row"><text class="done-label">项目</text><text class="done-value">{{item.services}}</text></view>
+        <view wx:if="{{item.extras}}" class="done-row"><text class="done-label">随带</text><text class="done-value">{{item.extras}}</text></view>
+        <view wx:if="{{item.pickDate}}" class="done-row"><text class="done-label">取板</text><text class="done-value">{{item.pickDate}}</text></view>
+        <view wx:if="{{item.taskCode}}" class="done-row"><text class="done-label">编号</text><text class="done-value">{{item.taskCode}}</text></view>
+      </view>
     </block>
 
     <block wx:elif="{{state == 'alipay'}}">

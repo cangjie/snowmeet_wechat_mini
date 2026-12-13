@@ -161,3 +161,116 @@ test('等待超时停止轮询，刷新再查一次', async () => {
   assert.equal(scans, 2)
   cleanup(page)
 })
+
+// ---- 店员开好了不需要顾客付款的单（招待等）：显示开单成功和订单内容 ----
+const doneOrder = extra => Object.assign({
+  id: 501, code: 'WT_YH_261213_00001', type: '养护', shop: '万龙体验中心',
+  bizDate: '2026-12-13T14:05:09.123', payOption: '招待', totalAmount: 0, itemNames: [],
+  cares: [{
+    id: 9, equipment: '双板', brand: 'Salomon/萨洛蒙', scale: '170', need_edge: 1, edge_degree: '89', need_wax: 1,
+    free_wax: 0, need_unwax: 1, with_bag: true, with_pole: true, member_pick_date: '2026-12-13T00:00:00',
+    task_flow_code: '261213-00001-01', entertain: true, warranty: false
+  }]
+}, extra || {})
+
+test('招待单开好：等待页变成开单成功，列出装备、项目和附件', async t => {
+  const { page, redirects } = setup({
+    scan: () => Promise.resolve({ stage: 'waiting' }),
+    poll: () => ({ code: 0, data: { stage: 'waiting', order: doneOrder() } })
+  })
+  t.after(() => cleanup(page))
+  page.onShow()
+  await settle()
+  assert.equal(page.data.state, 'waiting')
+  page.poll()
+  await settle()
+  assert.equal(page.data.state, 'done')
+  const order = page.data.order
+  assert.equal(order.code, 'WT_YH_261213_00001')
+  assert.equal(order.shop, '万龙体验中心')
+  assert.equal(order.time, '2026-12-13 14:05')
+  assert.equal(order.payText, '招待订单，无需付款')
+  assert.equal(order.items.length, 1)
+  const item = order.items[0]
+  assert.equal(item.title, '双板 · Salomon · 170cm')
+  assert.equal(item.tag, '招待')
+  assert.equal(item.services, '修刃89°、热蜡、刮蜡')
+  assert.equal(item.extras, '含包、含杖')
+  assert.match(item.pickDate, /12月13日/)
+  assert.equal(item.taskCode, '261213-00001-01')
+  assert.deepEqual(redirects, [])
+})
+
+test('开单成功后店员又发起收款：照样跳付款页', async t => {
+  let paymentId = null
+  const { page, redirects } = setup({
+    scan: () => Promise.resolve({ stage: 'waiting', order: doneOrder() }),
+    poll: () => ({ code: 0, data: paymentId ? { stage: 'wepay', paymentId } : { stage: 'waiting', order: doneOrder() } })
+  })
+  t.after(() => cleanup(page))
+  page.onShow()
+  await settle()
+  assert.equal(page.data.state, 'done')
+  assert.notEqual(page._pollTimer, null)
+  paymentId = 88
+  page.poll()
+  await settle()
+  assert.deepEqual(redirects, ['/pages/order/payment_entry?paymentId=88'])
+})
+
+test('重新打开时单已经开好：直接显示结果，不再等着问昵称头像', async t => {
+  const { page } = setup({ scan: () => Promise.resolve({ stage: 'waiting', order: doneOrder() }) })
+  t.after(() => cleanup(page))
+  page.onShow()
+  await settle()
+  assert.equal(page.data.state, 'done')
+  assert.equal(page._profileTimer || null, null)
+})
+
+test('超过 60 分钟才刷新，单已开好的也显示结果', async t => {
+  const { page } = setup({ scan: () => Promise.resolve({ stage: 'expired', order: doneOrder() }) })
+  t.after(() => cleanup(page))
+  page.onShow()
+  await settle()
+  assert.equal(page.data.state, 'done')
+  // 和原来的过期一样停止轮询，页面开着不会一直查
+  assert.equal(page._pollTimer, null)
+})
+
+test('线下收款的单显示订单金额；租赁单只列名称', async t => {
+  const { page } = setup({
+    scan: () => Promise.resolve({
+      stage: 'waiting',
+      order: doneOrder({ type: '租赁', payOption: '普通', totalAmount: 300, cares: [], itemNames: ['双板套餐', '雪杖'] })
+    })
+  })
+  t.after(() => cleanup(page))
+  page.onShow()
+  await settle()
+  assert.equal(page.data.order.payText, '订单金额 ¥300.00')
+  assert.deepEqual(page.data.order.items.map(i => i.title), ['双板套餐', '雪杖'])
+})
+
+test('页面模板有开单成功的版块，等待文字不再只说会打开付款页面', () => {
+  const wxml = fs.readFileSync(path.join(__dirname, '../pages/order/recept_checkin.wxml'), 'utf8')
+  const done = wxml.match(/<block wx:elif="\{\{state == 'done'\}\}">([\s\S]*?)<\/block>/)
+  assert.ok(done, '缺少开单成功版块')
+  for (const re of [/开单成功/, /order\.payText/, /order\.code/, /wx:for="\{\{order\.items\}\}"/, /item\.services/, /item\.pickDate/, /item\.taskCode/]) {
+    assert.match(done[1], re)
+  }
+  const waiting = wxml.match(/<block wx:elif="\{\{state == 'waiting'\}\}">([\s\S]*?)<\/block>/)[1]
+  assert.match(waiting, /显示订单/)
+})
+
+test('装备没填品牌长度时标题不重复写类型', async t => {
+  const { page } = setup({
+    scan: () => Promise.resolve({
+      stage: 'waiting',
+      order: doneOrder({ cares: [{ id: 1, equipment: '单板', need_wax: 1 }, { id: 2, equipment: '头盔', brand: 'POC' }] })
+    })
+  })
+  t.after(() => cleanup(page))
+  page.onShow()
+  await settle()
+  assert.deepEqual(page.data.order.items.map(i => i.title), ['单板', '头盔 · POC'])
+})

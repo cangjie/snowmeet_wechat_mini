@@ -6,16 +6,52 @@
 //   手机号早就绑过的会员没有第一步，扫码报到成功后同样等 3 秒再问。付款阶段不问；离开页面就不再问。
 //   → 店员开单后在结算页选微信支付：轮询到待支付的微信支付单，redirectTo 付款页，由顾客手动点击「敬请支付」；
 //     选支付宝：提示顾客用支付宝扫店员手机上的码（支付宝付款流程不变）。
+//     招待、质保、0 元、线下收款等不用顾客在手机上付款的单：后端在 view.order 里带回单子内容，本页显示「开单成功」。
 // 扫码打开依赖小程序后台「扫普通链接二维码打开小程序」规则：
 //   https://mini.snowmeet.top/mapp/recept_checkin → pages/order/recept_checkin
 // 后端：QrCode/ScanReceptCheckin、VerifyReceptCheckinPhone、GetReceptCheckinByCustomer
 const app = getApp()
 const data = require('../../utils/data.js')
 const profileAuth = require('../../utils/profile_auth.js')
+const util = require('../../utils/util.js')
+const careOrderRows = require('../../utils/care_order_rows.js')
+const carePickDate = require('../../utils/care_pick_date.js')
 
 const POLL_INTERVAL = 2000
 // 手机号这一步（授权或跳过）做完之后，等多久再问昵称头像
 const PROFILE_PROMPT_DELAY_MS = 3000
+
+// 装备名称、服务项目的叫法和店员的养护订单列表一致
+function describeCare(care) {
+  // 列表里双板 / 单板靠图标区分，这里没有图标，要把类型写出来；没填品牌长度时标题本身就是类型，不重复
+  var kind = careOrderRows.equipmentKind(care)
+  var name = careOrderRows.equipmentTitle(care)
+  return {
+    id: care.id,
+    title: kind && name !== kind ? kind + ' · ' + name : name,
+    tag: care.warranty ? '质保' : (care.entertain ? '招待' : ''),
+    services: careOrderRows.serviceChips(care).map(function (c) { return c.text }).join('、'),
+    extras: careOrderRows.equipmentExtras(care).map(function (e) { return e.label }).join('、'),
+    pickDate: carePickDate.formatPickDateLabel(care.member_pick_date),
+    taskCode: care.task_flow_code || ''
+  }
+}
+
+function describeOrder(order) {
+  var items = order.type === '养护'
+    ? (order.cares || []).map(describeCare)
+    : (order.itemNames || []).map(function (name, i) { return { id: i, title: name } })
+  var payText = '订单金额 ' + util.showAmount(order.totalAmount)
+  if (order.payOption === '招待') payText = '招待订单，无需付款'
+  else if (!(order.totalAmount > 0)) payText = '无需付款'
+  return {
+    code: order.code,
+    shop: order.shop,
+    time: String(order.bizDate || '').replace('T', ' ').slice(0, 16),
+    payText: payText,
+    items: items
+  }
+}
 
 Page({
   // 实例上的间隔，测试里改小
@@ -23,7 +59,8 @@ Page({
 
   data: {
     code: '',
-    state: 'loading',   // loading | need_phone | waiting | alipay | expired | error
+    state: 'loading',   // loading | need_phone | waiting | alipay | done | expired | error
+    order: null,        // state == 'done' 时显示的订单内容
     message: '',
     maskedCell: '',
     busy: false
@@ -98,7 +135,7 @@ Page({
       that.applyView(view)
       // 手机号早就绑过的会员没有「授权手机号」这一步：报到成功、进入「等待店员开单」后，等 3 秒再问昵称头像。
       // 没绑手机号的（need_phone）先授权手机号，那一步做完再计时；付款阶段（wepay / alipay）不问。
-      if (view && view.stage === 'waiting') that._scheduleProfilePrompt()
+      if (view && view.stage === 'waiting' && !view.order) that._scheduleProfilePrompt()
     }).catch(function (msg) {
       var errMsg = (typeof msg === 'string' && msg) ? msg : '报到失败，请重新扫码'
       that.setData({ state: 'error', message: errMsg })
@@ -110,6 +147,15 @@ Page({
     var patch = { maskedCell: view.maskedCell || '', message: '' }
     if (view.stage === 'wepay') {
       this.gotoPay(view.paymentId)
+      return
+    }
+    if (view.order && (view.stage === 'waiting' || view.stage === 'expired')) {
+      // 等待期内继续查：店员之后又发起收款（同一次接待再开一单）时照样跳付款页；过期后停止
+      if (view.stage === 'waiting') this._startPolling()
+      else this._stopPolling()
+      patch.state = 'done'
+      patch.order = describeOrder(view.order)
+      this.setData(patch)
       return
     }
     if (view.stage === 'waiting' || view.stage === 'alipay') {
