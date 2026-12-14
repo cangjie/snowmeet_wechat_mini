@@ -5,6 +5,14 @@
 -->
 <view class="page-root">
 
+  <view wx:if="{{refundSyncPending}}" class="summer-banner">
+    <van-icon name="clock-o" size="22px" color="#f59e0b"/>
+    <view class="summer-banner-texts">
+      <text class="summer-banner-title">退款处理中</text>
+      <text class="summer-banner-desc">确认退款后将自动刷新订单和任务</text>
+    </view>
+  </view>
+
   <!-- 非雪季订单醒目横幅 -->
   <view wx:if="{{summerBanner.show}}" class="summer-banner">
     <van-icon name="warning-o" size="22px" color="#f59e0b"/>
@@ -341,7 +349,7 @@
                 </view>
                 <!-- 通用任务整宽大按钮（安全检查/发板/寄存或快递走各自专属面板） -->
                 <block wx:if="{{task._current && task.task_name !== '安全检查' && task.task_name !== '发板' && task.task_name !== '寄存或快递'}}">
-                  <view wx:if="{{task.status === '未开始'}}" class="btn btn--primary btn--block {{task._startBlocked ? 'btn--disabled' : ''}}"
+                  <view wx:if="{{task.status === '未开始'}}" class="btn btn--primary btn--block {{task._startBlocked || refundSyncPending || refundPopup.refunding ? 'btn--disabled' : ''}}"
                         data-cidx="{{cidx}}" data-task-id="{{task.id}}" data-task-name="{{task.task_name}}" catchtap="onTaskStart">开始 {{task.task_name}}</view>
                   <view wx:elif="{{task._running && task._isMine}}" class="btn btn--danger btn--block"
                         data-cidx="{{cidx}}" data-task-id="{{task.id}}" catchtap="onTaskEnd">结束 {{task.task_name}}</view>

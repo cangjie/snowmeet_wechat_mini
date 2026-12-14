@@ -26,6 +26,14 @@ const IMG_HOST = data.IMAGE_HOST;
 
 // 扫码取板：店员页查询顾客是否已扫码验证的间隔
 const SCAN_POLL_INTERVAL = 1500;
+const REFUND_POLL_INTERVAL = 1500;
+const REFUND_FAST_POLL_COUNT = 40;
+const REFUND_SLOW_POLL_INTERVAL = 10000;
+
+function confirmedRefundCents(order, paymentId) {
+  return (order.availableRefunds || []).filter(r => Number(r.payment_id) === Number(paymentId) && Number(r.state) === 1)
+    .reduce((sum, r) => sum + Math.round((Number(r.amount) || 0) * 100), 0);
+}
 
 function fullUrl(p) {
   if (!p) return '';
@@ -59,6 +67,7 @@ Page({
     orderMemoEditing: false,
     savingOrderMemo: false,
     cares: [],
+    refundSyncPending: false,
     payment: { paidStr: '', refundStr: '', payRows: [], refundRows: [], expanded: false },
     refundPopup: {
       show: false,
@@ -117,6 +126,11 @@ Page({
 
   onShow() {
     if (!this._loadedOnce) return;
+    if (this._refundSync) {
+      this._refundSync.paused = false;
+      this._pollRefundSync(this._refundSync);
+      return;
+    }
     // 编辑中不自动刷新（相机/相册返回可能触发 onShow，整页重载会丢编辑内容）
     const editing = (this.data.cares || []).some((c) => c._editing);
     if (editing) {
@@ -127,12 +141,16 @@ Page({
   },
 
   onHide() {
+    if (this._refundSync) this._refundSync.paused = true;
+    clearTimeout(this._refundSyncTimer);
     this._stopElapsedTimer();
     this._closeScan();
     clearTimeout(this._reasonFocusTimer);
   },
 
   onUnload() {
+    this._refundSync = null;
+    clearTimeout(this._refundSyncTimer);
     this._stopElapsedTimer();
     this._closeScan();
     clearTimeout(this._reasonFocusTimer);
@@ -151,7 +169,7 @@ Page({
   loadOrder(opts) {
     const that = this;
     if (!this.data.orderId) return;
-    data.getOrderByStaffPromise(this.data.orderId, app.globalData.sessionKey).then((order) => {
+    return data.getOrderByStaffPromise(this.data.orderId, app.globalData.sessionKey).then((order) => {
       that._rawCares = order.cares || [];
       that.renderOrder(order);
       that._applyTargetCare();
@@ -161,11 +179,48 @@ Page({
         if (opts.checkExistingFoodVouchers) that._notifyAfterFinish(order, allCoupons, opts.checkCouponsSince);
         else that._maybeNotifyGrantedCoupons(allCoupons, opts.checkCouponsSince);
       }
+      return order;
     }).catch((e) => {
       console.warn('load care order failed', e);
       if (opts && opts.checkExistingFoodVouchers) {
         that._notifyAfterFinish(that.data.order, opts.actionCoupons || [], opts.checkCouponsSince || []);
       }
+    });
+  },
+
+  _startRefundSync(order, refunds) {
+    clearTimeout(this._refundSyncTimer);
+    const targets = refunds.map(r => ({
+      paymentId: r.payment_id,
+      cents: confirmedRefundCents(order, r.payment_id) + Math.round(Number(r.amount) * 100),
+    }));
+    const sync = { targets, cardSale: !!order.careCardSale, attempts: 0, paused: false, inFlight: false };
+    this._refundSync = sync;
+    this.setData({ refundSyncPending: true });
+    this._pollRefundSync(sync);
+  },
+
+  _pollRefundSync(sync) {
+    if (this._refundSync !== sync || sync.paused || sync.inFlight) return;
+    clearTimeout(this._refundSyncTimer);
+    sync.inFlight = true;
+    Promise.resolve(this.loadOrder()).then(order => {
+      sync.inFlight = false;
+      if (this._refundSync !== sync || sync.paused) return;
+      const complete = order && (sync.cardSale
+        ? !!order.careCardSale && order.careCardSale.refundStatus === 'succeeded'
+        : sync.targets.every(t => confirmedRefundCents(order, t.paymentId) >= t.cents));
+      if (complete) {
+        this._refundSync = null;
+        this.setData({ refundSyncPending: false });
+        wx.showToast({ title: '退款成功', icon: 'success' });
+        return;
+      }
+      if (++sync.attempts === REFUND_FAST_POLL_COUNT) {
+        wx.showToast({ title: '退款结果仍在确认，页面会继续更新', icon: 'none', duration: 3000 });
+      }
+      const delay = sync.attempts < REFUND_FAST_POLL_COUNT ? REFUND_POLL_INTERVAL : REFUND_SLOW_POLL_INTERVAL;
+      this._refundSyncTimer = setTimeout(() => this._pollRefundSync(sync), delay);
     });
   },
 
@@ -857,16 +912,15 @@ Page({
     }
     this.setData({ 'refundPopup.refunding': true });
     data.refundPromise(order.id, refunds, app.globalData.sessionKey)
-      .then((updated) => {
+      .then(() => {
         that.setData({
           'refundPopup.refunding': false,
           'refundPopup.show': false,
           'refundPopup.amount': '',
           'refundPopup.memo': '',
         });
-        const pending = order.careCardSale && (!updated || !updated.careCardSale || updated.careCardSale.refundStatus !== 'succeeded');
-        wx.showToast({ title: pending ? '退款处理中' : '退款成功', icon: pending ? 'none' : 'success' });
-        that.loadOrder();
+        wx.showToast({ title: '退款处理中', icon: 'none' });
+        that._startRefundSync(order, refunds);
       })
       .catch(() => {
         that.setData({ 'refundPopup.refunding': false });
@@ -1175,6 +1229,10 @@ Page({
   /* ---------- 任务开始 / 结束（按实际时间引导；安全检查除外） ---------- */
   onTaskStart(e) {
     const that = this;
+    if (this.data.refundSyncPending || this.data.refundPopup.refunding) {
+      wx.showToast({ title: '退款处理中，请等待订单刷新', icon: 'none' });
+      return;
+    }
     const taskId = Number(e.currentTarget.dataset.taskId);
     const taskName = e.currentTarget.dataset.taskName || '任务';
     // 安全检查不记录开始耗时：直接填写检查项后点「确认安全」。

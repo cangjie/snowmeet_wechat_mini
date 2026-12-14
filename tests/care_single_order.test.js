@@ -157,6 +157,7 @@ test('可退的含卡订单按所有收款整单提交，处理中不显示退�
   const page = loadPage('pages/admin/care/care_order_detail/care_order_detail.js', {
     refundPromise: async (...args) => { calls.push(args); return { careCardSale: { refundStatus: 'processing' } }; }
   });
+  t.after(() => clearTimeout(page._refundSyncTimer));
   const detail = order(); detail.dealed = 1; detail.paidAmount = 3400;
   detail.careCardSale.canRefund = true;
   detail.availablePayments = [
