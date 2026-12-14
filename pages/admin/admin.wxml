@@ -22,6 +22,7 @@
   <mp-cells  title="餐饮" >
     <mp-cell id="restaurant_self_pay" value="【餐饮】自助收款" bindtap="nav" ></mp-cell>
     <mp-cell id="restaurant_order_list" value="【餐饮】订单列表" bindtap="nav" ></mp-cell>
+    <mp-cell id="restaurant_dish_stocktake" value="【餐饮】沽清库存盘点" bindtap="nav" ></mp-cell>
     <mp-cell id="mat_expire" value="【餐饮】食材管理" bindtap="nav" ></mp-cell>
   </mp-cells>
   <mp-cells title="雪票" >

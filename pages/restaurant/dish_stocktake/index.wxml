@@ -1,0 +1,140 @@
+<view wx:if="{{staff && staff.title_level >= 100}}" class="page">
+  <view class="top-card">
+    <view class="date-row">
+      <view class="date-btn" bindtap="onPrevDate">前一天</view>
+      <picker mode="date" value="{{date}}" end="{{today}}" bindchange="onDateChange">
+        <view class="date-center">{{date}}{{isToday ? ' (今天)' : ''}}</view>
+      </picker>
+      <view class="date-btn {{date >= today ? 'disabled' : ''}}" bindtap="onNextDate">后一天</view>
+      <view wx:if="{{!isToday}}" class="today-btn" bindtap="onBackToday">回今天</view>
+    </view>
+
+    <view class="time-row">
+      <view class="time-info">
+        <text class="time-label">基准时刻：</text>
+        <picker mode="time" value="{{timePickerValue}}" bindchange="onTimeChange">
+          <text class="time-val">{{asOfTimeShort}} ▾</text>
+        </picker>
+        <text wx:if="{{isRealtime}}" class="tag-rt">实时</text>
+      </view>
+      <view class="top-actions">
+        <view wx:if="{{isToday}}" class="act-btn act-refresh" bindtap="onRefreshRealtime">{{refreshing ? '同步中...' : '刷新实时'}}</view>
+        <view class="act-btn act-history" bindtap="onOpenHistory">历史盘点</view>
+      </view>
+    </view>
+
+    <view wx:if="{{lastSyncAt}}" class="sync-tip">美团最近同步：{{lastSyncAt}}</view>
+    <view wx:if="{{refreshWarning}}" class="warn-tip">{{refreshWarning}}</view>
+
+    <scroll-view wx:if="{{dayStocktakes.length > 0}}" scroll-x class="st-tabs">
+      <view class="st-tab {{!selectedStocktakeId ? 'active' : ''}}" bindtap="onSelectStocktake" data-id="">最新推算</view>
+      <view wx:for="{{dayStocktakes}}" wx:key="id" class="st-tab {{selectedStocktakeId == item.id ? 'active' : ''}}" bindtap="onSelectStocktake" data-id="{{item.id}}">
+        {{item.as_of_time_short}} · {{item.staff_name || '店员'}}({{item.total_items}}项)
+      </view>
+    </scroll-view>
+  </view>
+
+  <view class="filter-card">
+    <view class="cat-pills">
+      <view wx:for="{{catOptions}}" wx:key="value" class="cat-pill {{categories === item.value ? 'active' : ''}}" data-val="{{item.value}}" bindtap="onSelectCategory">{{item.label}}</view>
+    </view>
+    <view class="search-row">
+      <input class="search-input" placeholder="搜索菜品名称/编码" value="{{keyword}}" bindinput="onKeywordInput" />
+      <view class="toggle-chip {{onlyTracked ? 'active' : ''}}" bindtap="onToggleTracked">仅看已设总数</view>
+      <view class="toggle-chip {{onlyDiff ? 'active' : ''}}" bindtap="onToggleDiff">仅看有差异</view>
+    </view>
+    <view class="summary-bar">
+      <text>品项 {{summary.totalCount}}</text>
+      <text>已设总数 {{summary.trackedCount}}</text>
+      <text>理论合计 {{summary.theoreticalSumText}}</text>
+      <text>已盘 {{summary.enteredCount}}</text>
+      <text class="{{summary.diffCount > 0 ? 'text-warn' : ''}}">差异 {{summary.diffCount}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{loading}}" class="empty-tip">正在加载库存数据...</view>
+  <view wx:elif="{{visibleItems.length === 0}}" class="empty-tip">当前筛选条件下暂无菜品记录</view>
+
+  <view wx:for="{{visibleItems}}" wx:key="key" class="item-card">
+    <view class="item-head" data-key="{{item.key}}" bindtap="onOpenDishHistory">
+      <view class="item-title">
+        <text class="item-name">{{item.dish_name}}</text>
+        <text class="item-cat">{{item.category_name || '未分类'}}{{item.unit_name ? ' · ' + item.unit_name : ''}} <text class="hist-link">变化历史 ›</text></text>
+      </view>
+      <view class="item-theo">
+        <text class="theo-label">理论</text>
+        <text class="theo-num">{{item.theoreticalText}}</text>
+      </view>
+    </view>
+
+    <view class="item-formula" data-key="{{item.key}}" bindtap="onOpenDishHistory">
+      <block wx:if="{{item.tracked}}">
+        设 {{item.anchorQtyText}} ({{item.anchorTimeShort}}) − 扣 {{item.deductText}} + 退 {{item.returnText}}
+      </block>
+      <block wx:else>
+        {{item.plan_type ? item.plan_type + ' (' + item.anchorTimeShort + ')' : '未设置按总数沽清'}}
+      </block>
+    </view>
+
+    <view class="item-input-row">
+      <text class="in-label">实盘：</text>
+      <input class="qty-input" type="digit" placeholder="输入实盘数" value="{{item.actualStr}}" data-key="{{item.key}}" bindinput="onActualInput" />
+      <view wx:if="{{item.tracked}}" class="same-btn" data-key="{{item.key}}" bindtap="onFillSame">同理论</view>
+      <text class="diff-badge {{item.diffClass}}">{{item.diffText}}</text>
+    </view>
+    <input class="note-input" placeholder="单品备注（选填）" value="{{item.note}}" data-key="{{item.key}}" bindinput="onNoteInput" />
+  </view>
+
+  <view class="bottom-spacer"></view>
+  <view class="bottom-bar">
+    <input class="remark-input" placeholder="整单盘点备注（选填）" value="{{remark}}" bindinput="onRemarkInput" />
+    <view class="save-btn {{saving ? 'disabled' : ''}}" bindtap="onSave">{{saving ? '保存中...' : '保存盘点 (' + summary.enteredCount + '项)'}}</view>
+  </view>
+
+  <view wx:if="{{historyVisible}}" class="modal-mask" bindtap="onCloseHistory">
+    <view class="modal-panel" catchtap="noop">
+      <view class="modal-head">
+        <text class="modal-title">近30天盘点记录</text>
+        <text class="modal-close" bindtap="onCloseHistory">关闭</text>
+      </view>
+      <scroll-view scroll-y class="modal-body">
+        <view wx:if="{{historyList.length === 0}}" class="empty-tip">暂无历史盘点记录</view>
+        <view wx:for="{{historyList}}" wx:key="id" class="hist-row" data-date="{{item.stocktake_date}}" data-id="{{item.id}}" bindtap="onPickHistory">
+          <view class="hist-top">
+            <text class="hist-date">{{item.stocktake_date}} {{item.as_of_time_short}}</text>
+            <text class="hist-staff">{{item.staff_name || '店员'}}</text>
+          </view>
+          <view class="hist-sub">分类：{{item.categories}} · 已盘 {{item.total_items}} 项 · 差异 {{item.diff_items}} 项</view>
+          <view wx:if="{{item.remark}}" class="hist-remark">备注：{{item.remark}}</view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+  <view wx:if="{{dishHistoryVisible}}" class="modal-mask" bindtap="onCloseDishHistory">
+    <view class="modal-panel" catchtap="noop">
+      <view class="modal-head">
+        <view>
+          <text class="modal-title">{{dishHistoryTitle}}</text>
+          <text class="dish-hist-sub">{{dishHistorySub}}</text>
+        </view>
+        <text class="modal-close" bindtap="onCloseDishHistory">关闭</text>
+      </view>
+      <scroll-view scroll-y class="modal-body">
+        <view wx:if="{{dishHistoryLoading}}" class="empty-tip">正在加载库存变化历史...</view>
+        <view wx:elif="{{dishHistoryEvents.length === 0}}" class="empty-tip">近30天暂无库存变化记录</view>
+        <view wx:for="{{dishHistoryEvents}}" wx:key="index" class="ev-row">
+          <view class="ev-top">
+            <text class="ev-badge {{item.badgeClass}}">{{item.badgeText}}</text>
+            <text class="ev-time">{{item.timeLabel}}</text>
+          </view>
+          <view class="ev-mid">
+            <text class="ev-change">{{item.changeText}}</text>
+            <text class="ev-stock">{{item.stockChangeText}}</text>
+          </view>
+          <view wx:if="{{item.subText}}" class="ev-sub">{{item.subText}}</view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+</view>
+<view wx:else class="empty-tip">仅餐饮/店长及以上员工可访问</view>
