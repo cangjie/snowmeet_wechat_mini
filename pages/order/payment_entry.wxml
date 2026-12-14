@@ -141,7 +141,7 @@
 <view wx:if="{{subscribeModal.show}}" class="subscribe-mask" catchtap="onCloseSubscribeModal">
   <view class="subscribe-dialog" catchtap="onNoop">
     <view class="subscribe-title">开启餐券使用提醒</view>
-    <view class="subscribe-desc">若本单后续发放「多呆一会儿吧餐券」且当天未核销，次日 11:30 将通过微信服务通知提醒您使用。</view>
+    <view class="subscribe-desc">怕错过赠送的美味?券还没核销的话，次日11:30微信提醒您来享用。</view>
     <view wx:if="{{subscribeModal.blocked}}" class="subscribe-blocked-tip">您曾关闭订阅通知，可点击下方「前往设置开启」打开接收权限。</view>
     <view class="subscribe-actions">
       <button wx:if="{{subscribeModal.blocked}}" class="subscribe-btn subscribe-btn--primary" bindtap="onOpenSubscribeSetting">前往设置开启</button>
