@@ -220,7 +220,7 @@ Page({
     const who = ((view.name || '') + ' ' + (view.maskedCell || '')).trim();
     this.setData({
       waitingAuth: true,
-      authText: '已提交' + (who ? ' ' + who : '') + '，等店长在「【接待】接待授权」里授权…',
+      authText: '已提交' + (who ? ' ' + who : '') + '，等店长在「【接待】开单和退款授权」里授权…',
     });
     if (!this._pollTimer) this._startPolling();
   },

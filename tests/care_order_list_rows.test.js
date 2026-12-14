@@ -1240,6 +1240,8 @@ test('汇总行：统一显示全部筛选结果的金额、退款及共计收�
   assert.match(amountsBar, /减免 \{\{allDiscountStr\}\}/)
   assert.match(amountsBar, /退款 \{\{allRefundStr\}\}/)
   assert.match(amountsBar, /共计收款 \{\{allEarnStr\}\}/)
+  assert.match(amountsBar, /含储值 \{\{allDepositEarnStr\}\}/)
+  assert.match(amountsBar, /实际收款 \{\{allActualEarnStr\}\}/)
   assert.ok(
     amountsBar.indexOf('养护费用') < amountsBar.indexOf('卡类零售')
     && amountsBar.indexOf('卡类零售') < amountsBar.indexOf('减免')

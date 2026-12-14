@@ -35,3 +35,4 @@
   font-size: 15px;
   font-weight: 600;
 }
+.auth-reject { text-align: center; padding: 10px; color: #b91c1c; font-size: 14px; }

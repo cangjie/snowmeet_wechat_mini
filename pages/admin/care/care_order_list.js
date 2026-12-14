@@ -45,6 +45,8 @@ Page({
     totalPages: 0,
     totalEarnStr: '',
     allEarnStr: '暂不可用',
+    allDepositEarnStr: '暂不可用',
+    allActualEarnStr: '暂不可用',
     // 本页的应收 / 减免合计（把每件装备卡上显示的「金额」「减免」加起来，已取消的装备不算；见 renderOrders）
     pageChargeStr: '',
     pageDiscountStr: '',
@@ -187,7 +189,9 @@ Page({
           totalChargeAmount: result && result.careChargeBeforeRefundAmount,
           totalCardAmount: result && result.careCardBeforeRefundAmount,
           totalDiscountAmount: result && result.careDiscountBeforeRefundAmount,
-          totalRefundAmount: result && result.totalRefundAmount
+          totalRefundAmount: result && result.totalRefundAmount,
+          totalDepositEarnAmount: result && result.totalDepositEarnAmount,
+          totalActualEarnAmount: result && result.totalActualEarnAmount
         })
         that.setData({ querying: false })
       }).catch(function (exp) {
@@ -218,7 +222,9 @@ Page({
         totalChargeAmount: result.careChargeBeforeRefundAmount,
         totalCardAmount: result.careCardBeforeRefundAmount,
         totalDiscountAmount: result.careDiscountBeforeRefundAmount,
-        totalRefundAmount: result.totalRefundAmount
+        totalRefundAmount: result.totalRefundAmount,
+        totalDepositEarnAmount: result.totalDepositEarnAmount,
+        totalActualEarnAmount: result.totalActualEarnAmount
       })
       that.setData({ querying: false })
     }).catch(function (exp) {
@@ -338,6 +344,8 @@ Page({
       totalPages,
       totalEarnStr: util.showAmount(totalEarn),
       allEarnStr: allEarn == null ? '暂不可用' : util.showAmount(allEarn),
+      allDepositEarnStr: totals && totals.totalDepositEarnAmount != null ? moneyStr(totals.totalDepositEarnAmount) : '暂不可用',
+      allActualEarnStr: totals && totals.totalActualEarnAmount != null ? moneyStr(totals.totalActualEarnAmount) : '暂不可用',
       pageChargeStr: pageChargeStr,
       pageDiscountStr: pageDiscountStr,
       pageCardStr: pageCardStr,

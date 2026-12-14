@@ -21,7 +21,7 @@ test('多页查询时，第 1 页和第 2 页汇总都显示整个结果集（�
       careCardBeforeRefundAmount: 3600,
       careDiscountBeforeRefundAmount: 1080,
       totalRefundAmount: 150,
-      totalEarnAmount: 13591
+      totalEarnAmount: 13591, totalDepositEarnAmount: 2591, totalActualEarnAmount: 11000
     },
     2: {
       items: [orderItem(2, [careItem(21, 890, 20)], 2670, 1800)],
@@ -30,7 +30,7 @@ test('多页查询时，第 1 页和第 2 页汇总都显示整个结果集（�
       careCardBeforeRefundAmount: 3600,
       careDiscountBeforeRefundAmount: 1080,
       totalRefundAmount: 150,
-      totalEarnAmount: 13591
+      totalEarnAmount: 13591, totalDepositEarnAmount: 2591, totalActualEarnAmount: 11000
     }
   }
   try {
@@ -47,6 +47,8 @@ test('多页查询时，第 1 页和第 2 页汇总都显示整个结果集（�
     assert.equal(page.data.allDiscountStr, '¥1080.00')
     assert.equal(page.data.allRefundStr, '¥150.00')
     assert.equal(page.data.allEarnStr, '¥13591.00')
+    assert.equal(page.data.allDepositEarnStr, '¥2591.00')
+    assert.equal(page.data.allActualEarnStr, '¥11000.00')
     assert.equal(page.data.pageChargeStr, '¥10151.00')
     assert.equal(page.data.totalEarnStr, '¥10921.00')
 
@@ -57,8 +59,30 @@ test('多页查询时，第 1 页和第 2 页汇总都显示整个结果集（�
     assert.equal(page.data.allDiscountStr, '¥1080.00')
     assert.equal(page.data.allRefundStr, '¥150.00')
     assert.equal(page.data.allEarnStr, '¥13591.00')
+    assert.equal(page.data.allDepositEarnStr, '¥2591.00')
+    assert.equal(page.data.allActualEarnStr, '¥11000.00')
     assert.equal(page.data.pageChargeStr, '¥890.00')
     assert.equal(page.data.totalEarnStr, '¥2670.00')
+  } finally {
+    delete global.getApp
+    delete global.wx
+  }
+})
+
+test('品牌模式显示全部筛选订单的储值和实际收款', async () => {
+  global.getApp = () => ({ globalData: { sessionKey: 'test' } })
+  global.wx = {}
+  try {
+    const page = loadPage('pages/admin/care/care_order_list.js', {
+      IMAGE_HOST: '',
+      getRentOrdersByStaffPagedPromise: () => Promise.resolve({ items: [], total: 80,
+        totalEarnAmount: 300, totalDepositEarnAmount: 120, totalActualEarnAmount: 180 })
+    })
+    page.setData({ brandId: 42 })
+    page.getData(1, 50)
+    await settle()
+    assert.equal(page.data.allDepositEarnStr, '¥120.00')
+    assert.equal(page.data.allActualEarnStr, '¥180.00')
   } finally {
     delete global.getApp
     delete global.wx
@@ -87,6 +111,8 @@ test('多页老后端未返回退款前汇总字段时显示「暂不可用」�
     assert.equal(page.data.allCardStr, '暂不可用')
     assert.equal(page.data.allDiscountStr, '暂不可用')
     assert.equal(page.data.allRefundStr, '暂不可用')
+    assert.equal(page.data.allDepositEarnStr, '暂不可用')
+    assert.equal(page.data.allActualEarnStr, '暂不可用')
 
     // 单页未传服务器 totals 时退回本页（单页即全部结果），保留全额退款单的卡款
     page.renderOrders([

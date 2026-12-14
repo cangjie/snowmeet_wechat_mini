@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "接待授权",
+  "navigationBarTitleText": "开单和退款授权",
   "usingComponents": {
     "van-icon": "@vant/weapp/icon/index"
   }

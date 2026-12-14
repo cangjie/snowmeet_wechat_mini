@@ -125,6 +125,8 @@
       <text class="summary-item">减免 {{allDiscountStr}}</text>
       <text class="summary-item">退款 {{allRefundStr}}</text>
       <text class="summary-item">共计收款 {{allEarnStr}}</text>
+      <text class="summary-item">含储值 {{allDepositEarnStr}}</text>
+      <text class="summary-item">实际收款 {{allActualEarnStr}}</text>
     </view>
     <view class="summary-bar">
       <text>共 {{total}} 单，{{totalPages}} 页</text>

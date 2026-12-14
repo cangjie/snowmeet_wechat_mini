@@ -7,6 +7,22 @@
 
     <block wx:else>
       <view class="auth-toolbar">
+        <text class="auth-toolbar-title">养护退款申请</text>
+        <view class="auth-refresh" bindtap="onRefreshTap"><van-icon name="replay" size="14px" color="#006495"/><text>刷新</text></view>
+      </view>
+      <view wx:if="{{refundLoadFailed}}" class="card auth-empty">退款申请加载失败，请刷新重试</view>
+      <view wx:elif="{{refundLoaded && refundApprovals.length === 0}}" class="card auth-empty">暂无退款申请</view>
+      <view wx:for="{{refundApprovals}}" wx:key="id" class="card auth-item">
+        <view class="auth-row"><text class="auth-name">{{item.orderCode || item.order_id}}</text><view class="auth-status {{item.status === 'submitted' ? 'auth-status--ok' : ''}}">{{item.statusText}}</view></view>
+        <view class="auth-meta">{{item.shop}} · 申请人 {{item.applicant}} · {{item.timeStr}}</view>
+        <view class="auth-meta">退款 ¥{{item.amountStr}} · {{item.paymentText}}</view>
+        <view class="auth-meta">原因：{{item.reason}}</view>
+        <view wx:if="{{item.result_message}}" class="auth-meta">{{item.result_message}}</view>
+        <view class="auth-refresh" data-order-id="{{item.order_id}}" bindtap="openRefundOrder">查看订单</view>
+        <view wx:if="{{item.status === 'pending'}}" class="auth-btn" data-id="{{item.id}}" bindtap="approveRefund">{{approvingId === item.id ? '退款发起中…' : '同意并发起退款'}}</view>
+        <view wx:if="{{item.status === 'pending'}}" class="auth-reject" data-id="{{item.id}}" bindtap="rejectRefund">拒绝申请</view>
+      </view>
+      <view class="auth-toolbar">
         <text class="auth-toolbar-title">今天的手机号进入申请</text>
         <view class="auth-refresh" bindtap="onRefreshTap">
           <van-icon name="replay" size="14px" color="#006495"/>

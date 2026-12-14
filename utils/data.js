@@ -1009,6 +1009,25 @@ const refundPromise = function (orderId, refunds, sessionKey) {
     })
   })
 }
+const careRefundApprovalRequiredPromise = function (orderId, sessionKey) {
+  return util.performWebRequest(app.globalData.requestPrefix + 'CareRefundApproval/Required/' + orderId
+    + '?sessionKey=' + encodeURIComponent(sessionKey), undefined)
+}
+const requestCareRefundApprovalPromise = function (orderId, refunds, sessionKey) {
+  return util.performWebRequest(app.globalData.requestPrefix + 'CareRefundApproval/Request/' + orderId
+    + '?sessionKey=' + encodeURIComponent(sessionKey), refunds)
+}
+const listCareRefundApprovalsPromise = function (sessionKey) {
+  return util.performWebRequest(app.globalData.requestPrefix + 'CareRefundApproval/List?sessionKey=' + encodeURIComponent(sessionKey), undefined)
+}
+const approveCareRefundPromise = function (id, sessionKey) {
+  return util.performWebRequest(app.globalData.requestPrefix + 'CareRefundApproval/Approve/' + id
+    + '?sessionKey=' + encodeURIComponent(sessionKey), {})
+}
+const rejectCareRefundPromise = function (id, sessionKey) {
+  return util.performWebRequest(app.globalData.requestPrefix + 'CareRefundApproval/Reject/' + id
+    + '?sessionKey=' + encodeURIComponent(sessionKey), {})
+}
 const updateRestaurantMemoPromise = function (orderId, memo, expectedMemo, sessionKey) {
   const url = app.globalData.requestPrefix + 'RestaurantOrder/UpdateMemo/' + orderId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
   return util.performWebRequest(url, { memo, expectedMemo })
@@ -2336,6 +2355,11 @@ module.exports = {
   updateRentalDayChargesPromise,
   setRentalEntertainPromise,
   refundPromise,
+  careRefundApprovalRequiredPromise,
+  requestCareRefundApprovalPromise,
+  listCareRefundApprovalsPromise,
+  approveCareRefundPromise,
+  rejectCareRefundPromise,
   updateRestaurantMemoPromise,
   getRestaurantMemoHistoryPromise,
   getRestaurantLinesPromise,

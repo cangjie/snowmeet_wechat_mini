@@ -16,6 +16,7 @@ function setup(titleLevel) {
   global.wx = { showToast(o) { toasts.push(o.title) } }
   const fakeData = {
     getTodayAuthCellListPromise() { calls.list++; return Promise.resolve(JSON.parse(JSON.stringify(rows))) },
+    listCareRefundApprovalsPromise() { return Promise.resolve([]) },
     giveReceptAuthPromise(id) { calls.give.push(id); rows[0].authed = true; return Promise.resolve({ id, authed: 1 }) }
   }
   const page = loadPage(PAGE, fakeData)

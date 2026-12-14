@@ -911,14 +911,33 @@ Page({
       return;
     }
     this.setData({ 'refundPopup.refunding': true });
-    data.refundPromise(order.id, refunds, app.globalData.sessionKey)
-      .then(() => {
+    const staffLevel = Number((app.globalData.staff || {}).title_level || 0);
+    const needsCheck = staffLevel >= 100 && staffLevel < 200;
+    const submitRequest = () => data.requestCareRefundApprovalPromise(order.id, refunds, app.globalData.sessionKey)
+      .then(() => ({ requested: true }));
+    const submitRefund = () => data.refundPromise(order.id, refunds, app.globalData.sessionKey)
+      .then(() => ({ requested: false }))
+      .catch(err => {
+        // 预检查之后若有人开始工序，由后端再次拦截并改为提交申请。
+        if (needsCheck && String(err).indexOf('养护已开始，请提交退款申请') >= 0) return submitRequest();
+        throw err;
+      });
+    const action = needsCheck
+      ? data.careRefundApprovalRequiredPromise(order.id, app.globalData.sessionKey)
+        .then(result => result && result.required ? submitRequest() : submitRefund())
+      : submitRefund();
+    action.then((result) => {
         that.setData({
           'refundPopup.refunding': false,
           'refundPopup.show': false,
           'refundPopup.amount': '',
           'refundPopup.memo': '',
         });
+        if (result.requested) {
+          wx.showToast({ title: '退款申请已提交，等待店长授权', icon: 'none', duration: 3000 });
+          that.loadOrder();
+          return;
+        }
         wx.showToast({ title: '退款处理中', icon: 'none' });
         that._startRefundSync(order, refunds);
       })
