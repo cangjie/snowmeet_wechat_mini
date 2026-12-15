@@ -1,0 +1,29 @@
+<view class="page-root">
+  <view wx:if="{{loading}}" class="state-card">正在加载挂账信息…</view>
+  <view wx:elif="{{error}}" class="state-card state-card--error">{{error}}</view>
+  <view wx:elif="{{view}}" class="card">
+    <view class="shop-title">多呆一会儿吧 · 餐饮挂账确认</view>
+    <view class="amount-box">
+      <view class="amount-label">挂账金额</view>
+      <view class="amount-val">{{view.totalAmountStr}}</view>
+    </view>
+    <view class="row"><text class="label">订单号</text><text class="value">{{view.orderCode}}</text></view>
+    <view class="row"><text class="label">桌号</text><text class="value">{{view.tableNo}}</text></view>
+    <view class="row"><text class="label">消费时间</text><text class="value">{{view.bizDate}}</text></view>
+    <view wx:if="{{view.onAccountName}}" class="row"><text class="label">挂账人</text><text class="value">{{view.onAccountName}}</text></view>
+
+    <view wx:if="{{view.status === 'confirmed'}}" class="result-banner result-banner--ok">
+      <view class="result-title">已完成挂账确认</view>
+      <view class="result-sub">日后可通过微信或支付宝扫码冲抵该笔挂账</view>
+    </view>
+    <view wx:elif="{{view.status === 'expired'}}" class="result-banner result-banner--warn">
+      <view class="result-title">确认二维码已失效</view>
+      <view class="result-sub">如需确认请让店员重新出示</view>
+    </view>
+    <view wx:else class="actions">
+      <view class="confirm-hint">确认后该笔挂账将记入您的会员名下，方便日后对账与冲抵。</view>
+      <button wx:if="{{!view.customerHasCell}}" class="confirm-btn" open-type="getPhoneNumber" bindgetphonenumber="onPhoneAndConfirm" loading="{{busy}}" disabled="{{busy}}">授权手机号并确认挂账</button>
+      <button wx:else class="confirm-btn" bindtap="onConfirm" loading="{{busy}}" disabled="{{busy}}">确认挂账</button>
+    </view>
+  </view>
+</view>

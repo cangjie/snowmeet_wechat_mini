@@ -2,6 +2,7 @@ const app = getApp()
 const data = require('../../../utils/data.js')
 const util = require('../../../utils/util.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
+const localQrImage = require('../../../utils/local_qr_image.js')
 
 const emptyVoucherPopup = { show: false, lineId: 0, lineStr: '', code: '', name: '', holderName: '', holderCellTail: '', expireStr: '', memo: '', busy: false }
 function dateTimeStr(value) {
@@ -13,7 +14,7 @@ function holderText(row) {
 }
 
 Page({
-  data: { vouchers: null, voucherPopup: emptyVoucherPopup, voucherScanning: false, order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, meituanByLine: {}, meituanUnassigned: [], swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
+  data: { vouchers: null, voucherPopup: emptyVoucherPopup, voucherScanning: false, order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, meituanByLine: {}, meituanUnassigned: [], swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], oaConfirmBusy: false, oaConfirmPopup: { show: false, qrUrl: '', code: '' }, refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
   // 「营业 / 测试订单」开关改成功后，只改页面上的标记（不整页重载，免得丢掉编辑中的内容）
   onOrderTestChanged(e) { this.setData({ 'order.is_test': e.detail.isTest }) },
 
@@ -25,6 +26,8 @@ Page({
     return this.loadOrder()
   },
   onShow() { if (this._hasShown && this._orderId) this.loadOrder(); this._hasShown = true },
+  onHide() { this._stopOaConfirmPolling() },
+  onUnload() { this._stopOaConfirmPolling() },
   async loadOrder() {
     this.setData({ loading: true })
     try {
@@ -209,6 +212,49 @@ Page({
     finally { this._deletingLine = false }
   },
   onGoPay() { if (this.data.order && Number(this.data.order.paying_amount) > 0) wx.navigateTo({ url: '/pages/payment/settle/index?orderId=' + this._orderId }) },
+  async onShowOnAccountConfirmQr() {
+    if (this.data.oaConfirmBusy || !this._orderId) return
+    this.setData({ oaConfirmBusy: true })
+    try {
+      const res = await data.createRestaurantOnAccountConfirmPromise(this._orderId, app.globalData.sessionKey)
+      const qrEndpoint = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(res.qrText)
+      this.setData({ oaConfirmPopup: { show: true, qrUrl: localQrImage.isLocalUrl(qrEndpoint) ? '' : qrEndpoint, code: res.code } })
+      if (localQrImage.isLocalUrl(qrEndpoint)) {
+        localQrImage.load(qrEndpoint).then(img => {
+          if (this.data.oaConfirmPopup.show) this.setData({ 'oaConfirmPopup.qrUrl': img })
+        }).catch(() => {})
+      }
+      this._startOaConfirmPolling()
+    } catch (err) {
+      wx.showToast({ title: typeof err === 'string' && err ? err : '生成确认码失败', icon: 'none' })
+    } finally { this.setData({ oaConfirmBusy: false }) }
+  },
+  onCloseOnAccountConfirmQr() {
+    this._stopOaConfirmPolling()
+    this.setData({ 'oaConfirmPopup.show': false })
+  },
+  _startOaConfirmPolling() {
+    this._stopOaConfirmPolling()
+    this._oaConfirmTimer = setInterval(() => {
+      if (!this._orderId || !this.data.oaConfirmPopup.show) return
+      data.getRestaurantOnAccountConfirmStatusPromise(this._orderId, app.globalData.sessionKey).then(st => {
+        if (st && st.confirmStatus === 'confirmed') {
+          this._stopOaConfirmPolling()
+          this.setData({ 'oaConfirmPopup.show': false })
+          wx.showToast({ title: '顾客已确认挂账', icon: 'success' })
+          this.loadOrder()
+        }
+      }).catch(() => {})
+    }, 2000)
+  },
+  _stopOaConfirmPolling() {
+    if (this._oaConfirmTimer) { clearInterval(this._oaConfirmTimer); this._oaConfirmTimer = null }
+  },
+  onShareOnAccountConfirmQr() {
+    const url = this.data.oaConfirmPopup.qrUrl
+    if (!url) return
+    wx.previewImage({ urls: [url] })
+  },
   onTogglePayment() { this.setData({ paymentExpanded: !this.data.paymentExpanded }) },
   async onCancelPendingPayment() {
     if (this.data.cancelPaymentBusy || !this.data.order || !this.data.order.pendingPaymentId) return

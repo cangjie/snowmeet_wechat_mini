@@ -17,6 +17,35 @@ function display(order) {
   const paid = Number(order.paidAmount) || 0
   const refunded = Number(order.refundAmount) || 0
   const surplus = order.surplusAmount == null ? paid - refunded : Number(order.surplusAmount)
+  const isOnAccount = String(order.pay_option || '').trim() === '挂账'
+    || !!order.isRestaurantOnAccount
+    || !!(order.restaurantInfo && order.restaurantInfo.is_on_account)
+    || (order.restaurantLines || []).some(line => line && !line.deleted && line.is_on_account)
+  const confirmedLine = (order.restaurantLines || []).find(l => l && l.on_account_confirm_status === 'confirmed')
+    || (order.restaurantInfo && order.restaurantInfo.on_account_confirm_status === 'confirmed' ? order.restaurantInfo : null)
+  const onAccountConfirmStatus = confirmedLine ? 'confirmed' : 'unconfirmed'
+  const onAccountName = (order.restaurantLines || []).map(l => l && l.on_account_name).find(Boolean)
+    || (order.restaurantInfo && order.restaurantInfo.on_account_name)
+    || (order.meituanSummary && order.meituanSummary.onAccountName)
+    || ''
+  const onAccountRemaining = Number(order.paying_amount) || 0
+  const confirmedMemberName = (order.member && (order.member.real_name || order.member.nick))
+    || (order.contact_name || '')
+  if (!latest && isOnAccount) {
+    const time = (order.restaurantInfo && order.restaurantInfo.checkout_time) || order.biz_date || order.create_date
+    const date = time ? new Date(time) : null
+    if (date && !Number.isNaN(date.getTime())) latest = date
+  }
+  result.isOnAccount = isOnAccount
+  result.onAccountConfirmStatus = onAccountConfirmStatus
+  result.onAccountName = onAccountName
+  result.onAccountRemaining = onAccountRemaining
+  result.onAccountRemainingStr = util.showAmount(onAccountRemaining)
+  result.onAccountConfirmedAtStr = confirmedLine && confirmedLine.on_account_confirmed_at
+    ? String(confirmedLine.on_account_confirmed_at).replace('T', ' ').slice(0, 16) : ''
+  result.onAccountSummaryText = onAccountConfirmStatus === 'confirmed'
+    ? ('已确认' + (confirmedMemberName ? ' · ' + confirmedMemberName : ''))
+    : ('未确认' + (onAccountName ? ' · 美团挂账人: ' + onAccountName : ''))
   const tables = (order.restaurantLines || []).map(line => line && line.table_no).filter(Boolean)
   result.tableNoStr = tables.length ? [...new Set(tables)].join('、') : (order.restaurantInfo && order.restaurantInfo.table_no) || '--'
   result.paidDateStr = latest ? util.formatDate(latest) : '--'
@@ -74,7 +103,7 @@ function display(order) {
   }
   const fallbackStaff = (order.staff && order.staff.name ? String(order.staff.name).trim() : '')
     || (order.staffName ? String(order.staffName).trim() : '')
-  result.payeeNameStr = payStaffNames.length ? payStaffNames.join('、') : (fallbackStaff || '--')
+  result.payeeNameStr = payStaffNames.length ? payStaffNames.join('、') : (fallbackStaff || (isOnAccount ? '未归属' : '--'))
   return result
 }
 

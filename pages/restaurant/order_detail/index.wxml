@@ -5,9 +5,18 @@
     <view class="row"><text class="label">订单号</text><text class="value">{{order.code || ('#' + order.id)}}</text></view>
     <view class="row"><text class="label">收款人</text><text class="value">{{order.payeeNameStr}}</text></view>
     <view class="payment-date-time">
-      <view class="date-time-item"><text class="date-time-label">支付日期</text><text>{{order.paidDateStr}}</text></view>
-      <view class="date-time-item"><text class="date-time-label">支付时间</text><text>{{order.paidTimeStr}}</text></view>
+      <view class="date-time-item"><text class="date-time-label">{{order.isOnAccount && order.onAccountRemaining > 0 ? '消费日期' : '支付日期'}}</text><text>{{order.paidDateStr}}</text></view>
+      <view class="date-time-item"><text class="date-time-label">{{order.isOnAccount && order.onAccountRemaining > 0 ? '消费时间' : '支付时间'}}</text><text>{{order.paidTimeStr}}</text></view>
     </view>
+  </view>
+  <view wx:if="{{order && order.isOnAccount}}" class="card on-account-card">
+    <view class="card-heading"><text>挂账信息</text><text class="oa-status-badge">{{order.orderStatus || '--'}}</text></view>
+    <view class="row"><text class="label">确认状态</text><text class="value">{{order.onAccountConfirmStatus === 'confirmed' ? '已确认挂账' : '未确认（美团直抓）'}}</text></view>
+    <view wx:if="{{order.onAccountName}}" class="row"><text class="label">美团挂账人</text><text class="value">{{order.onAccountName}}</text></view>
+    <view wx:if="{{order.onAccountConfirmStatus === 'confirmed' && order.onAccountConfirmedAtStr}}" class="row"><text class="label">确认时间</text><text class="value">{{order.onAccountConfirmedAtStr}}</text></view>
+    <view class="row"><text class="label">待冲抵金额</text><text class="value oa-remaining">{{order.onAccountRemainingStr}}</text></view>
+    <view wx:if="{{order.onAccountRemaining <= 0}}" class="oa-settled-tip">已收到冲抵款，请记得在美团 POS 同步核销该笔挂账。</view>
+    <button wx:if="{{order.onAccountConfirmStatus !== 'confirmed' && order.closed != 1}}" class="append-button" bindtap="onShowOnAccountConfirmQr" loading="{{oaConfirmBusy}}" disabled="{{oaConfirmBusy}}">出示挂账确认码</button>
   </view>
   <view wx:if="{{order}}" class="card payment-card">
     <view class="payment-heading"><text>支付信息</text><button wx:if="{{order.refundableBalance > 0 && !order.refundHasUnconfirmed}}" class="refund-button" bindtap="onOpenRefund">退款</button></view>
@@ -141,7 +150,7 @@
       </view>
       <button class="append-button" bindtap="onAppend">＋ 追加餐饮</button>
       <button wx:if="{{order.pendingPaymentId}}" class="append-button" bindtap="onCancelPendingPayment" loading="{{cancelPaymentBusy}}" disabled="{{cancelPaymentBusy}}">取消未完成收款</button>
-      <button wx:if="{{order.paying_amount > 0 && !order.refundHasUnconfirmed}}" class="pay-button" bindtap="onGoPay">去支付 {{order.remainingPayStr}}</button>
+      <button wx:if="{{order.paying_amount > 0 && !order.refundHasUnconfirmed}}" class="pay-button" bindtap="onGoPay">{{order.isOnAccount ? ('出示收款码冲抵挂账 ' + order.remainingPayStr) : ('去支付 ' + order.remainingPayStr)}}</button>
     </view>
     <view class="row"><text class="label">备注</text><text class="value">{{order.memo || '暂无备注'}}</text><text class="memo-link" bindtap="onStartMemoEdit">修改</text></view>
     <view wx:if="{{memoEditing}}" class="memo-editor">
@@ -196,6 +205,18 @@
       <view class="modal-label">退款备注</view>
       <textarea class="modal-input modal-reason" maxlength="100" placeholder="请填写退款备注" value="{{refundPopup.reason}}" bindinput="onRefundReason" disabled="{{refundPopup.refunding}}" />
       <view class="modal-actions"><button bindtap="onCloseRefund" disabled="{{refundPopup.refunding}}">取消</button><button class="confirm" bindtap="onConfirmRefund" loading="{{refundPopup.refunding}}" disabled="{{refundPopup.refunding}}">确认退款</button></view>
+    </view>
+  </van-popup>
+  <van-popup show="{{oaConfirmPopup.show}}" position="center" round bind:close="onCloseOnAccountConfirmQr">
+    <view class="refund-modal oa-confirm-modal">
+      <view class="modal-title">挂账确认二维码</view>
+      <view class="oa-confirm-sub">请顾客微信扫码确认挂账归属（不确认不影响后续收款冲抵）</view>
+      <image wx:if="{{oaConfirmPopup.qrUrl}}" class="oa-confirm-qr" src="{{oaConfirmPopup.qrUrl}}" mode="aspectFit" />
+      <view wx:else class="oa-confirm-qr-loading">正在生成二维码…</view>
+      <view class="modal-actions">
+        <button bindtap="onCloseOnAccountConfirmQr">关闭</button>
+        <button wx:if="{{oaConfirmPopup.qrUrl}}" class="memo-save" bindtap="onShareOnAccountConfirmQr">转发给好友</button>
+      </view>
     </view>
   </van-popup>
 </view>

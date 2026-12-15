@@ -83,6 +83,11 @@ Page({
       wx.redirectTo({ url: '/pages/restaurant/self_pay_customer/index?code=' + encodeURIComponent(code) })
       return
     }
+    if (code.indexOf('oa_') === 0) {
+      this._leaving = true
+      wx.redirectTo({ url: '/pages/restaurant/on_account_confirm/index?code=' + encodeURIComponent(code) })
+      return
+    }
     this.setData({ code: code })
   },
 

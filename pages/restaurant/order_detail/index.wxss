@@ -115,3 +115,11 @@
 .meituan-dish--returned .meituan-dish-price { color: #8b97a8; }
 .meituan-dish-note { color: #8c6d46; font-size: 21rpx; padding-left: 8rpx; }
 .meituan-discounts { margin-top: 6rpx; color: #8c5200; font-size: 22rpx; }
+
+.oa-status-badge { font-size: 24rpx; color: #c76b00; background: #fff4e5; padding: 4rpx 14rpx; border-radius: 999rpx; }
+.oa-remaining { color: #c76b00; font-weight: 600; }
+.oa-settled-tip { margin-top: 10rpx; font-size: 24rpx; color: #2a7b4c; background: #eef9f2; padding: 12rpx 16rpx; border-radius: 10rpx; }
+.oa-confirm-modal { text-align: center; }
+.oa-confirm-sub { font-size: 24rpx; color: #666; margin: 12rpx 0 20rpx; }
+.oa-confirm-qr { width: 380rpx; height: 380rpx; margin: 0 auto 20rpx; display: block; }
+.oa-confirm-qr-loading { height: 380rpx; line-height: 380rpx; color: #999; font-size: 26rpx; }

@@ -476,7 +476,7 @@ const getOrdersByStaffPromise = function (orderId, shop, memberId, staffId, type
     })
   })
 }
-const getRentOrdersByStaffPagedPromise = function (orderId, shop, memberId, staffId, type, startDate, endDate, payOption, isTest, isEntertain, isPackage, isOnCredit, haveDiscount, status, sessionKey, cell, haveWarranty, retailType, keyword, isSummerCare, rentCategoryId, rentItemName, useCard, rentStatus, hasRetail, pageIndex, pageSize, crossShopOnly, brandId, hasDeposit, hasMeituanGift, hasVoucher, hasGrantedCoupon) {
+const getRentOrdersByStaffPagedPromise = function (orderId, shop, memberId, staffId, type, startDate, endDate, payOption, isTest, isEntertain, isPackage, isOnCredit, haveDiscount, status, sessionKey, cell, haveWarranty, retailType, keyword, isSummerCare, rentCategoryId, rentItemName, useCard, rentStatus, hasRetail, pageIndex, pageSize, crossShopOnly, brandId, hasDeposit, hasMeituanGift, hasVoucher, hasGrantedCoupon, onAccountStatus) {
   var qUrl = app.globalData.requestPrefix + 'Order/GetOrdersByStaffPaged?sessionKey=' + sessionKey
   if (orderId != null) { qUrl += '&orderId=' + orderId }
   if (shop != null) { qUrl += '&shop=' + encodeURIComponent(shop) }
@@ -507,6 +507,7 @@ const getRentOrdersByStaffPagedPromise = function (orderId, shop, memberId, staf
   if (hasMeituanGift != null) { qUrl += '&hasMeituanGift=' + hasMeituanGift }
   if (hasVoucher != null) { qUrl += '&hasVoucher=' + hasVoucher }
   if (hasGrantedCoupon != null) { qUrl += '&hasGrantedCoupon=' + hasGrantedCoupon }
+  if (onAccountStatus != null && onAccountStatus !== '') { qUrl += '&onAccountStatus=' + encodeURIComponent(onAccountStatus) }
   qUrl += '&pageIndex=' + (pageIndex || 1)
   qUrl += '&pageSize=' + (pageSize || 10)
   return new Promise(function (resolve, reject) {
@@ -1058,6 +1059,22 @@ const getRestaurantLinesPromise = function (orderId, sessionKey) {
 const getRestaurantMeituanOrdersPromise = function (orderId, sessionKey) {
   const url = app.globalData.requestPrefix + 'RestaurantOrder/GetMeituanOrders/' + orderId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
   return util.performWebRequest(url)
+}
+const createRestaurantOnAccountConfirmPromise = function (orderId, sessionKey) {
+  const url = app.globalData.requestPrefix + 'RestaurantOrder/CreateOnAccountConfirm/' + orderId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
+  return util.performWebRequest(url, {})
+}
+const getRestaurantOnAccountConfirmStatusPromise = function (orderId, sessionKey) {
+  const url = app.globalData.requestPrefix + 'RestaurantOrder/GetOnAccountConfirmStatus/' + orderId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
+  return util.performWebRequest(url)
+}
+const getRestaurantOnAccountConfirmByCustomerPromise = function (code, sessionKey) {
+  const url = app.globalData.requestPrefix + 'RestaurantOrder/GetOnAccountConfirmByCustomer?code=' + encodeURIComponent(code || '') + '&sessionKey=' + encodeURIComponent(sessionKey || '')
+  return util.performWebRequest(url)
+}
+const confirmRestaurantOnAccountByCustomerPromise = function (code, sessionKey) {
+  const url = app.globalData.requestPrefix + 'RestaurantOrder/ConfirmOnAccountByCustomer?code=' + encodeURIComponent(code || '') + '&sessionKey=' + encodeURIComponent(sessionKey || '')
+  return util.performWebRequest(url, {})
 }
 const deleteRestaurantLinePromise = function (orderId, lineId, sessionKey, expected) {
   const url = app.globalData.requestPrefix + 'RestaurantOrder/DeleteLine/' + orderId + '/' + lineId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
@@ -2364,6 +2381,10 @@ module.exports = {
   getRestaurantMemoHistoryPromise,
   getRestaurantLinesPromise,
   getRestaurantMeituanOrdersPromise,
+  createRestaurantOnAccountConfirmPromise,
+  getRestaurantOnAccountConfirmStatusPromise,
+  getRestaurantOnAccountConfirmByCustomerPromise,
+  confirmRestaurantOnAccountByCustomerPromise,
   getRestaurantVouchersPromise,
   checkRestaurantVoucherPromise,
   redeemRestaurantVoucherPromise,
