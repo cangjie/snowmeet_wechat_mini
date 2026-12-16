@@ -7,7 +7,7 @@
       <view class="amount-label">挂账金额</view>
       <view class="amount-val">{{view.totalAmountStr}}</view>
     </view>
-    <view class="row"><text class="label">订单号</text><text class="value">{{view.orderCode}}</text></view>
+    <view wx:if="{{view.orderCode}}" class="row"><text class="label">订单号</text><text class="value">{{view.orderCode}}</text></view>
     <view class="row"><text class="label">桌号</text><text class="value">{{view.tableNo}}</text></view>
     <view class="row"><text class="label">消费时间</text><text class="value">{{view.bizDate}}</text></view>
     <view wx:if="{{view.onAccountName}}" class="row"><text class="label">挂账人</text><text class="value">{{view.onAccountName}}</text></view>

@@ -38,7 +38,7 @@ Page({
     }
     this.setData({ busy: true })
     try {
-      await data.updateWechatMemberCellPromise(detail.encryptedData, detail.iv, app.globalData.sessionKey)
+      await data.bindWechatCellPromise(detail.encryptedData, detail.iv, app.globalData.sessionKey)
       await this._doConfirm()
     } catch (err) {
       wx.showToast({ title: typeof err === 'string' && err ? err : '授权失败，请重试', icon: 'none' })
