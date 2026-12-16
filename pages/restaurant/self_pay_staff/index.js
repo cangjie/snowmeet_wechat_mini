@@ -61,18 +61,6 @@ Page({
     if (id) {
       try {
         const view = await api.staff(id)
-        if (view.stage === 'on_account_confirmed' && view.orderId) {
-          wx.showToast({ title: '顾客已确认挂账，正在打开订单详情', icon: 'none' })
-          this.stop()
-          wx.redirectTo({ url: '/pages/restaurant/order_detail/index?id=' + view.orderId })
-          return
-        }
-        if (view.payChannel === 'on_account' && view.stage === 'scanned') {
-          wx.showToast({ title: '顾客已扫码等待确认挂账', icon: 'none' })
-          this.setData({ payChannel: 'on_account', message: '顾客已扫码，等待确认挂账…' })
-          this.watch()
-          return
-        }
         if (view.stage !== 'waiting_scan' && view.stage !== 'expired') {
           wx.showToast({ title: '顾客已扫旧码，进入等待页', icon: 'none' })
           return this.leave(id, table.tableNo, view)
@@ -105,12 +93,7 @@ Page({
     if (id) {
       try {
         const view = await api.staff(id)
-        if (view.stage === 'on_account_confirmed' && view.orderId) {
-          wx.showToast({ title: '顾客已确认挂账，正在打开订单详情', icon: 'none' })
-          wx.redirectTo({ url: '/pages/restaurant/order_detail/index?id=' + view.orderId })
-          return
-        }
-        if (view.stage !== 'waiting_scan' && view.stage !== 'expired' && view.payChannel !== 'on_account') {
+        if (view.stage !== 'waiting_scan' && view.stage !== 'expired') {
           wx.showToast({ title: previous.tableNo === tableNo ? '顾客已扫旧码，账单金额没改成' : '顾客已扫旧码，要换桌请在下一页改', icon: 'none' })
           return this.leave(id, previous.tableNo, view)
         }
@@ -176,9 +159,6 @@ Page({
     this._id = null
     const bill = this.data.bill
     if (!picker.money(bill)) { this.setData({ issued: '', qr: '', loading: false, message: '' }); return }
-    if (this.data.payChannel === 'on_account' && !(Number(bill) > 0)) {
-      this.setData({ issued: '', qr: '', loading: false, message: '挂账金额需大于0' }); return
-    }
     this.setData({ issued: bill, qr: '', loading: true, message: '正在生成二维码' })
     try {
       await app.loginPromiseNew
@@ -190,9 +170,7 @@ Page({
       if (version !== this._version) return
       const msg = this.data.payChannel === 'alipay'
         ? '请顾客用支付宝扫码，支付成功后自动打开订单详情'
-        : this.data.payChannel === 'on_account'
-          ? '请顾客用微信扫码，确认挂账后自动打开订单详情'
-          : '请顾客用微信扫码，支付成功后自动打开订单详情'
+        : '请顾客用微信扫码，支付成功后自动打开订单详情'
       this.setData({ qr, loading: false, message: msg })
       this._timer = setInterval(() => this.poll(version), 1500)
     } catch (_) { if (version === this._version) this.setData({ loading: false, message: '出码失败，请重新生成' }) }
@@ -202,18 +180,6 @@ Page({
       const view = await api.staff(this._id)
       if (version !== this._version) return
       if (view.stage === 'expired') { this.create(); return }
-      if (view.payChannel === 'on_account' || this.data.payChannel === 'on_account') {
-        if (view.stage === 'scanned') {
-          this.setData({ message: '顾客已扫码，等待确认挂账…' })
-          return
-        }
-        if (view.stage === 'on_account_confirmed' && view.orderId) {
-          this.stop()
-          wx.redirectTo({ url: '/pages/restaurant/order_detail/index?id=' + view.orderId })
-          return
-        }
-        return
-      }
       if (view.stage !== 'waiting_scan') await this.leave(this._id, this.data.tables[0].tableNo, view)
     } catch (_) {}
   },
