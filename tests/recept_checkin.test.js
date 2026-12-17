@@ -19,11 +19,12 @@ test('等待店员开单时不显示转圈，识别身份时仍显示加载提�
   assert.match(waiting, /本页会自动打开付款页面/)
 })
 
-function setup(fake) {
+function setup(fake, appOverride) {
   const calls = { scan: [], verify: [], poll: 0 }
   const redirects = []
   const toasts = []
-  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { sessionKey: 'sk' } })
+  const app = appOverride || { loginPromiseNew: Promise.resolve({ authenticated: true }), globalData: { sessionKey: 'sk' } }
+  global.getApp = () => app
   global.wx = {
     redirectTo(o) { redirects.push(o.url) },
     showToast(o) { toasts.push(o.title) },
@@ -31,7 +32,7 @@ function setup(fake) {
     hideLoading() {}
   }
   const fakeData = {
-    scanReceptCheckinPromise(code) { calls.scan.push(code); return fake.scan() },
+    scanReceptCheckinPromise(code, session) { calls.scan.push(code); return fake.scan(session) },
     verifyReceptCheckinPhonePromise(code, encData, iv) { calls.verify.push([code, encData, iv]); return fake.verify() },
     getReceptCheckinByCustomerPromise() { calls.poll++; return Promise.resolve(fake.poll()) }
   }
@@ -45,6 +46,121 @@ function cleanup(page) {
   delete global.getApp
   delete global.wx
 }
+
+test('初次登录失败自动重试，成功后使用新会话报到', async () => {
+  const sessions = []
+  let retries = 0
+  const app = {
+    loginPromiseNew: Promise.resolve({ authenticated: false }),
+    globalData: { sessionKey: '' },
+    retryLogin() {
+      retries++
+      this.globalData.sessionKey = 'new-session'
+      this.loginPromiseNew = Promise.resolve({ authenticated: true })
+      return this.loginPromiseNew
+    }
+  }
+  const { page, calls } = setup({
+    scan: session => { sessions.push(session); return Promise.resolve({ stage: 'need_phone' }) }
+  }, app)
+  page.onShow()
+  await settle()
+  assert.equal(retries, 1)
+  assert.deepEqual(calls.scan, [CODE])
+  assert.deepEqual(sessions, ['new-session'])
+  assert.equal(page.data.state, 'need_phone')
+  cleanup(page)
+})
+
+test('登录失败或会话为空不发送扫码请求，点击重新登录后恢复', async () => {
+  let retries = 0
+  const app = {
+    loginPromiseNew: Promise.resolve({ authenticated: true }),
+    globalData: { sessionKey: '' },
+    retryLogin() {
+      retries++
+      if (retries === 1) return Promise.resolve({ authenticated: false })
+      this.globalData.sessionKey = 'fresh-session'
+      this.loginPromiseNew = Promise.resolve({ authenticated: true })
+      return this.loginPromiseNew
+    }
+  }
+  const { page, calls } = setup({ scan: () => Promise.resolve({ stage: 'need_phone' }) }, app)
+  page.onShow()
+  await settle()
+  assert.deepEqual(calls.scan, [])
+  assert.equal(page.data.login_error, true)
+  assert.match(page.data.message, /重新登录/)
+  await page.onRetryTap()
+  assert.equal(retries, 2)
+  assert.deepEqual(calls.scan, [CODE])
+  assert.equal(page.data.state, 'need_phone')
+  cleanup(page)
+})
+
+test('失效会话可重新登录，业务报错重试不重复登录', async () => {
+  let retries = 0
+  let scans = 0
+  const app = {
+    loginPromiseNew: Promise.resolve({ authenticated: true }),
+    globalData: { sessionKey: 'old-session' },
+    retryLogin() {
+      retries++
+      this.globalData.sessionKey = 'new-session'
+      this.loginPromiseNew = Promise.resolve({ authenticated: true })
+      return this.loginPromiseNew
+    }
+  }
+  const { page } = setup({
+    scan: () => {
+      scans++
+      if (scans === 1) return Promise.reject('登录信息失效，请重新扫码')
+      if (scans === 2) return Promise.reject('二维码已过期')
+      return Promise.resolve({ stage: 'need_phone' })
+    }
+  }, app)
+  await page.checkin()
+  assert.equal(page.data.login_error, true)
+  await page.onRetryTap()
+  assert.equal(retries, 1)
+  assert.equal(page.data.message, '二维码已过期')
+  assert.equal(page.data.login_error, false)
+  await page.onRetryTap()
+  assert.equal(retries, 1)
+  assert.equal(page.data.state, 'need_phone')
+  cleanup(page)
+})
+
+test('页面离开时未完成的登录不再触发扫码', async () => {
+  let resolveLogin
+  const app = {
+    loginPromiseNew: new Promise(resolve => { resolveLogin = resolve }),
+    globalData: { sessionKey: 'sk' }
+  }
+  const { page, calls } = setup({ scan: () => Promise.resolve({ stage: 'need_phone' }) }, app)
+  page.onShow()
+  page.onHide()
+  resolveLogin({ authenticated: true })
+  await settle()
+  assert.deepEqual(calls.scan, [])
+  cleanup(page)
+})
+
+test('已进入接待后会话丢失时不发轮询或手机号验证请求', async () => {
+  const app = {
+    loginPromiseNew: Promise.resolve({ authenticated: true }),
+    globalData: { sessionKey: 'sk' }
+  }
+  const { page, calls } = setup({ scan: () => Promise.resolve({ stage: 'need_phone' }) }, app)
+  await page.checkin()
+  app.globalData.sessionKey = ''
+  page.poll()
+  page.onGetPhoneNumber({ detail: { errMsg: 'getPhoneNumber:ok', encryptedData: 'enc', iv: 'iv' } })
+  assert.equal(calls.poll, 0)
+  assert.deepEqual(calls.verify, [])
+  assert.equal(page.data.login_error, true)
+  cleanup(page)
+})
 
 test('新顾客验证手机号后等待，店员选微信支付就跳付款页（不带 autoPay）', async () => {
   const { page, calls, redirects } = setup({

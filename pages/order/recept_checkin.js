@@ -63,7 +63,8 @@ Page({
     order: null,        // state == 'done' 时显示的订单内容
     message: '',
     maskedCell: '',
-    busy: false
+    busy: false,
+    login_error: false
   },
 
   onLoad(options) {
@@ -77,6 +78,7 @@ Page({
     }
     this._pollTimer = null
     this._leaving = false
+    this._checkinGeneration = 0
     // Reuse the registered ordinary-link QR route; the token selects the independent restaurant flow.
     if (code.indexOf('rs_') === 0) {
       this._leaving = true
@@ -98,11 +100,15 @@ Page({
   },
 
   onHide() {
+    this._checkinGeneration++
+    this._checkinBusy = false
     this._stopPolling()
     this._stopProfileTimer()
   },
 
   onUnload() {
+    this._checkinGeneration++
+    this._checkinBusy = false
     this._stopPolling()
     this._stopProfileTimer()
   },
@@ -127,24 +133,67 @@ Page({
     }
   },
 
-  checkin() {
+  showLoginError() {
+    this._stopPolling()
+    this._stopProfileTimer()
+    this.setData({
+      state: 'error',
+      login_error: true,
+      message: '微信登录未完成，请检查网络后点击“重新登录”；如仍失败，请退出小程序后重新扫描店员二维码。'
+    })
+  },
+
+  hasSession() {
+    return typeof app.globalData.sessionKey === 'string' && !!app.globalData.sessionKey.trim()
+  },
+
+  async checkin(retryLogin) {
     var that = this
+    if (that._checkinBusy) return
     if (!that.data.code) {
-      that.setData({ state: 'error', message: '二维码参数缺失，请重新扫描店员手机上的二维码' })
+      that.setData({ state: 'error', login_error: false, message: '二维码参数缺失，请重新扫描店员手机上的二维码' })
       return
     }
     that._stopPolling()
-    app.loginPromiseNew.then(function () {
-      return data.scanReceptCheckinPromise(that.data.code, app.globalData.sessionKey)
-    }).then(function (view) {
+    that._checkinBusy = true
+    var generation = that._checkinGeneration = (that._checkinGeneration || 0) + 1
+    that.setData({ state: 'loading', message: '', login_error: false })
+    try {
+      var loginOnce = async function (fresh) {
+        try {
+          return await (fresh ? app.retryLogin() : app.loginPromiseNew)
+        } catch (err) {
+          console.warn('[recept_checkin] login failed', err)
+          return null
+        }
+      }
+      var result = await loginOnce(retryLogin === true)
+      if (generation !== that._checkinGeneration) return
+      if ((!result || result.authenticated !== true || !that.hasSession()) && retryLogin !== true) {
+        result = await loginOnce(true)
+      }
+      if (generation !== that._checkinGeneration) return
+      if (!result || result.authenticated !== true || !that.hasSession()) {
+        that.showLoginError()
+        return
+      }
+      var view = await data.scanReceptCheckinPromise(that.data.code, app.globalData.sessionKey)
+      if (generation !== that._checkinGeneration) return
       that.applyView(view)
       // 手机号早就绑过的会员没有「授权手机号」这一步：报到成功、进入「等待店员开单」后，等 3 秒再问昵称头像。
       // 没绑手机号的（need_phone）先授权手机号，那一步做完再计时；付款阶段（wepay / alipay）不问。
       if (view && view.stage === 'waiting' && !view.order) that._scheduleProfilePrompt()
-    }).catch(function (msg) {
+    } catch (msg) {
+      if (generation !== that._checkinGeneration) return
+      if (msg === '登录信息失效，请重新扫码') {
+        that.showLoginError()
+        return
+      }
       var errMsg = (typeof msg === 'string' && msg) ? msg : '报到失败，请重新扫码'
       that.setData({ state: 'error', message: errMsg })
-    })
+    } finally {
+      if (generation === that._checkinGeneration) that._checkinBusy = false
+    }
   },
 
   applyView(view) {
@@ -207,11 +256,20 @@ Page({
 
   poll() {
     var that = this
+    if (that._leaving) return
+    if (!that.hasSession()) {
+      that.showLoginError()
+      return
+    }
     data.getReceptCheckinByCustomerPromise(that.data.code, app.globalData.sessionKey).then(function (res) {
       // 网络抖动：等下一轮再查
       if (!res) return
       if (res.code !== 0) {
         that._stopPolling()
+        if (res.message === '登录信息失效，请重新扫码') {
+          that.showLoginError()
+          return
+        }
         that.setData({ state: 'error', message: res.message || '查询失败，请重新扫码' })
         return
       }
@@ -222,6 +280,10 @@ Page({
   onGetPhoneNumber(e) {
     var that = this
     if (that.data.busy) return
+    if (!that.hasSession()) {
+      that.showLoginError()
+      return
+    }
     if (!e || !e.detail || e.detail.errMsg !== 'getPhoneNumber:ok') {
       wx.showToast({ title: '验证手机号后，店员才能为您开单', icon: 'none' })
       // 跳过 / 拒绝授权也一样：等 3 秒再问昵称头像（页面还停在授权手机号，之后仍可以授权）
@@ -237,15 +299,15 @@ Page({
         // 手机号验证成功：先继续等店员开单，等 3 秒再问昵称头像（不是授权完立刻弹）
         that.applyView(view)
         that._scheduleProfilePrompt()
-      }).catch(function () {
+      }).catch(function (err) {
         // performWebRequest 已 toast 错误信息
         wx.hideLoading()
         that.setData({ busy: false })
+        if (err === '登录信息失效，请重新扫码') that.showLoginError()
       })
   },
 
   onRetryTap() {
-    this.setData({ state: 'loading', message: '' })
-    this.checkin()
+    return this.checkin(this.data.login_error)
   }
 })
