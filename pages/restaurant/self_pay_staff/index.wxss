@@ -53,4 +53,8 @@ page{background:#f4f7f9;color:#192b35}.page{padding:28rpx}.card{background:#fff;
 .discount-del-btn { display: flex; align-items: center; justify-content: center; padding: 4rpx 14rpx; border-radius: 6rpx; background: #fee2e2; color: #b91c1c; font-size: 22rpx; }
 
 .discount-summary { font-size: 23rpx; color: #0f766e; font-weight: 600; margin-bottom: 4rpx; }
-.dish-gift-btn { display: flex; align-items: center; justify-content: center; padding: 2rpx 10rpx; border-radius: 6rpx; background: #ecfdf5; color: #047857; font-size: 20rpx; }
+.discount-toggle-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10rpx; }
+.discount-toggle-title { font-size: 24rpx; color: #475569; }
+.discount-toggle-badge { margin-left: 8rpx; padding: 2rpx 8rpx; border-radius: 6rpx; background: #e0f2fe; color: #0369a1; font-size: 20rpx; }
+.discount-toggle-action { display: flex; align-items: center; justify-content: center; padding: 4rpx 14rpx; border-radius: 8rpx; background: #f1f5f9; color: #0284c7; font-size: 22rpx; }
+.dish-gift-btn { display: flex; align-items: center; justify-content: center; padding: 2rpx 12rpx; border-radius: 6rpx; border: 1rpx solid #0284c7; background: #ffffff; color: #0284c7; font-size: 20rpx; }

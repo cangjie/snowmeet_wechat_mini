@@ -5,15 +5,22 @@ const shortfall = require('../self_pay_shortfall.js')
 const localQrImage = require('../../../utils/local_qr_image.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
 const selectionOf = tableNo => [{ tableNo, amount: null }]
+const normalizeTableNo = s => String(s || '').trim().replace(/[\s【】\[\]()（）]/g, '')
 Page({
   // 本页只选一桌（data.tables 最多一项），桌号和账单金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是美团账单金额，只做记录、不参与收款；issued 是当前这个码记下的金额，空串表示没有码
   // 选好桌号后自动填入这桌美团未结账单的应收（_autoBill 记着自动填的值，店员自己填过、改过就不再覆盖），autoBillNote 是提示
-  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountType: '餐饮赠菜', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '' },
+  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '' },
   ...picker.methods,
-  onLoad() { this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = ''; this._meituanOrderNo = ''; this._issuedMeituanOrderNo = '' },
+  onLoad() {
+    this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = ''; this._meituanOrderNo = ''; this._issuedMeituanOrderNo = ''; this._unpaidAllCache = null; this._preloadInFlight = null
+    this.preloadMeituanUnpaid()
+  },
   onShow() {
-    if (!this.data.tables.length) return
+    if (!this.data.tables.length) {
+      this.preloadMeituanUnpaid()
+      return
+    }
     this.loadMeituanUnpaid(this.data.tables[0].tableNo, false, false)
     if (!this._id || !this.data.qr) return this.create()
     this.watch()
@@ -49,9 +56,17 @@ Page({
     if (!table || this.data.bill === this.data.issued) return
     return this.choose(table.tableNo)
   },
+  toggleDiscountPanel() {
+    const next = !this.data.discountExpanded
+    if (!next) {
+      this.setData({ discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '' })
+    } else {
+      this.setData({ discountExpanded: true })
+    }
+  },
   discountTypeTap(e) {
     const type = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.type
-    if (type) this.setData({ discountType: type })
+    if (type) this.setData({ discountType: this.data.discountType === type ? '' : type })
   },
   discountAmountInput(e) {
     this.setData({ discountAmountInput: e.detail.value.trim() })
@@ -60,12 +75,16 @@ Page({
     this.setData({ discountReasonInput: e.detail.value })
   },
   addDiscount() {
+    const type = this.data.discountType
+    if (!type) {
+      wx.showToast({ title: '请先选择优惠类型', icon: 'none' })
+      return
+    }
     const amt = Number(this.data.discountAmountInput)
     if (!Number.isFinite(amt) || amt <= 0) {
       wx.showToast({ title: '请输入大于0的优惠金额', icon: 'none' })
       return
     }
-    const type = this.data.discountType || '餐饮赠菜'
     const reason = (this.data.discountReasonInput || '').trim()
     const next = (this.data.discounts || []).concat([{ type, amount: Math.round(amt * 100) / 100, reason }])
     this._applyDiscounts(next)
@@ -85,6 +104,7 @@ Page({
       originalBill: this.data.originalBill !== undefined && this.data.originalBill !== '' ? this.data.originalBill : String(base),
       discounts,
       discountTotalStr,
+      discountType: '',
       discountAmountInput: '',
       discountReasonInput: '',
       bill: nextBillStr,
@@ -99,6 +119,7 @@ Page({
     const price = Number(ds.price || 0)
     if (!Number.isFinite(price) || price <= 0) return
     this.setData({
+      discountExpanded: true,
       discountType: '餐饮赠菜',
       discountAmountInput: String(Math.round(price * 100) / 100),
       discountReasonInput: name
@@ -146,7 +167,7 @@ Page({
     const nextData = { tables: tableNo ? [{ tableNo }] : [], billError: !!bill && !picker.money(bill),
       issued, qr: '', loading: !!issued, message: issued ? '正在生成二维码' : '' }
     if (dropAuto) Object.assign(nextData, { bill: '', autoBillNote: '' })
-    if (tableChanged) Object.assign(nextData, { selectedMeituanOrderNo: '', meituanLinkedOrders: [], discounts: [], discountAmountInput: '', discountReasonInput: '', originalBill: '', discountTotalStr: '' })
+    if (tableChanged) Object.assign(nextData, { selectedMeituanOrderNo: '', meituanLinkedOrders: [], discountExpanded: false, discountType: '', discounts: [], discountAmountInput: '', discountReasonInput: '', originalBill: '', discountTotalStr: '' })
     if (!tableNo) {
       this._meituanReqId++
       Object.assign(nextData, { meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null })
@@ -165,10 +186,55 @@ Page({
     }
     if (tableNo) return this.create()
   },
+  async preloadMeituanUnpaid() {
+    if (typeof api.meituanUnpaidAll !== 'function') return
+    if (this._preloadInFlight) return this._preloadInFlight
+    if (this._unpaidAllCache && (Date.now() - this._unpaidAllCache.fetchedAt) < 15000) return
+    this._preloadInFlight = (async () => {
+      try {
+        await app.loginPromiseNew
+        const res = await api.meituanUnpaidAll()
+        if (!res || res.collectorOnline === false) return
+        const orders = ((res && res.orders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
+        const linkedOrders = ((res && res.linkedOrders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
+        const meta = {
+          collectorOnline: !res || res.collectorOnline !== false,
+          waitingLogin: !!(res && res.waitingLogin),
+          roundRunning: !!(res && res.roundRunning),
+          lastRoundAt: (res && res.lastRoundAt) || '',
+          message: (res && res.message) || '',
+          refreshWarning: (res && res.refreshWarning) || ''
+        }
+        this._unpaidAllCache = { fetchedAt: Date.now(), orders, linkedOrders, meta }
+      } catch (_) {}
+      finally { this._preloadInFlight = null }
+    })()
+    return this._preloadInFlight
+  },
   async loadMeituanUnpaid(tableNo, refresh, promptOnNoMatch) {
     if (!tableNo || typeof api.meituanUnpaid !== 'function') return
     const reqId = ++this._meituanReqId
-    this.setData({ meituanLoading: !refresh, meituanRefreshing: !!refresh })
+    let usedCache = false
+    if (!refresh && this._unpaidAllCache && (Date.now() - this._unpaidAllCache.fetchedAt) <= 20000 &&
+        this._unpaidAllCache.meta && this._unpaidAllCache.meta.collectorOnline) {
+      const norm = normalizeTableNo(tableNo)
+      const cachedOrders = this._unpaidAllCache.orders.filter(o => normalizeTableNo(o.tableNo) === norm)
+      const cachedLinked = this._unpaidAllCache.linkedOrders.filter(o => normalizeTableNo(o.tableNo) === norm)
+      if (cachedOrders.length > 0 || cachedLinked.length > 0) {
+        usedCache = true
+        this.setData({
+          meituanOrders: cachedOrders,
+          meituanLinkedOrders: cachedLinked,
+          meituanMeta: this._unpaidAllCache.meta,
+          meituanLoading: false,
+          meituanRefreshing: false
+        })
+        await this.applyAutoBill(cachedOrders, cachedLinked, null, tableNo, false, this._unpaidAllCache.meta)
+      }
+    }
+    if (!usedCache) {
+      this.setData({ meituanLoading: !refresh, meituanRefreshing: !!refresh })
+    }
     try {
       await app.loginPromiseNew
       const res = await api.meituanUnpaid(tableNo, !!refresh)
@@ -221,7 +287,7 @@ Page({
     const patch = { selectedMeituanOrderNo: '' }
     if (!bill || bill === this._autoBill) {
       this._autoBill = ''
-      Object.assign(patch, { bill: '', originalBill: '', discounts: [], discountTotalStr: '', billError: false, autoBillNote: '' })
+      Object.assign(patch, { bill: '', originalBill: '', discountExpanded: false, discountType: '', discounts: [], discountTotalStr: '', billError: false, autoBillNote: '' })
     }
     this.setData(patch)
     if (bill && bill === this.data.issued && patch.bill === '') {
