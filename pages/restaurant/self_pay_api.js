@@ -26,8 +26,8 @@ module.exports = {
   meituanUnpaid: (tableNo, refresh) => util.performWebRequest(
     app.globalData.requestPrefix + 'MeituanCollector/TableUnpaidOrders?sessionKey='
     + encodeURIComponent(app.globalData.sessionKey) + '&tableNo=' + encodeURIComponent(tableNo || '')
-    + (refresh ? '&refresh=1' : '')),
+    + (refresh ? '&refresh=true' : '')),
   meituanUnpaidAll: () => util.performWebRequest(
     app.globalData.requestPrefix + 'MeituanCollector/TableUnpaidOrders?sessionKey='
-    + encodeURIComponent(app.globalData.sessionKey) + '&all=1')
+    + encodeURIComponent(app.globalData.sessionKey) + '&all=true')
 }
