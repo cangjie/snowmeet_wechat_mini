@@ -39,6 +39,13 @@
         <label><radio value="normal" checked="{{onAccountStatus === 'normal'}}"/>非挂账</label>
       </radio-group>
     </view>
+    <view class="filter-row"><text class="filter-label">减免</text>
+      <radio-group class="radio-group" bindchange="onDiscountChange">
+        <label><radio value="all" checked="{{haveDiscount === null}}"/>全部</label>
+        <label><radio value="true" checked="{{haveDiscount === true}}"/>含减免</label>
+        <label><radio value="false" checked="{{haveDiscount === false}}"/>无减免</label>
+      </radio-group>
+    </view>
     <view class="filter-actions"><van-button type="primary" bind:click="query" loading="{{querying}}" disabled="{{querying}}">查 询</van-button></view>
   </view>
   <view wx:if="{{total > 0}}" class="summary-section">
@@ -53,7 +60,7 @@
   <view wx:for="{{orders}}" wx:key="id" class="order-card" data-id="{{item.id}}" bindtap="gotoDetail">
     <view class="order-header"><view class="order-identity"><text class="order-code">{{item.code || ('#' + item.id)}}</text><text class="order-seat">座位 {{item.tableNoStr}}</text></view><text class="status-chip">{{item.orderStatus || '--'}}</text></view>
     <view class="order-body">
-      <view class="icon-column"><text wx:if="{{item.is_test == 1}}" class="test-tag">测</text><text wx:if="{{item.isOnAccount}}" class="on-account-tag">挂</text><text wx:if="{{item.haveEntertain}}" class="entertain-tag">招</text><text wx:if="{{item.hasRefund}}" class="refund-tag">退</text><text wx:if="{{item.meituanHasGift}}" class="gift-tag">赠</text><text wx:if="{{item.hasVoucher}}" class="voucher-tag">券</text></view>
+      <view class="icon-column"><text wx:if="{{item.is_test == 1}}" class="test-tag">测</text><text wx:if="{{item.isOnAccount}}" class="on-account-tag">挂</text><text wx:if="{{item.haveEntertain}}" class="entertain-tag">招</text><text wx:if="{{item.hasDiscount}}" class="discount-tag">减</text><text wx:if="{{item.hasRefund}}" class="refund-tag">退</text><text wx:if="{{item.meituanHasGift}}" class="gift-tag">赠</text><text wx:if="{{item.hasVoucher}}" class="voucher-tag">券</text></view>
       <view class="order-rows">
         <view class="order-row"><text class="row-label">{{item.isOnAccount && item.onAccountRemaining > 0 ? '消费日期' : '支付日期'}}</text><text class="row-value">{{item.paidDateStr}}</text></view>
         <view class="order-row"><text class="row-label">{{item.isOnAccount && item.onAccountRemaining > 0 ? '消费时间' : '支付时间'}}</text><text class="row-value">{{item.paidTimeStr}}</text></view>

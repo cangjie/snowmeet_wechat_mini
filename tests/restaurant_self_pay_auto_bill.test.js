@@ -16,18 +16,33 @@ function unpaid(orderNo, receivable, tableNo = '卡2') {
     orderTime: '2026-12-12 18:05', dishes: [] }
 }
 
-// byTable: 桌号 → 美团未结账单数组（可以是函数，便于模拟刷新后应收变化）
+// byTable: 桌号 → 美团未结账单数组或 { orders, linkedOrders, recentLinkedOrder }
 function staffPage(byTable) {
-  const created = [], unpaidCalls = []
+  const created = [], unpaidCalls = [], modals = [], navigated = []
   global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { requestPrefix: 'https://example.test/api/' } })
-  global.wx = { showToast() {}, redirectTo() {} }
+  global.wx = {
+    showToast() {},
+    redirectTo() {},
+    navigateTo(opts) { if (opts && opts.url) navigated.push(opts.url) },
+    showModal(opts) { modals.push(opts) }
+  }
   const fake = {
-    create: async (tables, mode, billAmount) => { created.push([tables[0].tableNo, billAmount]); return { id: 100 + created.length, qrText: 'q' + created.length } },
+    create: async (tables, mode, billAmount, payChannel, meituanOrderNo) => {
+      created.push([tables[0].tableNo, billAmount, meituanOrderNo || ''])
+      return { id: 100 + created.length, qrText: 'q' + created.length }
+    },
     staff: async () => ({ stage: 'waiting_scan' }),
     meituanUnpaid: async (tableNo, refresh) => {
       unpaidCalls.push([tableNo, refresh])
-      const v = byTable[tableNo]
-      return { collectorOnline: true, lastRoundAt: '2026-12-12 18:10:00', orders: typeof v === 'function' ? v() : (v || []) }
+      const raw = byTable[tableNo]
+      const v = typeof raw === 'function' ? raw() : raw
+      if (Array.isArray(v)) {
+        return { collectorOnline: true, lastRoundAt: '2026-12-12 18:10:00', orders: v, linkedOrders: [], recentLinkedOrder: null }
+      }
+      if (v && typeof v === 'object') {
+        return Object.assign({ collectorOnline: true, lastRoundAt: '2026-12-12 18:10:00', orders: [], linkedOrders: [], recentLinkedOrder: null }, v)
+      }
+      return { collectorOnline: true, lastRoundAt: '2026-12-12 18:10:00', orders: [], linkedOrders: [], recentLinkedOrder: null }
     }
   }
   const old = require.cache[apiPath]
@@ -37,7 +52,7 @@ function staffPage(byTable) {
   page.onLoad()
   pages.push(page)
   const select = async (area, number) => { page.areaTap(tap({ area })); await page.numberTap(tap({ number })); await settle(); await settle() }
-  return { page, created, unpaidCalls, select }
+  return { page, created, unpaidCalls, modals, navigated, select }
 }
 
 test('美团应收合计：单张取应收，多张相加保留两位小数，没有单返回空串', () => {
@@ -55,24 +70,26 @@ test('选好桌号后自动填入这桌美团未结账单的应收并立即出�
   await select('卡', 2)
   assert.equal(page.data.bill, '135')
   assert.equal(page.data.issued, '135')
-  assert.deepEqual(created, [['卡2', 135]])
-  assert.match(page.data.autoBillNote, /美团未结账单/)
+  assert.equal(page.data.selectedMeituanOrderNo, '0003')
+  assert.deepEqual(created, [['卡2', 135, '0003']])
+  assert.match(page.data.autoBillNote, /0003/)
 })
 
-test('这桌有多张未结账单时填应收合计，并提示是合计', async () => {
+test('这桌有多张未结账单时仅优先匹配最新一张，不相加', async () => {
   const { page, created, select } = staffPage({ '卡2': [unpaid('0003', 100.5), unpaid('0004', 50)] })
   await select('卡', 2)
-  assert.equal(page.data.bill, '150.5')
-  assert.deepEqual(created, [['卡2', 150.5]])
-  assert.match(page.data.autoBillNote, /2 张/)
+  assert.equal(page.data.bill, '100.5')
+  assert.equal(page.data.selectedMeituanOrderNo, '0003')
+  assert.deepEqual(created, [['卡2', 100.5, '0003']])
+  assert.match(page.data.autoBillNote, /最新.*0003/)
 })
 
-test('店员先填了金额：不覆盖', async () => {
+test('店员先填了金额：不覆盖，但仍绑定匹配到的美团单号', async () => {
   const { page, created, select } = staffPage({ '卡2': [unpaid('0003', 135)] })
   page.billInput({ detail: { value: '88' } })
   await select('卡', 2)
   assert.equal(page.data.bill, '88')
-  assert.deepEqual(created, [['卡2', 88]])
+  assert.deepEqual(created, [['卡2', 88, ''], ['卡2', 88, '0003']])
   assert.equal(page.data.autoBillNote, '')
 })
 
@@ -86,7 +103,7 @@ test('自动填入后店员改了金额：刷新不再覆盖', async () => {
   receivable = 160
   await page.refreshMeituan(); await settle()
   assert.equal(page.data.bill, '120')
-  assert.deepEqual(created, [['卡2', 135], ['卡2', 120]])
+  assert.deepEqual(created, [['卡2', 135, '0003'], ['卡2', 120, '0003']])
 })
 
 test('还是自动填的金额时刷新到新应收（加了菜）：跟着更新并重新出码', async () => {
@@ -97,17 +114,30 @@ test('还是自动填的金额时刷新到新应收（加了菜）：跟着更�
   await page.refreshMeituan(); await settle()
   assert.deepEqual(unpaidCalls, [['卡2', false], ['卡2', true]])
   assert.equal(page.data.bill, '173')
-  assert.deepEqual(created, [['卡2', 135], ['卡2', 173]])
+  assert.deepEqual(created, [['卡2', 135, '0003'], ['卡2', 173, '0003']])
 })
 
-test('换到没有未结账单的桌：上一桌自动填的金额清掉，不拿它给新桌出码', async () => {
-  const { page, created, select } = staffPage({ '卡2': [unpaid('0003', 135)], '卡3': [] })
+test('换到没有未结账单的桌：上一桌自动填的金额清掉，并弹出未匹配提示', async () => {
+  const { page, created, modals, select } = staffPage({ '卡2': [unpaid('0003', 135)], '卡3': [] })
   await select('卡', 2)
   await select('卡', 3)
   assert.equal(page.data.bill, '')
   assert.equal(page.data.qr, '')
   assert.equal(page.data.autoBillNote, '')
-  assert.deepEqual(created, [['卡2', 135]])
+  assert.deepEqual(created, [['卡2', 135, '0003']])
+  assert.equal(modals.length, 1)
+  assert.equal(modals[0].title, '未匹配到美团订单')
+})
+
+test('该桌只有已关联过小程序的美团单时弹窗询问是否跳转订单明细', async () => {
+  const linked = { ...unpaid('0009', 188, '卡3'), orderId: 456, orderCode: 'QJ_CY_261218_00001' }
+  const { modals, navigated, select } = staffPage({ '卡3': { orders: [], linkedOrders: [linked] } })
+  await select('卡', 3)
+  assert.equal(modals.length, 1)
+  assert.equal(modals[0].title, '该桌未匹配到新的美团订单')
+  assert.match(modals[0].content, /QJ_CY_261218_00001/)
+  modals[0].success({ confirm: true })
+  assert.deepEqual(navigated, ['/pages/restaurant/order_detail/index?id=456'])
 })
 
 test('换到另一张有未结账单的桌：填新桌的应收', async () => {
@@ -115,7 +145,7 @@ test('换到另一张有未结账单的桌：填新桌的应收', async () => {
   await select('卡', 2)
   await select('厅', 1)
   assert.equal(page.data.bill, '43')
-  assert.deepEqual(created, [['卡2', 135], ['厅1', 43]])
+  assert.deepEqual(created, [['卡2', 135, '0003'], ['厅1', 43, '0002']])
 })
 
 test('出码页在账单金额下显示自动填入的提示', () => {

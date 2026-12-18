@@ -31,14 +31,14 @@
       <text wx:if="{{meituanMeta.refreshWarning}}" class="meituan-warn"> {{meituanMeta.refreshWarning}}</text>
     </view>
     <view wx:if="{{meituanLoading}}" class="hint">正在查询美团未结账订单…</view>
-    <view wx:elif="{{!meituanOrders.length}}" class="hint">当前桌号暂无美团未结账订单</view>
+    <view wx:elif="{{!meituanOrders.length}}" class="hint">当前桌号暂无可匹配的美团未结账订单</view>
     <view wx:for="{{meituanOrders}}" wx:key="orderNo" class="meituan-order">
       <view class="meituan-order-top">
         <view>
-          <view class="meituan-order-no">单号 {{item.orderNo}}</view>
+          <view class="meituan-order-no">单号 {{item.orderNo}}<text wx:if="{{item.orderNo === selectedMeituanOrderNo}}" class="meituan-matched-tag">已匹配</text></view>
           <view class="meituan-order-sub">下单 {{item.orderTimeStr}}<text wx:if="{{item.peopleCount}}"> · {{item.peopleCount}}人</text></view>
         </view>
-        <button class="meituan-fill-btn" data-amount="{{item.receivableInputStr}}" bindtap="fillMeituanBill">填入应收 ¥{{item.receivableInputStr}}</button>
+        <button class="meituan-fill-btn" data-amount="{{item.receivableInputStr}}" data-order-no="{{item.orderNo}}" bindtap="fillMeituanBill">填入应收 ¥{{item.receivableInputStr}}</button>
       </view>
       <view class="meituan-amounts">
         <text>原价 {{item.amountStr}}</text>
@@ -64,6 +64,13 @@
           <view wx:if="{{dish.noteStr}}" class="meituan-dish-note">{{dish.noteStr}}</view>
         </view>
         <view wx:if="{{item.discountsStr}}" class="meituan-discounts">优惠明细：{{item.discountsStr}}</view>
+      </view>
+    </view>
+    <view wx:if="{{meituanLinkedOrders.length}}" class="meituan-linked-box">
+      <view class="meituan-linked-title">该桌已关联小程序的美团未结账单</view>
+      <view wx:for="{{meituanLinkedOrders}}" wx:key="orderNo" class="meituan-linked-row">
+        <view class="meituan-linked-info">美团 {{item.orderNo}} · ¥{{item.receivableStr}} → {{item.orderCode || ('#' + item.orderId)}}</view>
+        <view class="meituan-linked-btn" data-order-id="{{item.orderId}}" bindtap="openLinkedOrder">查看明细</view>
       </view>
     </view>
   </view>

@@ -95,6 +95,9 @@ function display(order) {
   result.meituanDiffStr = Math.abs(mtDiff) > 0.005 ? (mtDiff > 0 ? '+' : '-') + util.showAmount(Math.abs(mtDiff)) : ''
   result.hasVoucher = order.hasRestaurantVoucher === true
     || (order.discounts || []).some(d => d && Number(d.valid) === 1 && String(d.biz_type || '').trim() === '餐饮券')
+  result.hasDiscount = Number(order.restaurantManualDiscountAmount) > 0
+    || (order.discounts || []).some(d => d && Number(d.valid) === 1 && Number(d.amount) > 0
+      && String(d.biz_type || '').trim() !== '餐饮招待' && String(d.biz_type || '').trim() !== '餐饮券')
   const payStaffNames = []
   for (const p of (order.availablePayments || [])) {
     if (!p || p.status !== '支付成功') continue
@@ -188,6 +191,7 @@ function formatMeituanOrder(item) {
     linkId: item.linkId || 0,
     meituanId: item.meituanId || 0,
     orderId: item.orderId || 0,
+    orderCode: item.orderCode || '',
     restaurantOrderId: item.restaurantOrderId || 0,
     matchTier: item.matchTier || '',
     matchReason: item.matchReason || '',

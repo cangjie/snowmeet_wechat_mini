@@ -41,7 +41,18 @@ Page({
     dishHistoryLoading: false,
     dishHistoryTitle: '',
     dishHistorySub: '',
-    dishHistoryEvents: []
+    dishHistoryEvents: [],
+    sortVisible: false,
+    sortLoading: false,
+    sortMode: 'drag',
+    sortItems: [],
+    sortKeyword: '',
+    pickedKeys: [],
+    pickVisibleItems: [],
+    dragIndex: -1,
+    dragOffset: 0,
+    sortSaving: false,
+    movePopup: { show: false, fromIndex: -1, name: '', targetInput: '' }
   },
 
   onLoad() {
@@ -310,6 +321,240 @@ Page({
 
   onCloseDishHistory() {
     this.setData({ dishHistoryVisible: false })
+  },
+
+  noop() {},
+
+  async onOpenSort() {
+    this.setData({
+      sortVisible: true,
+      sortLoading: true,
+      sortMode: 'drag',
+      sortItems: [],
+      sortKeyword: '',
+      pickedKeys: [],
+      pickVisibleItems: [],
+      dragIndex: -1,
+      dragOffset: 0
+    })
+    try {
+      const d = await api.getSnapshot({
+        date: this.data.today,
+        categories: 'all'
+      })
+      if (!d) {
+        wx.showToast({ title: '加载全店菜品失败，请重试', icon: 'none' })
+        this.setData({ sortVisible: false, sortLoading: false })
+        return
+      }
+      const sortItems = (d.items || []).map(it => ({
+        key: `${it.dish_code}__${it.dish_tag || ''}`,
+        dish_code: it.dish_code,
+        dish_tag: it.dish_tag || '',
+        dish_name: it.dish_name,
+        category_name: it.category_name || '',
+        sort_order: it.sort_order
+      }))
+      this.setData({ sortItems, sortLoading: false })
+      this._refreshPickVisible()
+    } catch (_) {
+      wx.showToast({ title: '加载全店菜品失败，请重试', icon: 'none' })
+      this.setData({ sortVisible: false, sortLoading: false })
+    }
+  },
+
+  onCloseSort() {
+    if (!this.data.sortSaving) this.setData({ sortVisible: false, dragIndex: -1, dragOffset: 0 })
+  },
+
+  onSwitchSortMode(e) {
+    const mode = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.mode) || 'drag'
+    if (mode === this.data.sortMode) return
+    this.setData({ sortMode: mode, dragIndex: -1, dragOffset: 0 })
+    if (mode === 'pick') this._refreshPickVisible()
+  },
+
+  onSortKeywordInput(e) {
+    this.setData({ sortKeyword: e.detail.value || '' })
+    this._refreshPickVisible()
+  },
+
+  _refreshPickVisible() {
+    const kw = (this.data.sortKeyword || '').trim().toLowerCase()
+    const pickedMap = {}
+    ;(this.data.pickedKeys || []).forEach((k, idx) => { pickedMap[k] = idx + 1 })
+    const pickVisibleItems = (this.data.sortItems || [])
+      .filter(it => !kw || (it.dish_name || '').toLowerCase().includes(kw) || (it.dish_code || '').toLowerCase().includes(kw))
+      .map(it => Object.assign({}, it, { pickOrder: pickedMap[it.key] || 0 }))
+    this.setData({ pickVisibleItems })
+  },
+
+  onTogglePickItem(e) {
+    const key = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.key
+    if (!key) return
+    const picked = (this.data.pickedKeys || []).slice()
+    const idx = picked.indexOf(key)
+    if (idx >= 0) picked.splice(idx, 1)
+    else picked.push(key)
+    this.setData({ pickedKeys: picked })
+    this._refreshPickVisible()
+  },
+
+  onClearPicked() {
+    this.setData({ pickedKeys: [] })
+    this._refreshPickVisible()
+  },
+
+  onApplyPicked() {
+    const picked = this.data.pickedKeys || []
+    if (!picked.length) {
+      wx.showToast({ title: '请先点选菜品', icon: 'none' })
+      return
+    }
+    const byKey = {}
+    ;(this.data.sortItems || []).forEach(it => { byKey[it.key] = it })
+    const pickedSet = new Set(picked)
+    const next = picked.map(k => byKey[k]).filter(Boolean)
+      .concat((this.data.sortItems || []).filter(it => !pickedSet.has(it.key)))
+    this.setData({ sortItems: next, sortMode: 'drag', dragIndex: -1, dragOffset: 0 })
+    wx.showToast({ title: '已按点选排好，可继续微调或保存', icon: 'none' })
+  },
+
+  onStepMove(e) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const index = Number(ds.index)
+    const dir = Number(ds.dir)
+    const items = (this.data.sortItems || []).slice()
+    const target = index + dir
+    if (target < 0 || target >= items.length) return
+    const tmp = items[index]
+    items[index] = items[target]
+    items[target] = tmp
+    this.setData({ sortItems: items })
+  },
+
+  onOpenMovePopup(e) {
+    const index = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.index)
+    const item = (this.data.sortItems || [])[index]
+    if (!item) return
+    this.setData({
+      movePopup: { show: true, fromIndex: index, name: item.dish_name, targetInput: String(index + 1) }
+    })
+  },
+
+  onCloseMovePopup() {
+    this.setData({ 'movePopup.show': false })
+  },
+
+  onMoveInput(e) {
+    this.setData({ 'movePopup.targetInput': e.detail.value || '' })
+  },
+
+  onMoveTop() { this._moveToIndex(0) },
+  onMoveBottom() { this._moveToIndex((this.data.sortItems || []).length - 1) },
+
+  onConfirmMove() {
+    const n = parseInt(this.data.movePopup.targetInput, 10)
+    const max = (this.data.sortItems || []).length
+    if (!Number.isInteger(n) || n < 1 || n > max) {
+      wx.showToast({ title: `请输入 1 ~ ${max}`, icon: 'none' })
+      return
+    }
+    this._moveToIndex(n - 1)
+  },
+
+  _moveToIndex(toIdx) {
+    const fromIdx = this.data.movePopup.fromIndex
+    const items = (this.data.sortItems || []).slice()
+    if (fromIdx < 0 || fromIdx >= items.length || toIdx < 0 || toIdx >= items.length) return
+    const [moved] = items.splice(fromIdx, 1)
+    items.splice(toIdx, 0, moved)
+    this.setData({ sortItems: items, 'movePopup.show': false })
+  },
+
+  onDragStart(e) {
+    const index = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.index)
+    const touch = e && e.touches && e.touches[0]
+    if (!Number.isInteger(index) || index < 0 || !touch) return
+    this._dragStartY = touch.clientY
+    this.setData({ dragIndex: index, dragOffset: 0 })
+  },
+
+  onDragMove(e) {
+    const idx = this.data.dragIndex
+    const touch = e && e.touches && e.touches[0]
+    if (idx < 0 || !touch) return
+    const ROW_H = 48
+    let offset = touch.clientY - this._dragStartY
+    const items = (this.data.sortItems || []).slice()
+    let cur = idx
+    while (offset >= ROW_H / 2 && cur < items.length - 1) {
+      const tmp = items[cur]
+      items[cur] = items[cur + 1]
+      items[cur + 1] = tmp
+      cur++
+      this._dragStartY += ROW_H
+      offset -= ROW_H
+    }
+    while (offset <= -ROW_H / 2 && cur > 0) {
+      const tmp = items[cur]
+      items[cur] = items[cur - 1]
+      items[cur - 1] = tmp
+      cur--
+      this._dragStartY -= ROW_H
+      offset += ROW_H
+    }
+    if (cur !== idx) {
+      this.setData({ sortItems: items, dragIndex: cur, dragOffset: offset })
+    } else {
+      this.setData({ dragOffset: offset })
+    }
+  },
+
+  onDragEnd() {
+    if (this.data.dragIndex >= 0) {
+      this.setData({ dragIndex: -1, dragOffset: 0 })
+    }
+  },
+
+  async onSaveSort() {
+    if (this.data.sortSaving || this.data.sortLoading) return
+    let itemsToSave = (this.data.sortItems || []).slice()
+    if (this.data.sortMode === 'pick' && (this.data.pickedKeys || []).length > 0) {
+      const picked = this.data.pickedKeys
+      const byKey = {}
+      itemsToSave.forEach(it => { byKey[it.key] = it })
+      const pickedSet = new Set(picked)
+      itemsToSave = picked.map(k => byKey[k]).filter(Boolean)
+        .concat(itemsToSave.filter(it => !pickedSet.has(it.key)))
+    }
+    if (!itemsToSave.length) {
+      this.setData({ sortVisible: false })
+      return
+    }
+    this.setData({ sortSaving: true })
+    try {
+      const payload = {
+        items: itemsToSave.map((it, idx) => ({
+          dish_code: it.dish_code,
+          dish_tag: it.dish_tag || '',
+          sort_order: idx + 1
+        }))
+      }
+      await api.saveSort(payload)
+      const orderMap = {}
+      payload.items.forEach(p => { orderMap[`${p.dish_code}__${p.dish_tag}`] = p.sort_order })
+      const reordered = (this.data.allItems || []).map(it => Object.assign({}, it, {
+        sort_order: orderMap[it.key] != null ? orderMap[it.key] : it.sort_order
+      })).sort((a, b) => (a.sort_order ?? 999999) - (b.sort_order ?? 999999))
+      this.setData({ allItems: reordered, sortVisible: false, dragIndex: -1, dragOffset: 0 })
+      this.applyFilter()
+      wx.showToast({ title: '排序已保存', icon: 'success' })
+    } catch (_) {
+      wx.showToast({ title: '保存排序失败，请重试', icon: 'none' })
+    } finally {
+      this.setData({ sortSaving: false })
+    }
   },
 
   noop() {}

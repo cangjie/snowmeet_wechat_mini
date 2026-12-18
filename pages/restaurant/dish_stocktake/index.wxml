@@ -7,6 +7,7 @@
       </picker>
       <view class="date-btn {{date >= today ? 'disabled' : ''}}" bindtap="onNextDate">后一天</view>
       <view wx:if="{{!isToday}}" class="today-btn" bindtap="onBackToday">回今天</view>
+      <view class="date-btn" bindtap="onOpenSort">调整排序</view>
     </view>
 
     <view class="time-row">
@@ -134,6 +135,85 @@
           <view wx:if="{{item.subText}}" class="ev-sub">{{item.subText}}</view>
         </view>
       </scroll-view>
+    </view>
+  </view>
+
+  <!-- 调整盘点排序全屏弹层 -->
+  <view wx:if="{{sortVisible}}" class="sort-overlay">
+    <view class="sort-header">
+      <text class="sort-title">调整盘点排序</text>
+      <text class="sort-sub">全店通用，所有日期共用此顺序（共 {{sortItems.length}} 项）</text>
+      <view class="sort-tabs">
+        <view class="sort-tab {{sortMode === 'drag' ? 'active' : ''}}" data-mode="drag" bindtap="onSwitchSortMode">拖动 / 改序号</view>
+        <view class="sort-tab {{sortMode === 'pick' ? 'active' : ''}}" data-mode="pick" bindtap="onSwitchSortMode">点选连排</view>
+      </view>
+    </view>
+
+    <view wx:if="{{sortMode === 'pick'}}" class="sort-pick-bar">
+      <input class="sort-search" placeholder="搜索菜品名称/编码" value="{{sortKeyword}}" bindinput="onSortKeywordInput" />
+      <text class="sort-pick-count">已选 {{pickedKeys.length}} / {{sortItems.length}}</text>
+      <view class="sort-mini-btn" bindtap="onClearPicked">清空</view>
+      <view class="sort-mini-btn sort-mini-btn--primary" bindtap="onApplyPicked">应用顺序</view>
+    </view>
+
+    <scroll-view scroll-y="{{dragIndex === -1}}" class="sort-list">
+      <view wx:if="{{sortLoading}}" class="empty-tip">正在加载全店菜品...</view>
+      <block wx:elif="{{sortMode === 'drag'}}">
+        <view wx:for="{{sortItems}}" wx:key="key"
+              class="sort-row {{dragIndex === index ? 'sort-row--dragging' : ''}}"
+              style="{{dragIndex === index ? 'transform: translateY(' + dragOffset + 'px); z-index: 10;' : ''}}">
+          <view class="sort-idx" data-index="{{index}}" bindtap="onOpenMovePopup">
+            <text>{{index + 1}}</text>
+            <text wx:if="{{item.sort_order == null}}" class="sort-new-dot">新</text>
+          </view>
+          <view class="sort-info">
+            <text class="sort-name">{{item.dish_name}}</text>
+            <text class="sort-cat">{{item.category_name || '未分类'}}</text>
+          </view>
+          <view class="sort-ops">
+            <view class="sort-step" data-index="{{index}}" data-dir="-1" bindtap="onStepMove">↑</view>
+            <view class="sort-step" data-index="{{index}}" data-dir="1" bindtap="onStepMove">↓</view>
+            <view class="sort-handle" data-index="{{index}}"
+                  catchtouchstart="onDragStart" catchtouchmove="onDragMove"
+                  catchtouchend="onDragEnd" catchtouchcancel="onDragEnd">☰</view>
+          </view>
+        </view>
+      </block>
+      <block wx:else>
+        <view wx:for="{{pickVisibleItems}}" wx:key="key"
+              class="sort-row {{item.pickOrder > 0 ? 'sort-row--picked' : ''}}"
+              data-key="{{item.key}}" bindtap="onTogglePickItem">
+          <view class="sort-pick-badge {{item.pickOrder > 0 ? 'active' : ''}}">
+            {{item.pickOrder > 0 ? item.pickOrder : ''}}
+          </view>
+          <view class="sort-info">
+            <text class="sort-name">{{item.dish_name}}</text>
+            <text class="sort-cat">{{item.category_name || '未分类'}}</text>
+          </view>
+        </view>
+      </block>
+    </scroll-view>
+
+    <view class="sort-footer">
+      <view class="sort-btn sort-btn--cancel {{sortSaving ? 'disabled' : ''}}" bindtap="onCloseSort">取消</view>
+      <view class="sort-btn sort-btn--save {{sortSaving || sortLoading ? 'disabled' : ''}}" bindtap="onSaveSort">{{sortSaving ? '保存中...' : '保存排序'}}</view>
+    </view>
+
+    <!-- 改序号直达弹窗 -->
+    <view wx:if="{{movePopup.show}}" class="modal-mask" bindtap="onCloseMovePopup">
+      <view class="move-card" catchtap="noop">
+        <view class="move-title">移动到第几位（1 ~ {{sortItems.length}}）</view>
+        <view class="move-name">{{movePopup.name}}</view>
+        <input class="move-input" type="number" value="{{movePopup.targetInput}}" bindinput="onMoveInput" focus="{{movePopup.show}}" />
+        <view class="move-quick">
+          <view class="sort-mini-btn" bindtap="onMoveTop">置顶</view>
+          <view class="sort-mini-btn" bindtap="onMoveBottom">置底</view>
+        </view>
+        <view class="sort-footer" style="padding: 16rpx 0 0; border: none;">
+          <view class="sort-btn sort-btn--cancel" bindtap="onCloseMovePopup">取消</view>
+          <view class="sort-btn sort-btn--save" bindtap="onConfirmMove">确定</view>
+        </view>
+      </view>
     </view>
   </view>
 </view>

@@ -67,3 +67,4 @@
 .empty { text-align: center; color: #7e8a9b; padding: 80rpx 0; font-size: 26rpx; }
 
 .on-account-tag { font-size: 20rpx; padding: 2rpx 0; border-radius: 4rpx; text-align: center; background: #fff4e5; color: #c76b00; }
+.discount-tag { font-size: 20rpx; padding: 2rpx 0; border-radius: 4rpx; text-align: center; background: #e0f2fe; color: #0369a1; }

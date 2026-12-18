@@ -24,5 +24,8 @@ module.exports = {
   },
   getDishHistory(dishCode, dishTag, days) {
     return util.performWebRequest(buildUrl('DishStockHistory', { dishCode, dishTag, days: days || 30 }), undefined)
+  },
+  saveSort(payload) {
+    return util.performWebRequest(buildUrl('SaveDishStockSort'), payload)
   }
 }

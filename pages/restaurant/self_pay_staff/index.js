@@ -9,12 +9,12 @@ Page({
   // 本页只选一桌（data.tables 最多一项），桌号和账单金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是美团账单金额，只做记录、不参与收款；issued 是当前这个码记下的金额，空串表示没有码
   // 选好桌号后自动填入这桌美团未结账单的应收（_autoBill 记着自动填的值，店员自己填过、改过就不再覆盖），autoBillNote 是提示
-  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanMeta: null, autoBillNote: '' },
+  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '' },
   ...picker.methods,
-  onLoad() { this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = '' },
+  onLoad() { this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = ''; this._meituanOrderNo = ''; this._issuedMeituanOrderNo = '' },
   onShow() {
     if (!this.data.tables.length) return
-    this.loadMeituanUnpaid(this.data.tables[0].tableNo, false)
+    this.loadMeituanUnpaid(this.data.tables[0].tableNo, false, false)
     if (!this._id || !this.data.qr) return this.create()
     this.watch()
   },
@@ -80,16 +80,21 @@ Page({
     const dropAuto = tableChanged && !!this.data.bill && this.data.bill === this._autoBill
     const bill = dropAuto ? '' : this.data.bill
     if (dropAuto) this._autoBill = ''
+    if (tableChanged) {
+      this._meituanOrderNo = ''
+      this._issuedMeituanOrderNo = ''
+    }
     const issued = tableNo && picker.money(bill) ? bill : ''
     const nextData = { tables: tableNo ? [{ tableNo }] : [], billError: !!bill && !picker.money(bill),
       issued, qr: '', loading: !!issued, message: issued ? '正在生成二维码' : '' }
     if (dropAuto) Object.assign(nextData, { bill: '', autoBillNote: '' })
+    if (tableChanged) Object.assign(nextData, { selectedMeituanOrderNo: '', meituanLinkedOrders: [] })
     if (!tableNo) {
       this._meituanReqId++
-      Object.assign(nextData, { meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanMeta: null })
+      Object.assign(nextData, { meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null })
     }
     this.setData(nextData)
-    if (tableNo && tableChanged) this.loadMeituanUnpaid(tableNo, false)
+    if (tableNo && tableChanged) this.loadMeituanUnpaid(tableNo, false, true)
     if (id) {
       try {
         const view = await api.staff(id)
@@ -102,7 +107,7 @@ Page({
     }
     if (tableNo) return this.create()
   },
-  async loadMeituanUnpaid(tableNo, refresh) {
+  async loadMeituanUnpaid(tableNo, refresh, promptOnNoMatch) {
     if (!tableNo || typeof api.meituanUnpaid !== 'function') return
     const reqId = ++this._meituanReqId
     this.setData({ meituanLoading: !refresh, meituanRefreshing: !!refresh })
@@ -111,6 +116,8 @@ Page({
       const res = await api.meituanUnpaid(tableNo, !!refresh)
       if (reqId !== this._meituanReqId) return
       const orders = ((res && res.orders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
+      const linkedOrders = ((res && res.linkedOrders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
+      const recentLinkedOrder = res && res.recentLinkedOrder ? restaurantOrder.formatMeituanOrder(res.recentLinkedOrder) : null
       const meituanMeta = {
         collectorOnline: !res || res.collectorOnline !== false,
         waitingLogin: !!(res && res.waitingLogin),
@@ -119,38 +126,113 @@ Page({
         message: (res && res.message) || '',
         refreshWarning: (res && res.refreshWarning) || ''
       }
-      this.setData({ meituanOrders: orders, meituanMeta, meituanLoading: false, meituanRefreshing: false })
-      return this.applyAutoBill(orders)
+      this.setData({ meituanOrders: orders, meituanLinkedOrders: linkedOrders, meituanMeta, meituanLoading: false, meituanRefreshing: false })
+      return this.applyAutoBill(orders, linkedOrders, recentLinkedOrder, tableNo, !!promptOnNoMatch, meituanMeta)
     } catch (_) {
       if (reqId === this._meituanReqId) {
         this.setData({ meituanLoading: false, meituanRefreshing: false, meituanMeta: { collectorOnline: false, message: '暂未获取到美团账单' } })
       }
     }
   },
-  // 把这桌美团未结账单的应收默认填进账单金额（多张填合计），填了就和手动填一样立即出码。
-  // 店员自己填过或改过的金额（和上次自动填的不一样）不覆盖；还是自动填的就跟着最新应收走。
-  applyAutoBill(orders) {
+  // 优先匹配该桌最新 1 张未结账且未关联小程序订单的美团账单。
+  applyAutoBill(orders, linkedOrders, recentLinkedOrder, tableNo, promptOnNoMatch, meituanMeta) {
     const bill = this.data.bill
-    if (bill && bill !== this._autoBill) return
     const unpaid = (orders || []).filter(o => o && o.isUnpaid)
-    const amount = restaurantOrder.meituanBillTotal(unpaid)
-    this._autoBill = amount
-    const autoBillNote = unpaid.length > 1 ? `已按这桌 ${unpaid.length} 张美团未结账单的应收合计填入`
-      : unpaid.length === 1 ? '已按美团未结账单的应收填入' : ''
-    this.setData({ bill: amount, billError: false, autoBillNote })
-    if (amount === bill) return
-    return this.billDone()
+    if (unpaid.length > 0) {
+      const latest = unpaid[0]
+      this._meituanOrderNo = latest.orderNo
+      if (!bill || bill === this._autoBill) {
+        const amount = latest.receivableInputStr
+        this._autoBill = amount
+        const autoBillNote = unpaid.length > 1
+          ? `已优先匹配最新美团未结账单 ${latest.orderNo}（共 ${unpaid.length} 张未匹配）`
+          : `已匹配美团未结账单 ${latest.orderNo}，已填入应收`
+        this.setData({ bill: amount, billError: false, autoBillNote, selectedMeituanOrderNo: latest.orderNo })
+        if (amount !== bill || (this.data.issued && this._issuedMeituanOrderNo !== latest.orderNo)) {
+          return this.choose(tableNo || (this.data.tables[0] && this.data.tables[0].tableNo) || '')
+        }
+        return
+      }
+      this.setData({ selectedMeituanOrderNo: latest.orderNo })
+      if (this.data.issued && this._issuedMeituanOrderNo !== latest.orderNo) {
+        return this.choose(tableNo || (this.data.tables[0] && this.data.tables[0].tableNo) || '')
+      }
+      return
+    }
+    this._meituanOrderNo = ''
+    const patch = { selectedMeituanOrderNo: '' }
+    if (!bill || bill === this._autoBill) {
+      this._autoBill = ''
+      Object.assign(patch, { bill: '', billError: false, autoBillNote: '' })
+    }
+    this.setData(patch)
+    if (bill && bill === this.data.issued && patch.bill === '') {
+      this.choose(tableNo || (this.data.tables[0] && this.data.tables[0].tableNo) || '')
+    }
+    if (promptOnNoMatch && meituanMeta && meituanMeta.collectorOnline && !meituanMeta.waitingLogin) {
+      this.promptNoMatch(tableNo || (this.data.tables[0] && this.data.tables[0].tableNo) || '', linkedOrders, recentLinkedOrder)
+    }
+  },
+  promptNoMatch(tableNo, linkedOrders, recentLinkedOrder) {
+    const linked = (linkedOrders && linkedOrders[0]) || null
+    const target = linked || recentLinkedOrder || null
+    if (target && target.orderId && typeof wx.showModal === 'function') {
+      const codeText = target.orderCode || ('#' + target.orderId)
+      const content = linked
+        ? `桌号【${tableNo}】的美团未结账单（${target.orderNo}，应收 ¥${target.receivableStr}）已关联到小程序订单 ${codeText}，可能美团尚未点结账。\n是否跳转到该订单明细查看？`
+        : `桌号【${tableNo}】当前未匹配到新的美团未结账单；该桌最近已关联订单 ${codeText}（美团单 ${target.orderNo}，${target.statusName}，应收 ¥${target.receivableStr}）。\n是否跳转到该订单明细查看？`
+      wx.showModal({
+        title: '该桌未匹配到新的美团订单',
+        content,
+        confirmText: '查看明细',
+        cancelText: '取消',
+        success: res => {
+          if (res && res.confirm && typeof wx.navigateTo === 'function') {
+            wx.navigateTo({ url: '/pages/restaurant/order_detail/index?id=' + target.orderId })
+          }
+        }
+      })
+      return
+    }
+    if (typeof wx.showModal === 'function') {
+      wx.showModal({
+        title: '未匹配到美团订单',
+        content: `桌号【${tableNo}】当前未找到可匹配的美团未结账单（可能美团尚未开单或尚未同步）。可先刷新重试，或手动填写账单金额继续收款。`,
+        confirmText: '刷新重试',
+        cancelText: '手动填金额',
+        success: res => {
+          if (res && res.confirm) this.refreshMeituan()
+        }
+      })
+    }
+  },
+  openLinkedOrder(e) {
+    const orderId = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.orderId
+    if (!orderId || typeof wx.navigateTo !== 'function') return
+    wx.navigateTo({ url: '/pages/restaurant/order_detail/index?id=' + orderId })
   },
   refreshMeituan() {
     const table = this.data.tables[0]
     if (!table || this.data.meituanRefreshing) return
-    return this.loadMeituanUnpaid(table.tableNo, true)
+    return this.loadMeituanUnpaid(table.tableNo, true, true)
   },
   fillMeituanBill(e) {
-    const amount = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.amount) || '').trim()
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const amount = String(ds.amount || '').trim()
+    const orderNo = String(ds.orderNo || '').trim()
     if (!picker.money(amount)) return
-    this.setData({ bill: amount, billError: false })
-    return this.billDone()
+    this._meituanOrderNo = orderNo
+    this._autoBill = amount
+    this.setData({
+      bill: amount,
+      billError: false,
+      selectedMeituanOrderNo: orderNo,
+      autoBillNote: orderNo ? `已切换匹配美团单 ${orderNo}` : ''
+    })
+    const table = this.data.tables[0]
+    if (table && (amount !== this.data.issued || orderNo !== this._issuedMeituanOrderNo)) {
+      return this.choose(table.tableNo)
+    }
   },
   async create() {
     const table = this.data.tables[0]
@@ -159,10 +241,11 @@ Page({
     this._id = null
     const bill = this.data.bill
     if (!picker.money(bill)) { this.setData({ issued: '', qr: '', loading: false, message: '' }); return }
+    this._issuedMeituanOrderNo = this._meituanOrderNo || ''
     this.setData({ issued: bill, qr: '', loading: true, message: '正在生成二维码' })
     try {
       await app.loginPromiseNew
-      const view = await api.create(selectionOf(table.tableNo), 'first', Number(bill), this.data.payChannel)
+      const view = await api.create(selectionOf(table.tableNo), 'first', Number(bill), this.data.payChannel, this._meituanOrderNo || undefined)
       if (version !== this._version) return
       this._id = view.id
       const url = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
