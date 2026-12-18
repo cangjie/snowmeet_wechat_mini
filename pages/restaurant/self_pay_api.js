@@ -5,10 +5,11 @@ function request(action, body, query) {
   return util.performWebRequest(url, body)
 }
 module.exports = {
-  create: (tables, allocationMode, billAmount, payChannel, meituanOrderNo) => {
+  create: (tables, allocationMode, billAmount, payChannel, meituanOrderNo, discounts) => {
     const body = { flowVersion: 2, tables, allocationMode, billAmount }
     if (payChannel && payChannel !== 'wechat') body.payChannel = payChannel
     if (meituanOrderNo) body.meituanOrderNo = meituanOrderNo
+    if (Array.isArray(discounts) && discounts.length > 0) body.discounts = discounts
     return request('Create', body)
   },
   scan: code => request('Scan', { code, flowVersion: 2 }),

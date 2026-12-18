@@ -93,6 +93,17 @@ function display(order) {
   result.meituanHasDiff = !!(ms && ms.hasAmountDiff)
   const mtDiff = ms ? Number(ms.totalAmountDiff) || 0 : 0
   result.meituanDiffStr = Math.abs(mtDiff) > 0.005 ? (mtDiff > 0 ? '+' : '-') + util.showAmount(Math.abs(mtDiff)) : ''
+  result.discountRecords = (order.discounts || [])
+    .filter(d => d && Number(d.valid) === 1 && String(d.biz_type || '').trim() !== '餐饮券')
+    .map(d => ({
+      id: d.id,
+      type: String(d.biz_type || '优惠').trim(),
+      amountStr: util.showAmount(Number(d.amount) || 0),
+      memo: String(d.memo || '').trim(),
+      sourceLabel: d.sub_biz_type === 'mini_selfpay' ? '小程序设置' : d.sub_biz_type === 'meituan_sync' ? '美团同步' : ''
+    }))
+  result.hasGift = result.meituanHasGift
+    || (order.discounts || []).some(d => d && Number(d.valid) === 1 && String(d.biz_type || '').trim() === '餐饮赠菜')
   result.hasVoucher = order.hasRestaurantVoucher === true
     || (order.discounts || []).some(d => d && Number(d.valid) === 1 && String(d.biz_type || '').trim() === '餐饮券')
   result.hasDiscount = Number(order.restaurantManualDiscountAmount) > 0
@@ -177,6 +188,7 @@ function formatMeituanOrder(item) {
       metaStr: [d.specs, d.attrsText].filter(Boolean).join(' · '),
       qtyStr: '×' + countStr + (d.unit || ''),
       unitPriceStr: util.showAmount(unitPrice),
+      totalPrice,
       totalPriceStr: util.showAmount(totalPrice),
       isGift: !!d.isGift,
       isReturned: !!d.isReturned,

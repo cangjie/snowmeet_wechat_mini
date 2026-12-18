@@ -33,6 +33,17 @@
     <view class="payment-detail-toggle" bindtap="onTogglePayment"><text>支付明细</text><van-icon name="{{paymentExpanded ? 'arrow-up' : 'arrow-down'}}" size="18px" color="#999" /></view>
     <payment-records wx:if="{{paymentExpanded}}" pay-rows="{{order.paymentRecords}}" refund-rows="{{order.refundRecords}}" show-refund-reason="{{true}}" />
   </view>
+  <view wx:if="{{order && order.discountRecords && order.discountRecords.length}}" class="card discount-detail-card">
+    <view class="card-heading"><text>优惠与减免明细（{{order.discountRecords.length}}）</text></view>
+    <view wx:for="{{order.discountRecords}}" wx:key="id" class="discount-detail-row">
+      <view class="discount-detail-left">
+        <text class="discount-detail-type">{{item.type}}</text>
+        <text wx:if="{{item.sourceLabel}}" class="discount-detail-source">{{item.sourceLabel}}</text>
+        <text wx:if="{{item.memo}}" class="discount-detail-memo">{{item.memo}}</text>
+      </view>
+      <text class="discount-detail-amt">-{{item.amountStr}}</text>
+    </view>
+  </view>
   <view wx:if="{{order}}" class="card detail-card">
     <view wx:if="{{linesLoaded}}" class="restaurant-lines">
       <view class="record-heading">餐饮明细（{{restaurantLines.length}}）</view>
