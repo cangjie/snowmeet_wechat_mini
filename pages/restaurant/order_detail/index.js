@@ -16,7 +16,7 @@ function holderText(row) {
 
 Page({
   ...discountPanel.methods(data, app),
-  data: { ...discountPanel.initialData(), vouchers: null, voucherPopup: emptyVoucherPopup, voucherScanning: false, order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, meituanByLine: {}, meituanUnassigned: [], swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], oaConfirmBusy: false, oaConfirmPopup: { show: false, qrUrl: '', code: '' }, refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
+  data: { ...discountPanel.initialData(), vouchers: null, voucherPopup: emptyVoucherPopup, voucherScanning: false, order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, meituanByLine: {}, meituanUnassigned: [], meituanCollapsed: {}, swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], oaConfirmBusy: false, oaConfirmPopup: { show: false, qrUrl: '', code: '' }, refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
   // 「营业 / 测试订单」开关改成功后，只改页面上的标记（不整页重载，免得丢掉编辑中的内容）
   onOrderTestChanged(e) { this.setData({ 'order.is_test': e.detail.isTest }) },
 
@@ -42,6 +42,7 @@ Page({
       const excess = order.totalCharge == null ? 0 : Math.max(0, Math.round((netPaid - Number(order.totalCharge)) * 100) / 100)
       displayed.excessAmount = excess
       displayed.excessAmountStr = util.showAmount(excess)
+      displayed.excessText = discountPanel.excessText(excess, [], util.showAmount)
       this.setData({ order: displayed })
       if (data.getRestaurantVouchersPromise) await this.loadVouchers()
       if (data.getRestaurantLinesPromise) {
@@ -66,6 +67,8 @@ Page({
           this.setData({ restaurantLines, lineGroups, lineSummary,
             linesLoaded: true, swipeLineId: null, swipeOffset: 0, swipeDragging: false })
           const meituanOrders = data.getRestaurantMeituanOrdersPromise ? await this.loadMeituanOrders(restaurantLines) : []
+          const excessText = discountPanel.excessText(excess, meituanOrders, util.showAmount)
+          if (excessText) this.setData({ 'order.excessText': excessText, 'lineSummary.notice': displayed.refundHasUnconfirmed ? lineSummary.notice : excessText })
           this.initDiscounts(restaurantLines, meituanOrders)
         } catch (err) { this.setData({ linesLoaded: false, meituanByLine: {}, meituanUnassigned: [], discountLineId: 0 }); wx.showToast({ title: '餐饮明细加载失败', icon: 'none' }) }
       } else if (data.getRestaurantMeituanOrdersPromise) {
@@ -74,10 +77,16 @@ Page({
     } catch (err) { wx.showToast({ title: '订单加载失败，请重试', icon: 'none' }) }
     finally { this.setData({ loading: false }) }
   },
+  // 美团账单默认展开；收起后只留标题和金额。按单号记，重新加载（比如改完优惠）后保持原样
+  toggleMeituan(e) {
+    const no = e.currentTarget.dataset.orderNo
+    this.setData({ meituanCollapsed: { ...this.data.meituanCollapsed, [no]: !this.data.meituanCollapsed[no] } })
+  },
   async loadMeituanOrders(lines) {
     try {
       const raw = await data.getRestaurantMeituanOrdersPromise(this._orderId, app.globalData.sessionKey)
       const list = (raw || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
+        .map((mt, _, all) => discountPanel.withDifference(mt, (lines || []).find(l => l.id === Number(mt.restaurantOrderId)), this.data.order || {}, all.length))
       const lineSet = new Set((lines || []).map(l => l.id))
       const meituanByLine = {}
       const meituanUnassigned = []

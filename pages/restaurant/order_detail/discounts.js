@@ -5,10 +5,10 @@ const initialData = () => ({ discountLineId: 0, discounts: [], giftedDishKeys: {
 const toast = title => wx.showToast({ title, icon: 'none' })
 const confirm = (title, content) => new Promise(resolve => wx.showModal({ title, content, success: r => resolve(!!r.confirm), fail: () => resolve(false) }))
 
-// 还没收过款、不是挂账的订单才能改；优惠记在原单那条明细上
-function editableLine(order, lines) {
+// 没收过款，或者预付过但美团还没结账的订单才能改，挂账的不能；优惠记在原单那条明细上
+function editableLine(order, lines, meituanOrders) {
   if (!order || order.isOnAccount || String(order.pay_option || '').trim() === '挂账' || Number(order.closed) === 1
-    || Number(order.paidAmount) > 0 || Number(order.refundAmount) > 0) return null
+    || ((Number(order.paidAmount) > 0 || Number(order.refundAmount) > 0) && !(meituanOrders || []).some(mt => mt.isUnpaid))) return null
   const line = (lines || []).find(x => x.is_original) || (lines || [])[0]
   return line && !line.entertain && line.amount != null ? line : null
 }
@@ -16,7 +16,7 @@ function editableLine(order, lines) {
 // data、app 由页面传入
 const methods = (data, app) => ({
   initDiscounts(lines, meituanOrders) {
-    const line = editableLine(this.data.order, lines)
+    const line = editableLine(this.data.order, lines, meituanOrders)
     if (!line) return this.setData({ ...toolReset, discountLineId: 0, discounts: [], giftedDishKeys: {} })
     const discounts = tools.restore(this.data.order.discounts, meituanOrders)
     const bill = tools.round2(Number(line.amount) - (Number(line.discount_amount) || 0)), total = tools.sum(discounts)
@@ -70,7 +70,7 @@ const methods = (data, app) => ({
   confirmCustomOddment() { return this.changeDiscounts(list => tools.oddment(list, Number(this.data.toolAmountInput), '手动抹零')) },
   confirmPartialEntertain() { return this.changeDiscounts(list => tools.entertain(list, Number(this.data.toolAmountInput), this.data.toolReasonInput.trim())) },
   async confirmFullEntertain() {
-    if (this.data.discountBusy || !await confirm('整单招待', '实收会变成 ¥0，订单不用再收款。确认招待？')) return
+    if (this.data.discountBusy || !await confirm('整单招待', '应付会变成 ¥0，已经收的钱要退给顾客。确认招待？')) return
     return this.changeDiscounts((list, base) => tools.entertainAll(list, base))
   },
   onAccountNameInput(e) { this.setData({ onAccountNameInput: e.detail.value }) },
@@ -87,4 +87,20 @@ const methods = (data, app) => ({
     finally { this.setData({ onAccountBusy: false }) }
   }
 })
-module.exports = { initialData, methods }
+// 多收的钱：美团没结账时是预付余额，结了账就是该退的
+function excessText(excess, meituanOrders, show) {
+  if (!(excess > 0)) return ''
+  if ((meituanOrders || []).some(mt => mt.isUnpaid)) return '预付余额 ' + show(excess) + '，加菜会从这里扣'
+  return (meituanOrders || []).length ? '应退 ' + show(excess) + '，请点击退款' : '多收 ' + show(excess) + '，可点击退款'
+}
+// 应付和美团应收对不上的（店员手动改过金额等）标出差额；小程序里设的优惠、已在美团照着打过的都不算差额
+function withDifference(mt, line, order, count) {
+  if (!line || line.amount == null || line.entertain || count !== 1 || mt.matchTier === 'ON_ACCOUNT') return mt
+  const target = Number(mt.receivableNum), due = tools.round2(line.amount)
+  if (!Number.isFinite(target) || (mt.status !== 200 && mt.status !== 300)) return Object.assign({}, mt, { hasDiff: false })
+  const mini = tools.sum((order.discounts || []).filter(d => d && Number(d.valid) === 1 && d.sub_biz_type === 'mini_selfpay'))
+  const diff = tools.round2(due + mini - target)
+  const same = Math.abs(diff) < 0.005 || Math.abs(due - target) < 0.005
+  return Object.assign({}, mt, { hasDiff: !same, diffStr: same ? '' : (diff > 0 ? '+¥' : '-¥') + Math.abs(diff).toFixed(2), matchReason: '订单金额与美团应收不一致，请核对' })
+}
+module.exports = { initialData, methods, excessText, withDifference }

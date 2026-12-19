@@ -672,7 +672,7 @@ test('详情页：保存失败提示原因并恢复成服务器上的优惠', as
 })
 
 test('详情页：已收款、挂账、已招待的订单不显示优惠操作', async t => {
-  for (const [order, line] of [[{ paidAmount: 10 }], [{ pay_option: '挂账' }], [{ closed: 1 }], [{}, { entertain: true }]]) {
+  for (const [order, line] of [[{ pay_option: '挂账' }], [{ closed: 1 }], [{}, { entertain: true }]]) {
     const { page, state } = discountPage(t, { line })
     state.order = order
     await page.onLoad({ id: '55' })
@@ -686,4 +686,40 @@ test('详情页：打折跳过不打折分类的菜', async t => {
   await page.applyQuickRate(ds({ rate: 8 }))
   assert.equal(page.data.discountTotalStr, '20')
   assert.equal(page.data.bill, '93.5')
+})
+
+test('详情页：美团账单默认展开，可收起，改优惠后保持收起', async t => {
+  const { page } = discountPage(t)
+  await page.onLoad({ id: '55' })
+  assert.ok(!page.data.meituanCollapsed.M1)
+  page.toggleMeituan(ds({ orderNo: 'M1' }))
+  await page.applyQuickRate(ds({ rate: 8 }))
+  assert.equal(page.data.meituanCollapsed.M1, true)
+  page.toggleMeituan(ds({ orderNo: 'M1' }))
+  assert.equal(page.data.meituanCollapsed.M1, false)
+})
+
+test('详情页：预付的单显示余额并能继续改优惠；美团结账后显示应退', async t => {
+  const { page, state } = discountPage(t)
+  state.order = { paidAmount: 500, surplusAmount: 500, totalCharge: 113.5 }
+  await page.onLoad({ id: '55' })
+  assert.equal(page.data.order.excessText, '预付余额 ¥386.50，加菜会从这里扣')
+  assert.equal(page.data.lineSummary.notice, page.data.order.excessText)
+  assert.equal(page.data.discountLineId, 7)
+  const { excessText } = require('../pages/restaurant/order_detail/discounts.js')
+  const show = n => '¥' + n
+  assert.equal(excessText(62, [{ isUnpaid: false }], show), '应退 ¥62，请点击退款')
+  assert.equal(excessText(62, [], show), '多收 ¥62，可点击退款')
+  assert.equal(excessText(0, [], show), '')
+})
+
+test('详情页：订单金额和美团对不上才标差额，小程序优惠不算', async t => {
+  for (const [amount, discounts, hasDiff, diff] of [[113.5, [], false, ''], [100, [], true, '-¥13.50'], [120, [], true, '+¥6.50'],
+    [90.8, [{ id: 1, valid: 1, sub_biz_type: 'mini_selfpay', biz_type: '餐饮减免', amount: 22.7, memo: '8折' }], false, '']]) {
+    const { page, state } = discountPage(t, { line: { amount } })
+    state.discounts = discounts
+    await page.onLoad({ id: '55' })
+    assert.equal(page.data.meituanByLine[7][0].hasDiff, hasDiff)
+    assert.equal(page.data.meituanByLine[7][0].diffStr, diff)
+  }
 })

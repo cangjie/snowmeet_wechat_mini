@@ -22,7 +22,7 @@ page{background:#f4f7f9;color:#192b35}.page{padding:28rpx}.card{background:#fff;
 .meituan-dishes-title{color:#6e4700;font-weight:600;font-size:23rpx;margin-bottom:6rpx}
 .meituan-dish{padding:4rpx 0}
 .meituan-dish--returned{color:#8b97a8;text-decoration:line-through}
-.meituan-dish-main{display:flex;align-items:flex-start;justify-content:space-between;gap:12rpx}
+.meituan-dish-main{display:flex;align-items:center;justify-content:space-between;gap:12rpx}
 .meituan-dish-left{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6rpx}
 .meituan-dish-name{color:#192b35;word-break:break-all}
 .meituan-dish--returned .meituan-dish-name{color:#8b97a8}

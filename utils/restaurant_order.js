@@ -222,6 +222,7 @@ function formatMeituanOrder(item) {
     orderNo: item.orderNo || '',
     businessDate: item.businessDate || '',
     status: Number(item.status) || 0,
+    receivableNum: receivable,
     statusName: item.statusName || (Number(item.status) === 200 ? '未结账' : '已结账'),
     isUnpaid: Number(item.status) === 200,
     tableNo: item.tableNo || '',

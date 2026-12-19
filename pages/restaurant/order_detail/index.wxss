@@ -102,7 +102,7 @@
 .meituan-dishes-title { color: #6e4700; font-weight: 600; font-size: 23rpx; margin-bottom: 6rpx; }
 .meituan-dish { padding: 4rpx 0; }
 .meituan-dish--returned { color: #8b97a8; text-decoration: line-through; }
-.meituan-dish-main { display: flex; align-items: flex-start; justify-content: space-between; gap: 12rpx; }
+.meituan-dish-main { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
 .meituan-dish-left { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6rpx; }
 .meituan-dish-name { color: #15243b; word-break: break-all; }
 .meituan-dish--returned .meituan-dish-name { color: #8b97a8; }
@@ -132,3 +132,6 @@
 .discount-detail-source { font-size: 20rpx; padding: 2rpx 8rpx; border-radius: 6rpx; background: #e0f2fe; color: #0369a1; }
 .discount-detail-memo { font-size: 24rpx; color: #64748b; }
 .discount-detail-amt { font-weight: 600; color: #dc2626; margin-left: 12rpx; }
+.meituan-head { min-height: 72rpx; }
+.meituan-fold { display: flex; align-items: center; gap: 12rpx; flex-shrink: 0; }
+.meituan-fold-text { font-size: 26rpx; font-weight: 600; color: #8c6d46; }
