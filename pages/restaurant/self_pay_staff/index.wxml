@@ -151,6 +151,7 @@
             <input class="mt-tool-input" placeholder="挂账备注（选填）" maxlength="100" value="{{onAccountMemoInput}}" bindinput="onAccountMemoInput"/>
             <view class="mt-tool-confirm" bindtap="confirmMarkOnAccount">{{onAccountBusy ? '处理中…' : '确认挂账'}}</view>
           </view>
+          <view class="auto-bill-note">无需顾客确认；转挂账后可在订单详情出示收款码让顾客支付平账</view>
         </view>
       </view>
     </view>

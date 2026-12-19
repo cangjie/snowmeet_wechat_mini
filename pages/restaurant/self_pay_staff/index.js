@@ -180,7 +180,7 @@ Page({
       return
     }
     const base = this.data.originalBill !== '' ? Number(this.data.originalBill) : Number(this.data.bill || 0)
-    const otherSum = (this.data.discounts || []).filter(d => d && d._key !== 'rate').reduce((s, d) => s + Number(d.amount || 0), 0)
+    const otherSum = (this.data.discounts || []).filter(d => d && d._key !== 'rate' && d._key !== 'oddment').reduce((s, d) => s + Number(d.amount || 0), 0)
     const baseBeforeRate = Math.max(0, round2(base - otherSum))
     const discountAmt = round2(baseBeforeRate * (1 - rate / 10))
     if (discountAmt <= 0) {
@@ -233,7 +233,11 @@ Page({
   onAccountNameInput(e) { this.setData({ onAccountNameInput: e.detail.value }) },
   onAccountMemoInput(e) { this.setData({ onAccountMemoInput: e.detail.value }) },
   async confirmMarkOnAccount() {
-    if (this.data.onAccountBusy || !this._id) return
+    if (this.data.onAccountBusy) return
+    if (!this._id) {
+      wx.showToast({ title: '请先选桌并生成收款码', icon: 'none' })
+      return
+    }
     this.setData({ onAccountBusy: true })
     try {
       const res = await api.markOnAccount(this._id, (this.data.onAccountNameInput || '').trim(), (this.data.onAccountMemoInput || '').trim())
