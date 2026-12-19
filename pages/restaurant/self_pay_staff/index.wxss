@@ -58,3 +58,28 @@ page{background:#f4f7f9;color:#192b35}.page{padding:28rpx}.card{background:#fff;
 .discount-toggle-badge { margin-left: 8rpx; padding: 2rpx 8rpx; border-radius: 6rpx; background: #e0f2fe; color: #0369a1; font-size: 20rpx; }
 .discount-toggle-action { display: flex; align-items: center; justify-content: center; padding: 4rpx 14rpx; border-radius: 8rpx; background: #f1f5f9; color: #0284c7; font-size: 22rpx; }
 .dish-gift-btn { display: flex; align-items: center; justify-content: center; padding: 2rpx 12rpx; border-radius: 6rpx; border: 1rpx solid #0284c7; background: #ffffff; color: #0284c7; font-size: 20rpx; }
+
+.qr-discount-note { font-size: 24rpx; color: #c2410c; margin-top: 8rpx; }
+.meituan-dish--mini-gift .meituan-dish-price { text-decoration: line-through; color: #94a3b8; }
+.meituan-tag--mini-gift { background: #ffedd5; color: #c2410c; }
+.dish-gift-toggle { display: flex; align-items: center; justify-content: center; padding: 2rpx 12rpx; border-radius: 6rpx; border: 1rpx solid #cbd5e1; background: #ffffff; color: #475569; font-size: 20rpx; }
+.dish-gift-toggle--active { border-color: #fdba74; background: #ffedd5; color: #c2410c; font-weight: 600; }
+.mt-discount-panel { margin-top: 12rpx; padding-top: 12rpx; border-top: 1rpx dashed #ecd39c; }
+.mt-applied-box { margin-bottom: 10rpx; padding: 10rpx 12rpx; border-radius: 10rpx; background: #fff7ed; }
+.mt-applied-summary { font-size: 23rpx; font-weight: 600; color: #c2410c; margin-bottom: 8rpx; }
+.mt-applied-chips { display: flex; flex-wrap: wrap; gap: 8rpx; }
+.mt-applied-chip { display: flex; align-items: center; gap: 6rpx; padding: 4rpx 12rpx; border-radius: 8rpx; background: #ffedd5; color: #9a3412; font-size: 22rpx; }
+.mt-applied-x { font-weight: 700; padding-left: 4rpx; }
+.mt-tool-bar { display: flex; gap: 10rpx; }
+.mt-tool-btn { flex: 1; display: flex; align-items: center; justify-content: center; height: 56rpx; border-radius: 8rpx; border: 1rpx solid #e2e8f0; background: #ffffff; color: #334155; font-size: 23rpx; }
+.mt-tool-btn--active { border-color: #0284c7; background: #e0f2fe; color: #0369a1; font-weight: 600; }
+.mt-tool-sub { margin-top: 10rpx; padding: 12rpx; border-radius: 10rpx; background: #ffffff; border: 1rpx solid #e2e8f0; }
+.mt-quick-chips { display: flex; flex-wrap: wrap; gap: 10rpx; margin-bottom: 10rpx; }
+.mt-quick-chip { display: flex; align-items: center; justify-content: center; padding: 6rpx 16rpx; border-radius: 8rpx; background: #f1f5f9; color: #0f172a; font-size: 23rpx; }
+.mt-tool-inputs { display: flex; align-items: center; gap: 10rpx; }
+.mt-tool-input { flex: 1; height: 60rpx; padding: 0 12rpx; background: #f8fafc; border: 1rpx solid #e2e8f0; border-radius: 8rpx; font-size: 24rpx; }
+.mt-tool-input--amt { flex: 0 0 150rpx; }
+.mt-tool-confirm { display: flex; align-items: center; justify-content: center; height: 60rpx; padding: 0 20rpx; border-radius: 8rpx; background: #0284c7; color: #ffffff; font-size: 24rpx; }
+.mt-full-entertain { display: flex; align-items: center; justify-content: center; margin-top: 10rpx; height: 60rpx; border-radius: 8rpx; background: #fff1f2; border: 1rpx solid #fecdd3; color: #be123c; font-size: 24rpx; font-weight: 600; }
+
+.pre-order-link { font-size: 24rpx; color: #0284c7; margin: 10rpx 0 16rpx; text-align: center; }

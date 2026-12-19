@@ -6,14 +6,34 @@ const localQrImage = require('../../../utils/local_qr_image.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
 const selectionOf = tableNo => [{ tableNo, amount: null }]
 const normalizeTableNo = s => String(s || '').trim().replace(/[\s【】\[\]()（）]/g, '')
+const round2 = n => Math.round(Number(n) * 100) / 100
+function buildGiftedDishKeys(discounts) {
+  const map = {}
+  for (const d of (discounts || [])) {
+    if (d && typeof d._key === 'string' && d._key.startsWith('dish:')) map[d._key.slice(5)] = true
+  }
+  return map
+}
+function serializeDiscounts(discounts) {
+  return (discounts || []).map(d => ({ type: d.type, amount: d.amount, reason: d.reason || '' }))
+}
+function computeOddmentHints(baseAmount) {
+  const cents = Math.round(Math.max(0, Number(baseAmount) || 0) * 100)
+  const hints = []
+  const frac = cents % 100
+  if (frac > 0) hints.push({ label: '抹角分', amount: frac / 100 })
+  const ones = cents % 1000
+  if (ones > 0 && ones !== frac && baseAmount >= 10) hints.push({ label: '抹个位', amount: ones / 100 })
+  return hints
+}
 Page({
   // 本页只选一桌（data.tables 最多一项），桌号和账单金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是美团账单金额，只做记录、不参与收款；issued 是当前这个码记下的金额，空串表示没有码
   // 选好桌号后自动填入这桌美团未结账单的应收（_autoBill 记着自动填的值，店员自己填过、改过就不再覆盖），autoBillNote 是提示
-  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '' },
+  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, rateInput: '', toolAmountInput: '', toolReasonInput: '', oddmentHints: [], preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
   ...picker.methods,
   onLoad() {
-    this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = ''; this._meituanOrderNo = ''; this._issuedMeituanOrderNo = ''; this._unpaidAllCache = null; this._preloadInFlight = null
+    this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = ''; this._meituanOrderNo = ''; this._issuedMeituanOrderNo = ''; this._meituanReceivable = null; this._unpaidAllCache = null; this._preloadInFlight = null
     this.preloadMeituanUnpaid()
   },
   onShow() {
@@ -97,33 +117,149 @@ Page({
   _applyDiscounts(discounts) {
     const base = this.data.originalBill !== undefined && this.data.originalBill !== '' ? Number(this.data.originalBill) : Number(this.data.bill || 0)
     const discountSum = discounts.reduce((s, d) => s + Number(d.amount || 0), 0)
-    const nextBill = Math.max(0, Math.round((base - discountSum) * 100) / 100)
+    const nextBill = Math.max(0, round2(base - discountSum))
     const nextBillStr = Number.isFinite(nextBill) ? String(nextBill) : ''
-    const discountTotalStr = discountSum > 0 ? String(Math.round(discountSum * 100) / 100) : ''
+    const discountTotalStr = discountSum > 0 ? String(round2(discountSum)) : ''
     this.setData({
       originalBill: this.data.originalBill !== undefined && this.data.originalBill !== '' ? this.data.originalBill : String(base),
       discounts,
+      giftedDishKeys: buildGiftedDishKeys(discounts),
       discountTotalStr,
       discountType: '',
       discountAmountInput: '',
       discountReasonInput: '',
+      activeOrderTool: '',
+      rateInput: '',
+      toolAmountInput: '',
+      toolReasonInput: '',
       bill: nextBillStr,
       billError: false
     })
     const table = this.data.tables[0]
     if (table && nextBillStr !== '') this.choose(table.tableNo)
   },
-  quickGiftDish(e) {
+  toggleDishGift(e) {
     const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const orderNo = String(ds.orderNo || '')
+    const idx = ds.idx
     const name = String(ds.name || '').trim()
     const price = Number(ds.price || 0)
-    if (!Number.isFinite(price) || price <= 0) return
-    this.setData({
-      discountExpanded: true,
-      discountType: '餐饮赠菜',
-      discountAmountInput: String(Math.round(price * 100) / 100),
-      discountReasonInput: name
-    })
+    if (!orderNo || orderNo !== this.data.selectedMeituanOrderNo || !Number.isFinite(price) || price <= 0) return
+    const key = `dish:${orderNo}:${idx}`
+    const current = this.data.discounts || []
+    const exists = current.some(d => d && d._key === key)
+    const next = exists
+      ? current.filter(d => !d || d._key !== key)
+      : current.concat([{ type: '餐饮赠菜', amount: round2(price), reason: name, _key: key }])
+    this._applyDiscounts(next)
+  },
+  orderToolTap(e) {
+    const tool = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.tool) || ''
+    const nextTool = this.data.activeOrderTool === tool ? '' : tool
+    let oddmentHints = []
+    if (nextTool === 'oddment') {
+      const base = this.data.originalBill !== '' ? Number(this.data.originalBill) : Number(this.data.bill || 0)
+      const otherSum = (this.data.discounts || []).filter(d => d && d._key !== 'oddment').reduce((s, d) => s + Number(d.amount || 0), 0)
+      oddmentHints = computeOddmentHints(Math.max(0, round2(base - otherSum)))
+    }
+    this.setData({ activeOrderTool: nextTool, rateInput: '', toolAmountInput: '', toolReasonInput: '', oddmentHints })
+  },
+  rateInput(e) { this.setData({ rateInput: e.detail.value.trim() }) },
+  toolAmountInput(e) { this.setData({ toolAmountInput: e.detail.value.trim() }) },
+  toolReasonInput(e) { this.setData({ toolReasonInput: e.detail.value }) },
+  applyQuickRate(e) {
+    const rate = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.rate)
+    this._applyRate(rate)
+  },
+  confirmCustomRate() {
+    this._applyRate(Number(this.data.rateInput))
+  },
+  _applyRate(rate) {
+    if (!Number.isFinite(rate) || rate <= 0 || rate >= 10) {
+      wx.showToast({ title: '请输入 0~10 之间的折扣，如 8.5', icon: 'none' })
+      return
+    }
+    const base = this.data.originalBill !== '' ? Number(this.data.originalBill) : Number(this.data.bill || 0)
+    const otherSum = (this.data.discounts || []).filter(d => d && d._key !== 'rate').reduce((s, d) => s + Number(d.amount || 0), 0)
+    const baseBeforeRate = Math.max(0, round2(base - otherSum))
+    const discountAmt = round2(baseBeforeRate * (1 - rate / 10))
+    if (discountAmt <= 0) {
+      wx.showToast({ title: '当前无可打折金额', icon: 'none' })
+      return
+    }
+    const next = (this.data.discounts || []).filter(d => !d || d._key !== 'rate')
+      .concat([{ type: '餐饮减免', amount: discountAmt, reason: `${rate}折`, _key: 'rate' }])
+    this._applyDiscounts(next)
+  },
+  confirmManualDiscount() {
+    const amt = Number(this.data.toolAmountInput)
+    if (!Number.isFinite(amt) || amt <= 0) {
+      wx.showToast({ title: '请输入大于0的减免金额', icon: 'none' })
+      return
+    }
+    const reason = (this.data.toolReasonInput || '').trim()
+    const next = (this.data.discounts || []).concat([{ type: '餐饮减免', amount: round2(amt), reason }])
+    this._applyDiscounts(next)
+  },
+  applyQuickOddment(e) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    this._applyOddment(Number(ds.amount), String(ds.label || '手动抹零'))
+  },
+  confirmCustomOddment() {
+    this._applyOddment(Number(this.data.toolAmountInput), '手动抹零')
+  },
+  _applyOddment(amt, reason) {
+    if (!Number.isFinite(amt) || amt <= 0) {
+      wx.showToast({ title: '请输入大于0的抹零金额', icon: 'none' })
+      return
+    }
+    const next = (this.data.discounts || []).filter(d => !d || d._key !== 'oddment')
+      .concat([{ type: '餐饮抹零', amount: round2(amt), reason, _key: 'oddment' }])
+    this._applyDiscounts(next)
+  },
+  confirmFullEntertain() {
+    const base = this.data.originalBill !== '' ? Number(this.data.originalBill) : Number(this.data.bill || 0)
+    const otherSum = (this.data.discounts || []).filter(d => d && d._key !== 'entertain').reduce((s, d) => s + Number(d.amount || 0), 0)
+    const remaining = Math.max(0, round2(base - otherSum))
+    if (remaining <= 0) {
+      wx.showToast({ title: '当前应收已为0', icon: 'none' })
+      return
+    }
+    const reason = (this.data.toolReasonInput || '').trim() || '整单招待'
+    const next = (this.data.discounts || []).filter(d => !d || d._key !== 'entertain')
+      .concat([{ type: '餐饮招待', amount: remaining, reason, _key: 'entertain' }])
+    this._applyDiscounts(next)
+  },
+  onAccountNameInput(e) { this.setData({ onAccountNameInput: e.detail.value }) },
+  onAccountMemoInput(e) { this.setData({ onAccountMemoInput: e.detail.value }) },
+  async confirmMarkOnAccount() {
+    if (this.data.onAccountBusy || !this._id) return
+    this.setData({ onAccountBusy: true })
+    try {
+      const res = await api.markOnAccount(this._id, (this.data.onAccountNameInput || '').trim(), (this.data.onAccountMemoInput || '').trim())
+      this.stop()
+      wx.showToast({ title: '已转为挂账', icon: 'success' })
+      if (res && res.orderId && typeof wx.navigateTo === 'function') {
+        wx.navigateTo({ url: '/pages/restaurant/order_detail/index?id=' + res.orderId })
+      }
+    } catch (err) {
+      wx.showToast({ title: typeof err === 'string' && err ? err : '转挂账失败，请重试', icon: 'none' })
+    } finally { this.setData({ onAccountBusy: false }) }
+  },
+  openPreOrderDetail() {
+    if (this.data.preOrderId && typeof wx.navigateTo === 'function') {
+      wx.navigateTo({ url: '/pages/restaurant/order_detail/index?id=' + this.data.preOrderId })
+    }
+  },
+  confirmPartialEntertain() {
+    const amt = Number(this.data.toolAmountInput)
+    if (!Number.isFinite(amt) || amt <= 0) {
+      wx.showToast({ title: '请输入大于0的招待金额', icon: 'none' })
+      return
+    }
+    const reason = (this.data.toolReasonInput || '').trim()
+    const next = (this.data.discounts || []).concat([{ type: '餐饮招待', amount: round2(amt), reason }])
+    this._applyDiscounts(next)
   },
   async channelTap(e) {
     const channel = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.channel) || 'wechat'
@@ -162,12 +298,13 @@ Page({
     if (tableChanged) {
       this._meituanOrderNo = ''
       this._issuedMeituanOrderNo = ''
+      this._meituanReceivable = null
     }
     const issued = tableNo && picker.money(bill) ? bill : ''
     const nextData = { tables: tableNo ? [{ tableNo }] : [], billError: !!bill && !picker.money(bill),
       issued, qr: '', loading: !!issued, message: issued ? '正在生成二维码' : '' }
     if (dropAuto) Object.assign(nextData, { bill: '', autoBillNote: '' })
-    if (tableChanged) Object.assign(nextData, { selectedMeituanOrderNo: '', meituanLinkedOrders: [], discountExpanded: false, discountType: '', discounts: [], discountAmountInput: '', discountReasonInput: '', originalBill: '', discountTotalStr: '' })
+    if (tableChanged) Object.assign(nextData, { selectedMeituanOrderNo: '', meituanLinkedOrders: [], discountExpanded: false, discountType: '', discounts: [], giftedDishKeys: {}, discountAmountInput: '', discountReasonInput: '', originalBill: '', discountTotalStr: '', activeOrderTool: '', rateInput: '', toolAmountInput: '', toolReasonInput: '', oddmentHints: [], preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '' })
     if (!tableNo) {
       this._meituanReqId++
       Object.assign(nextData, { meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null })
@@ -265,13 +402,16 @@ Page({
     if (unpaid.length > 0) {
       const latest = unpaid[0]
       this._meituanOrderNo = latest.orderNo
-      if (!bill || bill === this._autoBill) {
-        const amount = latest.receivableInputStr
+      this._meituanReceivable = typeof latest.receivable === 'number' ? latest.receivable : null
+      if ((!bill || bill === this._autoBill) && !(this.data.discounts && this.data.discounts.length)) {
+        const restored = (latest.isPreCreatedUnpaid && Array.isArray(latest.miniDiscounts)) ? latest.miniDiscounts : []
+        const discSum = restored.reduce((s, d) => s + Number(d.amount || 0), 0)
+        const amount = discSum > 0 ? String(Math.max(0, round2(Number(latest.receivableInputStr) - discSum))) : latest.receivableInputStr
         this._autoBill = amount
         const autoBillNote = unpaid.length > 1
           ? `已优先匹配最新美团未结账单 ${latest.orderNo}（共 ${unpaid.length} 张未匹配）`
           : `已匹配美团未结账单 ${latest.orderNo}，已填入应收`
-        this.setData({ bill: amount, originalBill: amount, discounts: [], discountTotalStr: '', billError: false, autoBillNote, selectedMeituanOrderNo: latest.orderNo })
+        this.setData({ bill: amount, originalBill: latest.receivableInputStr, discounts: restored, discountTotalStr: discSum > 0 ? String(round2(discSum)) : '', billError: false, autoBillNote, selectedMeituanOrderNo: latest.orderNo, preOrderId: latest.orderId || null, preOrderCode: latest.orderCode || '' })
         if (amount !== bill || (this.data.issued && this._issuedMeituanOrderNo !== latest.orderNo)) {
           return this.choose(tableNo || (this.data.tables[0] && this.data.tables[0].tableNo) || '')
         }
@@ -351,7 +491,10 @@ Page({
       bill: amount,
       originalBill: amount,
       discounts: [],
+      giftedDishKeys: {},
       discountTotalStr: '',
+      activeOrderTool: '',
+      oddmentHints: [],
       billError: false,
       selectedMeituanOrderNo: orderNo,
       autoBillNote: orderNo ? `已切换匹配美团单 ${orderNo}` : ''
@@ -372,7 +515,7 @@ Page({
     this.setData({ issued: bill, qr: '', loading: true, message: '正在生成二维码' })
     try {
       await app.loginPromiseNew
-      const view = await api.create(selectionOf(table.tableNo), 'first', Number(bill), this.data.payChannel, this._meituanOrderNo || undefined, this.data.discounts)
+      const view = await api.create(selectionOf(table.tableNo), 'first', Number(bill), this.data.payChannel, this._meituanOrderNo || undefined, serializeDiscounts(this.data.discounts), this._meituanReceivable)
       if (version !== this._version) return
       this._id = view.id
       const url = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
@@ -381,7 +524,7 @@ Page({
       const msg = this.data.payChannel === 'alipay'
         ? '请顾客用支付宝扫码，支付成功后自动打开订单详情'
         : '请顾客用微信扫码，支付成功后自动打开订单详情'
-      this.setData({ qr, loading: false, message: msg })
+      this.setData({ qr, loading: false, message: msg, preOrderId: view.orderId || null, preOrderCode: view.orderCode || '' })
       this._timer = setInterval(() => this.poll(version), 1500)
     } catch (_) { if (version === this._version) this.setData({ loading: false, message: '出码失败，请重新生成' }) }
   },

@@ -5,7 +5,7 @@
     <view class="label">美团账单金额（必填，只做记录）</view>
     <view class="custom"><input type="digit" placeholder="照美团账单填" maxlength="11" value="{{bill}}" bindinput="billInput" bindblur="billDone" bindconfirm="billDone"/><button class="self-pay-btn self-pay-btn--small" bindtap="billDone">确定</button></view>
     <view wx:if="{{autoBillNote}}" class="auto-bill-note">{{autoBillNote}}，可以改</view>
-    <view class="discount-box" wx:if="{{tables.length}}">
+    <view class="discount-box" wx:if="{{tables.length && !selectedMeituanOrderNo}}">
       <view class="discount-toggle-row" bindtap="toggleDiscountPanel">
         <view class="discount-toggle-title">优惠 / 赠菜 / 招待 / 抹零<text wx:if="{{discounts && discounts.length}}" class="discount-toggle-badge">已设{{discounts.length}}项</text></view>
         <view class="discount-toggle-action">{{discountExpanded ? '收起' : '+ 设置优惠'}}</view>
@@ -32,6 +32,7 @@
   <view class="card qr-card">
     <block wx:if="{{tables.length && issued}}">
       <view class="title">桌号：{{tables[0].tableNo}}　账单 ¥{{issued}}</view>
+      <view wx:if="{{discounts && discounts.length}}" class="qr-discount-note">原应收 ¥{{originalBill}}，已优惠 -¥{{discountTotalStr}}</view>
       <view class="channel-bar">
         <view class="channel-item {{payChannel === 'wechat' ? 'channel-item--wechat' : ''}}" data-channel="wechat" bindtap="channelTap">微信收款</view>
         <view class="channel-item {{payChannel === 'alipay' ? 'channel-item--alipay' : ''}}" data-channel="alipay" bindtap="channelTap">支付宝收款</view>
@@ -39,6 +40,7 @@
       <image wx:if="{{qr}}" class="qr" src="{{qr}}" mode="aspectFit" binderror="imageError"/>
       <view wx:else class="qr"></view>
       <view class="message">{{message}}</view>
+      <view wx:if="{{preOrderId}}" class="pre-order-link" bindtap="openPreOrderDetail">已生成订单 {{preOrderCode || ('#' + preOrderId)}} · 查看明细 ›</view>
       <button class="self-pay-btn self-pay-btn--secondary {{loading ? 'self-pay-btn--disabled' : ''}}" bindtap="refresh" disabled="{{loading}}">重新生成二维码</button>
     </block>
     <view wx:else class="hint">{{!tables.length ? '选桌号并填账单金额，就会显示收款二维码' : billError ? '账单金额格式不对' : bill ? '点“确定”生成收款二维码' : '请填写美团账单金额'}}</view>
@@ -71,23 +73,85 @@
       <view wx:if="{{item.comment}}" class="meituan-order-sub">整单备注：{{item.comment}}</view>
       <view wx:if="{{item.dishes.length}}" class="meituan-dishes">
         <view class="meituan-dishes-title">菜品明细（{{item.normalDishCount}}道<text wx:if="{{item.returnedDishCount}}">，退{{item.returnedDishCount}}</text>）</view>
-        <view wx:for="{{item.dishes}}" wx:for-item="dish" wx:key="idx" class="meituan-dish {{dish.isReturned ? 'meituan-dish--returned' : ''}}">
+        <view wx:for="{{item.dishes}}" wx:for-item="dish" wx:key="idx" class="meituan-dish {{dish.isReturned ? 'meituan-dish--returned' : ''}} {{giftedDishKeys[item.orderNo + ':' + dish.idx] ? 'meituan-dish--mini-gift' : ''}}">
           <view class="meituan-dish-main">
             <view class="meituan-dish-left">
               <text class="meituan-dish-name">{{dish.name}}</text>
               <text wx:if="{{dish.isGift}}" class="meituan-tag meituan-tag--gift">赠</text>
+              <text wx:if="{{giftedDishKeys[item.orderNo + ':' + dish.idx]}}" class="meituan-tag meituan-tag--mini-gift">已赠</text>
               <text wx:if="{{dish.isReturned}}" class="meituan-tag meituan-tag--ret">退</text>
               <text wx:if="{{dish.metaStr}}" class="meituan-dish-spec">{{dish.metaStr}}</text>
             </view>
             <view class="meituan-dish-right">
               <text class="meituan-dish-qty">{{dish.qtyStr}}</text>
               <text class="meituan-dish-price">{{dish.totalPriceStr}}</text>
-              <view wx:if="{{discountExpanded && !dish.isReturned && !dish.isGift && dish.totalPrice > 0}}" class="dish-gift-btn" data-name="{{dish.name}}" data-price="{{dish.totalPrice}}" catchtap="quickGiftDish">设为赠菜</view>
+              <view wx:if="{{item.orderNo === selectedMeituanOrderNo && !dish.isReturned && !dish.isGift && dish.totalPrice > 0}}" class="dish-gift-toggle {{giftedDishKeys[item.orderNo + ':' + dish.idx] ? 'dish-gift-toggle--active' : ''}}" data-order-no="{{item.orderNo}}" data-idx="{{dish.idx}}" data-name="{{dish.name}}" data-price="{{dish.totalPrice}}" catchtap="toggleDishGift">{{giftedDishKeys[item.orderNo + ':' + dish.idx] ? '已赠 ×' : '赠菜'}}</view>
             </view>
           </view>
           <view wx:if="{{dish.noteStr}}" class="meituan-dish-note">{{dish.noteStr}}</view>
         </view>
         <view wx:if="{{item.discountsStr}}" class="meituan-discounts">优惠明细：{{item.discountsStr}}</view>
+      </view>
+      <view wx:if="{{item.orderNo === selectedMeituanOrderNo}}" class="mt-discount-panel">
+        <view wx:if="{{discounts && discounts.length}}" class="mt-applied-box">
+          <view class="mt-applied-summary">原应收 ¥{{originalBill}} − 优惠 ¥{{discountTotalStr}} = 实收 ¥{{bill}}</view>
+          <view class="mt-applied-chips">
+            <view wx:for="{{discounts}}" wx:for-item="disc" wx:key="index" class="mt-applied-chip" data-index="{{index}}" bindtap="removeDiscount">
+              <text>{{disc.type}} -¥{{disc.amount}}{{disc.reason ? '（' + disc.reason + '）' : ''}}</text>
+              <text class="mt-applied-x">×</text>
+            </view>
+          </view>
+        </view>
+        <view class="mt-tool-bar">
+          <view class="mt-tool-btn {{activeOrderTool === 'rate' ? 'mt-tool-btn--active' : ''}}" data-tool="rate" bindtap="orderToolTap">打折</view>
+          <view class="mt-tool-btn {{activeOrderTool === 'manual' ? 'mt-tool-btn--active' : ''}}" data-tool="manual" bindtap="orderToolTap">减免</view>
+          <view class="mt-tool-btn {{activeOrderTool === 'oddment' ? 'mt-tool-btn--active' : ''}}" data-tool="oddment" bindtap="orderToolTap">抹零</view>
+          <view class="mt-tool-btn {{activeOrderTool === 'entertain' ? 'mt-tool-btn--active' : ''}}" data-tool="entertain" bindtap="orderToolTap">招待</view>
+          <view class="mt-tool-btn {{activeOrderTool === 'on_account' ? 'mt-tool-btn--active' : ''}}" data-tool="on_account" bindtap="orderToolTap">挂账</view>
+        </view>
+        <view wx:if="{{activeOrderTool === 'rate'}}" class="mt-tool-sub">
+          <view class="mt-quick-chips">
+            <view class="mt-quick-chip" data-rate="9" bindtap="applyQuickRate">9折</view>
+            <view class="mt-quick-chip" data-rate="8.8" bindtap="applyQuickRate">8.8折</view>
+            <view class="mt-quick-chip" data-rate="8.5" bindtap="applyQuickRate">8.5折</view>
+            <view class="mt-quick-chip" data-rate="8" bindtap="applyQuickRate">8折</view>
+          </view>
+          <view class="mt-tool-inputs">
+            <input class="mt-tool-input" type="digit" placeholder="自定义折扣(如8.5)" maxlength="5" value="{{rateInput}}" bindinput="rateInput"/>
+            <view class="mt-tool-confirm" bindtap="confirmCustomRate">确定</view>
+          </view>
+        </view>
+        <view wx:elif="{{activeOrderTool === 'manual'}}" class="mt-tool-sub">
+          <view class="mt-tool-inputs">
+            <input class="mt-tool-input mt-tool-input--amt" type="digit" placeholder="减免金额" maxlength="10" value="{{toolAmountInput}}" bindinput="toolAmountInput"/>
+            <input class="mt-tool-input" placeholder="原因（选填）" maxlength="100" value="{{toolReasonInput}}" bindinput="toolReasonInput"/>
+            <view class="mt-tool-confirm" bindtap="confirmManualDiscount">确定</view>
+          </view>
+        </view>
+        <view wx:elif="{{activeOrderTool === 'oddment'}}" class="mt-tool-sub">
+          <view wx:if="{{oddmentHints.length}}" class="mt-quick-chips">
+            <view wx:for="{{oddmentHints}}" wx:for-item="hint" wx:key="label" class="mt-quick-chip" data-amount="{{hint.amount}}" data-label="{{hint.label}}" bindtap="applyQuickOddment">{{hint.label}} -¥{{hint.amount}}</view>
+          </view>
+          <view class="mt-tool-inputs">
+            <input class="mt-tool-input" type="digit" placeholder="自定义抹零金额" maxlength="10" value="{{toolAmountInput}}" bindinput="toolAmountInput"/>
+            <view class="mt-tool-confirm" bindtap="confirmCustomOddment">确定</view>
+          </view>
+        </view>
+        <view wx:elif="{{activeOrderTool === 'entertain'}}" class="mt-tool-sub">
+          <view class="mt-tool-inputs">
+            <input class="mt-tool-input mt-tool-input--amt" type="digit" placeholder="招待金额" maxlength="10" value="{{toolAmountInput}}" bindinput="toolAmountInput"/>
+            <input class="mt-tool-input" placeholder="招待原因（选填）" maxlength="100" value="{{toolReasonInput}}" bindinput="toolReasonInput"/>
+            <view class="mt-tool-confirm" bindtap="confirmPartialEntertain">部分招待</view>
+          </view>
+          <view class="mt-full-entertain" bindtap="confirmFullEntertain">整单招待（实收变 ¥0）</view>
+        </view>
+        <view wx:elif="{{activeOrderTool === 'on_account'}}" class="mt-tool-sub">
+          <view class="mt-tool-inputs">
+            <input class="mt-tool-input" placeholder="挂账人姓名（选填）" maxlength="50" value="{{onAccountNameInput}}" bindinput="onAccountNameInput"/>
+            <input class="mt-tool-input" placeholder="挂账备注（选填）" maxlength="100" value="{{onAccountMemoInput}}" bindinput="onAccountMemoInput"/>
+            <view class="mt-tool-confirm" bindtap="confirmMarkOnAccount">{{onAccountBusy ? '处理中…' : '确认挂账'}}</view>
+          </view>
+        </view>
       </view>
     </view>
     <view wx:if="{{meituanLinkedOrders.length}}" class="meituan-linked-box">

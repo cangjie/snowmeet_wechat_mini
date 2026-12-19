@@ -5,11 +5,12 @@ function request(action, body, query) {
   return util.performWebRequest(url, body)
 }
 module.exports = {
-  create: (tables, allocationMode, billAmount, payChannel, meituanOrderNo, discounts) => {
+  create: (tables, allocationMode, billAmount, payChannel, meituanOrderNo, discounts, meituanReceivable) => {
     const body = { flowVersion: 2, tables, allocationMode, billAmount }
     if (payChannel && payChannel !== 'wechat') body.payChannel = payChannel
     if (meituanOrderNo) body.meituanOrderNo = meituanOrderNo
     if (Array.isArray(discounts) && discounts.length > 0) body.discounts = discounts
+    if (typeof meituanReceivable === 'number' && Number.isFinite(meituanReceivable)) body.meituanReceivable = meituanReceivable
     return request('Create', body)
   },
   scan: code => request('Scan', { code, flowVersion: 2 }),
@@ -18,6 +19,7 @@ module.exports = {
   tables: (id, tables, allocationMode) => request('SelectTables', { id, tables, independent: true, allocationMode }),
   setTestOrder: (id, isTest) => request('SetTestOrder', { id, isTest }),
   free: id => request('Free', { id }),
+  markOnAccount: (id, onAccountName, memo) => request('MarkOnAccount', { id, onAccountName, memo }),
   phone: (code, detail) => request('VerifyPhone', { code, encData: detail.encryptedData, iv: detail.iv }),
   submit: (code, totalAmount) => request('Submit', { code, totalAmount }),
   wechatPay: paymentId => util.performWebRequest(
