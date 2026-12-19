@@ -530,6 +530,9 @@ Page({
     try {
       await app.loginPromiseNew
       const view = await api.create(selectionOf(table.tableNo), 'first', Number(bill), this.data.payChannel, this._meituanOrderNo || undefined, serializeDiscounts(this.data.discounts), this._meituanReceivable)
+      // 选桌时会连着出两次码，前一次即使作废，建好的也是本页的单：先记下来，免得接着查美团时误报“已关联”
+      const current = this.data.tables[0]
+      if (view && view.orderId && current && current.tableNo === table.tableNo) this.setData({ preOrderId: view.orderId, preOrderCode: view.orderCode || '' })
       if (version !== this._version) return
       this._id = view.id
       const url = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
