@@ -237,3 +237,30 @@ test('关联的是别人的订单，或本页订单已付款：照常弹窗', as
     assert.equal(modals[0].title, '该桌已关联小程序订单')
   }
 })
+
+test('打折跳过酒水饮料咖啡特调：按可打折的菜算，赠掉和退掉的不重复扣', async () => {
+  const order = { ...unpaid('0003', 200), dishes: [
+    { name: '朝日听', count: 1, totalPrice: 30, categoryName: '酒水', noRateDiscount: true },
+    { name: '豆腐牛腩', count: 1, totalPrice: 120, categoryName: '炒菜' },
+    { name: '可乐', count: 1, totalPrice: 10, categoryName: '饮料', noRateDiscount: true },
+    { name: '脆皮茄子', count: 1, totalPrice: 40, categoryName: '炒菜' },
+    { name: '拿铁', count: 1, totalPrice: 25, categoryName: '咖啡', noRateDiscount: true, isReturned: true }] }
+  const { page, select } = staffPage({ '卡2': [order] })
+  await select('卡', 2)
+  assert.deepEqual(page.data.meituanOrders[0].dishes.map(d => [d.idx, d.name, d.categoryHead || '']),
+    [[0, '朝日听', '酒水'], [1, '豆腐牛腩', '炒菜'], [3, '脆皮茄子', ''], [2, '可乐', '饮料'], [4, '拿铁', '咖啡']])
+  await page.applyQuickRate(tap({ rate: 8 })); await settle()
+  assert.equal(page.data.bill, '168')
+  await page.toggleDishGift(tap({ orderNo: '0003', idx: 0, name: '朝日听', price: 30 })); await settle()
+  await page.applyQuickRate(tap({ rate: 8 })); await settle()
+  assert.equal(page.data.bill, '138')
+})
+
+test('全是不打折的分类时提示，不改金额', async () => {
+  const { page, select } = staffPage({ '卡2': [{ ...unpaid('0003', 30), dishes: [{ name: '朝日听', totalPrice: 30, categoryName: '酒水', noRateDiscount: true }] }] })
+  await select('卡', 2)
+  const toasts = []; global.wx.showToast = x => toasts.push(x.title)
+  await page.applyQuickRate(tap({ rate: 8 })); await settle()
+  assert.equal(page.data.bill, '30')
+  assert.match(toasts[0], /没有可打折的菜品/)
+})

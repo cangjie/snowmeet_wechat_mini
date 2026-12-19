@@ -3,6 +3,7 @@ const data = require('../../../utils/data.js')
 const util = require('../../../utils/util.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
 const localQrImage = require('../../../utils/local_qr_image.js')
+const discountPanel = require('./discounts.js')
 
 const emptyVoucherPopup = { show: false, lineId: 0, lineStr: '', code: '', name: '', holderName: '', holderCellTail: '', expireStr: '', memo: '', busy: false }
 function dateTimeStr(value) {
@@ -14,7 +15,8 @@ function holderText(row) {
 }
 
 Page({
-  data: { vouchers: null, voucherPopup: emptyVoucherPopup, voucherScanning: false, order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, meituanByLine: {}, meituanUnassigned: [], swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], oaConfirmBusy: false, oaConfirmPopup: { show: false, qrUrl: '', code: '' }, refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
+  ...discountPanel.methods(data, app),
+  data: { ...discountPanel.initialData(), vouchers: null, voucherPopup: emptyVoucherPopup, voucherScanning: false, order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, meituanByLine: {}, meituanUnassigned: [], swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], oaConfirmBusy: false, oaConfirmPopup: { show: false, qrUrl: '', code: '' }, refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
   // 「营业 / 测试订单」开关改成功后，只改页面上的标记（不整页重载，免得丢掉编辑中的内容）
   onOrderTestChanged(e) { this.setData({ 'order.is_test': e.detail.isTest }) },
 
@@ -63,8 +65,9 @@ Page({
           const lineSummary = restaurantOrder.lineSummary(restaurantLines, order)
           this.setData({ restaurantLines, lineGroups, lineSummary,
             linesLoaded: true, swipeLineId: null, swipeOffset: 0, swipeDragging: false })
-          if (data.getRestaurantMeituanOrdersPromise) await this.loadMeituanOrders(restaurantLines)
-        } catch (err) { this.setData({ linesLoaded: false, meituanByLine: {}, meituanUnassigned: [] }); wx.showToast({ title: '餐饮明细加载失败', icon: 'none' }) }
+          const meituanOrders = data.getRestaurantMeituanOrdersPromise ? await this.loadMeituanOrders(restaurantLines) : []
+          this.initDiscounts(restaurantLines, meituanOrders)
+        } catch (err) { this.setData({ linesLoaded: false, meituanByLine: {}, meituanUnassigned: [], discountLineId: 0 }); wx.showToast({ title: '餐饮明细加载失败', icon: 'none' }) }
       } else if (data.getRestaurantMeituanOrdersPromise) {
         await this.loadMeituanOrders([])
       }
@@ -84,7 +87,8 @@ Page({
         else meituanUnassigned.push(mt)
       }
       this.setData({ meituanByLine, meituanUnassigned })
-    } catch (_) { this.setData({ meituanByLine: {}, meituanUnassigned: [] }) }
+      return list
+    } catch (_) { this.setData({ meituanByLine: {}, meituanUnassigned: [] }); return [] }
   },
   async loadVouchers() {
     try { this.applyVouchers(await data.getRestaurantVouchersPromise(this._orderId, app.globalData.sessionKey)) }

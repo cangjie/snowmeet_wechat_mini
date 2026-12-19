@@ -170,6 +170,13 @@ function formatCount(count) {
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100)
 }
 
+// 同分类的菜排在一起（分类按首次出现的顺序），每组第一道带 categoryHead；idx 不变，赠菜靠它认菜。整单都没有分类时不显示组名
+function groupByCategory(dishes) {
+  if (!dishes.some(d => d.category)) return dishes
+  const groups = new Map()
+  dishes.forEach(d => { const k = d.category || '未分类'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d) })
+  return [...groups].flatMap(([name, list]) => list.map((d, i) => i ? d : Object.assign({}, d, { categoryHead: name })))
+}
 function formatMeituanOrder(item) {
   if (!item) return null
   const amount = Number(item.amount) || 0
@@ -178,7 +185,7 @@ function formatMeituanOrder(item) {
   const payed = Number(item.payed) || 0
   const diff = Number(item.amountDiff) || 0
   const hasDiff = Math.abs(diff) > 0.005
-  const dishes = (item.dishes || []).map((d, idx) => {
+  const dishes = groupByCategory((item.dishes || []).map((d, idx) => {
     const unitPrice = Number(d.unitPrice) || 0
     const totalPrice = Number(d.totalPrice) || 0
     const countStr = formatCount(d.count)
@@ -192,9 +199,11 @@ function formatMeituanOrder(item) {
       totalPriceStr: util.showAmount(totalPrice),
       isGift: !!d.isGift,
       isReturned: !!d.isReturned,
+      category: d.categoryName || '',
+      noRateDiscount: !!d.noRateDiscount,
       noteStr: [d.reason ? '退菜：' + d.reason : '', d.comment || ''].filter(Boolean).join('；')
     }
-  })
+  }))
   const discountsStr = (item.discounts || [])
     .filter(d => d && Number(d.amount))
     .map(d => (d.name || '优惠') + ' -' + util.showAmount(Number(d.amount)))

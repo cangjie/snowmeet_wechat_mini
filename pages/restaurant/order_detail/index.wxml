@@ -1,3 +1,4 @@
+<import src="../discount_panel.wxml"/>
 <view class="page-root">
   <view wx:if="{{order}}" class="card">
     <view class="card-heading"><text>订单信息</text></view>
@@ -96,17 +97,20 @@
               <view wx:if="{{mt.comment}}" class="meituan-meta">整单备注：{{mt.comment}}</view>
               <view wx:if="{{mt.dishes.length}}" class="meituan-dishes">
                 <view class="meituan-dishes-title">菜品明细（{{mt.normalDishCount}}道<text wx:if="{{mt.returnedDishCount}}">，退{{mt.returnedDishCount}}</text>）</view>
-                <view wx:for="{{mt.dishes}}" wx:for-item="dish" wx:key="idx" class="meituan-dish {{dish.isReturned ? 'meituan-dish--returned' : ''}}">
+                <view wx:for="{{mt.dishes}}" wx:for-item="dish" wx:key="idx" class="meituan-dish {{dish.isReturned ? 'meituan-dish--returned' : ''}} {{giftedDishKeys[mt.orderNo + ':' + dish.idx] ? 'meituan-dish--mini-gift' : ''}}">
+                  <view wx:if="{{dish.categoryHead}}" class="meituan-dish-category">{{dish.categoryHead}}<text wx:if="{{dish.noRateDiscount}}" class="meituan-dish-norate">不打折</text></view>
                   <view class="meituan-dish-main">
                     <view class="meituan-dish-left">
                       <text class="meituan-dish-name">{{dish.name}}</text>
                       <text wx:if="{{dish.isGift}}" class="meituan-tag meituan-tag--gift">赠</text>
+                      <text wx:if="{{giftedDishKeys[mt.orderNo + ':' + dish.idx]}}" class="meituan-tag meituan-tag--mini-gift">已赠</text>
                       <text wx:if="{{dish.isReturned}}" class="meituan-tag meituan-tag--ret">退</text>
                       <text wx:if="{{dish.metaStr}}" class="meituan-dish-spec">{{dish.metaStr}}</text>
                     </view>
                     <view class="meituan-dish-right">
                       <text class="meituan-dish-qty">{{dish.qtyStr}}</text>
                       <text class="meituan-dish-price">{{dish.totalPriceStr}}</text>
+                      <view wx:if="{{line.id === discountLineId && !dish.isReturned && !dish.isGift && dish.totalPrice > 0}}" class="dish-gift-toggle {{giftedDishKeys[mt.orderNo + ':' + dish.idx] ? 'dish-gift-toggle--active' : ''}}" data-order-no="{{mt.orderNo}}" data-idx="{{dish.idx}}" data-name="{{dish.name}}" data-price="{{dish.totalPrice}}" catchtap="toggleDishGift">{{giftedDishKeys[mt.orderNo + ':' + dish.idx] ? '已赠 ×' : '赠菜'}}</view>
                     </view>
                   </view>
                   <view wx:if="{{dish.noteStr}}" class="meituan-dish-note">{{dish.noteStr}}</view>
@@ -114,6 +118,7 @@
                 <view wx:if="{{mt.discountsStr}}" class="meituan-discounts">优惠明细：{{mt.discountsStr}}</view>
               </view>
             </view>
+            <template wx:if="{{line.id === discountLineId}}" is="discountPanel" data="{{discounts, originalBill, discountTotalStr, bill, activeOrderTool, rateInput, toolAmountInput, toolReasonInput, oddmentHints, onAccountNameInput, onAccountMemoInput, onAccountBusy}}"/>
           </view>
         </view>
       </view>
@@ -137,6 +142,7 @@
           <view wx:if="{{mt.dishes.length}}" class="meituan-dishes">
             <view class="meituan-dishes-title">菜品明细（{{mt.normalDishCount}}道<text wx:if="{{mt.returnedDishCount}}">，退{{mt.returnedDishCount}}</text>）</view>
             <view wx:for="{{mt.dishes}}" wx:for-item="dish" wx:key="idx" class="meituan-dish {{dish.isReturned ? 'meituan-dish--returned' : ''}}">
+              <view wx:if="{{dish.categoryHead}}" class="meituan-dish-category">{{dish.categoryHead}}<text wx:if="{{dish.noRateDiscount}}" class="meituan-dish-norate">不打折</text></view>
               <view class="meituan-dish-main">
                 <view class="meituan-dish-left">
                   <text class="meituan-dish-name">{{dish.name}}</text>

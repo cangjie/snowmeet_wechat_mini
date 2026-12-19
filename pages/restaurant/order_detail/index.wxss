@@ -1,3 +1,4 @@
+@import '../discount_panel.wxss';
 .page-root { min-height: 100vh; background: #f8f9ff; padding: 24rpx; box-sizing: border-box; }
 .card { background: #fff; border: 1rpx solid #c7d0dc; border-radius: 18rpx; padding: 24rpx; }
 .card-heading { display: flex; align-items: center; justify-content: space-between; font-size: 32rpx; font-weight: 600; color: #15243b; margin-bottom: 16rpx; }

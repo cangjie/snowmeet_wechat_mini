@@ -1,0 +1,66 @@
+<!-- 赠菜以外的优惠操作（打折 / 减免 / 抹零 / 招待 / 挂账），自助收款页和订单详情页共用；事件处理函数由页面提供 -->
+<template name="discountPanel">
+  <view class="mt-discount-panel">
+    <view wx:if="{{discounts && discounts.length}}" class="mt-applied-box">
+      <view class="mt-applied-summary">原应收 ¥{{originalBill}} − 优惠 ¥{{discountTotalStr}} = 实收 ¥{{bill}}</view>
+      <view class="mt-applied-chips">
+        <view wx:for="{{discounts}}" wx:for-item="disc" wx:key="index" class="mt-applied-chip" data-index="{{index}}" bindtap="removeDiscount">
+          <text>{{disc.type}} -¥{{disc.amount}}{{disc.reason ? '（' + disc.reason + '）' : ''}}</text>
+          <text class="mt-applied-x">×</text>
+        </view>
+      </view>
+    </view>
+    <view class="mt-tool-bar">
+      <view class="mt-tool-btn {{activeOrderTool === 'rate' ? 'mt-tool-btn--active' : ''}}" data-tool="rate" bindtap="orderToolTap">打折</view>
+      <view class="mt-tool-btn {{activeOrderTool === 'manual' ? 'mt-tool-btn--active' : ''}}" data-tool="manual" bindtap="orderToolTap">减免</view>
+      <view class="mt-tool-btn {{activeOrderTool === 'oddment' ? 'mt-tool-btn--active' : ''}}" data-tool="oddment" bindtap="orderToolTap">抹零</view>
+      <view class="mt-tool-btn {{activeOrderTool === 'entertain' ? 'mt-tool-btn--active' : ''}}" data-tool="entertain" bindtap="orderToolTap">招待</view>
+      <view class="mt-tool-btn {{activeOrderTool === 'on_account' ? 'mt-tool-btn--active' : ''}}" data-tool="on_account" bindtap="orderToolTap">挂账</view>
+    </view>
+    <view wx:if="{{activeOrderTool === 'rate'}}" class="mt-tool-sub">
+      <view class="mt-quick-chips">
+        <view class="mt-quick-chip" data-rate="9" bindtap="applyQuickRate">9折</view>
+        <view class="mt-quick-chip" data-rate="8.8" bindtap="applyQuickRate">8.8折</view>
+        <view class="mt-quick-chip" data-rate="8.5" bindtap="applyQuickRate">8.5折</view>
+        <view class="mt-quick-chip" data-rate="8" bindtap="applyQuickRate">8折</view>
+      </view>
+      <view class="mt-tool-inputs">
+        <input class="mt-tool-input" type="digit" placeholder="自定义折扣(如8.5)" maxlength="5" value="{{rateInput}}" bindinput="rateInput"/>
+        <view class="mt-tool-confirm" bindtap="confirmCustomRate">确定</view>
+      </view>
+      <view class="auto-bill-note">酒水、饮料、咖啡、特调饮品不参与打折</view>
+    </view>
+    <view wx:elif="{{activeOrderTool === 'manual'}}" class="mt-tool-sub">
+      <view class="mt-tool-inputs">
+        <input class="mt-tool-input mt-tool-input--amt" type="digit" placeholder="减免金额" maxlength="10" value="{{toolAmountInput}}" bindinput="toolAmountInput"/>
+        <input class="mt-tool-input" placeholder="原因（选填）" maxlength="100" value="{{toolReasonInput}}" bindinput="toolReasonInput"/>
+        <view class="mt-tool-confirm" bindtap="confirmManualDiscount">确定</view>
+      </view>
+    </view>
+    <view wx:elif="{{activeOrderTool === 'oddment'}}" class="mt-tool-sub">
+      <view wx:if="{{oddmentHints.length}}" class="mt-quick-chips">
+        <view wx:for="{{oddmentHints}}" wx:for-item="hint" wx:key="label" class="mt-quick-chip" data-amount="{{hint.amount}}" data-label="{{hint.label}}" bindtap="applyQuickOddment">{{hint.label}} -¥{{hint.amount}}</view>
+      </view>
+      <view class="mt-tool-inputs">
+        <input class="mt-tool-input" type="digit" placeholder="自定义抹零金额" maxlength="10" value="{{toolAmountInput}}" bindinput="toolAmountInput"/>
+        <view class="mt-tool-confirm" bindtap="confirmCustomOddment">确定</view>
+      </view>
+    </view>
+    <view wx:elif="{{activeOrderTool === 'entertain'}}" class="mt-tool-sub">
+      <view class="mt-tool-inputs">
+        <input class="mt-tool-input mt-tool-input--amt" type="digit" placeholder="招待金额" maxlength="10" value="{{toolAmountInput}}" bindinput="toolAmountInput"/>
+        <input class="mt-tool-input" placeholder="招待原因（选填）" maxlength="100" value="{{toolReasonInput}}" bindinput="toolReasonInput"/>
+        <view class="mt-tool-confirm" bindtap="confirmPartialEntertain">部分招待</view>
+      </view>
+      <view class="mt-full-entertain" bindtap="confirmFullEntertain">整单招待（实收变 ¥0）</view>
+    </view>
+    <view wx:elif="{{activeOrderTool === 'on_account'}}" class="mt-tool-sub">
+      <view class="mt-tool-inputs">
+        <input class="mt-tool-input" placeholder="挂账人姓名（选填）" maxlength="50" value="{{onAccountNameInput}}" bindinput="onAccountNameInput"/>
+        <input class="mt-tool-input" placeholder="挂账备注（选填）" maxlength="100" value="{{onAccountMemoInput}}" bindinput="onAccountMemoInput"/>
+        <view class="mt-tool-confirm" bindtap="confirmMarkOnAccount">{{onAccountBusy ? '处理中…' : '确认挂账'}}</view>
+      </view>
+      <view class="auto-bill-note">无需顾客确认；转挂账后可在订单详情出示收款码让顾客支付平账</view>
+    </view>
+  </view>
+</template>

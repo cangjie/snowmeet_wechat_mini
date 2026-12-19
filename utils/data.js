@@ -1080,6 +1080,15 @@ const deleteRestaurantLinePromise = function (orderId, lineId, sessionKey, expec
   const url = app.globalData.requestPrefix + 'RestaurantOrder/DeleteLine/' + orderId + '/' + lineId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
   return util.performWebRequest(url, expected)
 }
+// 订单详情页改优惠：discounts 是改完后的完整列表，expectedAmount 是页面上这条明细当前的金额
+const setRestaurantDiscountsPromise = function (orderId, lineId, expectedAmount, discounts, sessionKey) {
+  const url = app.globalData.requestPrefix + 'RestaurantOrder/SetDiscounts/' + orderId + '/' + lineId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
+  return util.performWebRequest(url, { expectedAmount, discounts })
+}
+const markRestaurantOrderOnAccountPromise = function (orderId, onAccountName, memo, sessionKey) {
+  const url = app.globalData.requestPrefix + 'RestaurantSelfPay/MarkOrderOnAccount?sessionKey=' + encodeURIComponent(sessionKey || '')
+  return util.performWebRequest(url, { orderId, onAccountName, memo })
+}
 const updateRentItemPromise = function(rentItem, scene, sessionKey){
   var updateUrl = app.globalData.requestPrefix + 'Rent/UpdateRentItemByStaff?scene=' + encodeURIComponent(scene) + '&sessionKey=' + sessionKey
   return util.performWebRequest(updateUrl, rentItem)
@@ -2392,6 +2401,8 @@ module.exports = {
   redeemRestaurantVoucherPromise,
   revokeRestaurantVoucherPromise,
   deleteRestaurantLinePromise,
+  setRestaurantDiscountsPromise,
+  markRestaurantOrderOnAccountPromise,
   updateRentalPromise,
   updateRentalGuarantyPromise,
   updateCarePromise,

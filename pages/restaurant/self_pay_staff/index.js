@@ -5,33 +5,14 @@ const shortfall = require('../self_pay_shortfall.js')
 const localQrImage = require('../../../utils/local_qr_image.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
 const selectionOf = tableNo => [{ tableNo, amount: null }]
+const { round2, oddmentHints: computeOddmentHints, giftedKeys: buildGiftedDishKeys, serialize: serializeDiscounts, rate: applyRate } = require('../discount_tools.js')
 const normalizeTableNo = s => String(s || '').trim().replace(/[\s【】\[\]()（）]/g, '')
-const round2 = n => Math.round(Number(n) * 100) / 100
-function buildGiftedDishKeys(discounts) {
-  const map = {}
-  for (const d of (discounts || [])) {
-    if (d && typeof d._key === 'string' && d._key.startsWith('dish:')) map[d._key.slice(5)] = true
-  }
-  return map
-}
-function serializeDiscounts(discounts) {
-  return (discounts || []).map(d => ({ type: d.type, amount: d.amount, reason: d.reason || '' }))
-}
 // 出码即建单，本页刚生成、还没付款的订单再查时会归到“已关联”。它就是屏幕上这个码，放回可匹配列表最前面，
 // 否则刷新或看完明细返回会清掉金额和二维码。优惠以页面上的为准，不从后端恢复。
 function keepOwnOrder(orders, linkedOrders, ownOrderId) {
   const own = ownOrderId ? linkedOrders.find(o => o.orderId === ownOrderId && o.isPreCreatedUnpaid) : null
   if (!own) return { orders, linkedOrders }
   return { orders: [{ ...own, miniDiscounts: [] }, ...orders], linkedOrders: linkedOrders.filter(o => o !== own) }
-}
-function computeOddmentHints(baseAmount) {
-  const cents = Math.round(Math.max(0, Number(baseAmount) || 0) * 100)
-  const hints = []
-  const frac = cents % 100
-  if (frac > 0) hints.push({ label: '抹角分', amount: frac / 100 })
-  const ones = cents % 1000
-  if (ones > 0 && ones !== frac && baseAmount >= 10) hints.push({ label: '抹个位', amount: ones / 100 })
-  return hints
 }
 Page({
   // 本页只选一桌（data.tables 最多一项），桌号和应付金额都有了立即出码；一单多桌在扫码后的页面加。
@@ -182,20 +163,14 @@ Page({
     this._applyRate(Number(this.data.rateInput))
   },
   _applyRate(rate) {
-    if (!Number.isFinite(rate) || rate <= 0 || rate >= 10) {
-      wx.showToast({ title: '请输入 0~10 之间的折扣，如 8.5', icon: 'none' })
-      return
-    }
     const base = this.data.originalBill !== '' ? Number(this.data.originalBill) : Number(this.data.bill || 0)
-    const otherSum = (this.data.discounts || []).filter(d => d && d._key !== 'rate' && d._key !== 'oddment').reduce((s, d) => s + Number(d.amount || 0), 0)
-    const baseBeforeRate = Math.max(0, round2(base - otherSum))
-    const discountAmt = round2(baseBeforeRate * (1 - rate / 10))
-    if (discountAmt <= 0) {
-      wx.showToast({ title: '当前无可打折金额', icon: 'none' })
+    const matched = (this.data.meituanOrders || []).filter(o => o.orderNo === this.data.selectedMeituanOrderNo)
+    let next
+    try { next = applyRate(this.data.discounts, base, rate, matched) } catch (err) {
+      if (typeof err !== 'string') throw err
+      wx.showToast({ title: err, icon: 'none' })
       return
     }
-    const next = (this.data.discounts || []).filter(d => !d || d._key !== 'rate')
-      .concat([{ type: '餐饮减免', amount: discountAmt, reason: `${rate}折`, _key: 'rate' }])
     this._applyDiscounts(next)
   },
   confirmManualDiscount() {
