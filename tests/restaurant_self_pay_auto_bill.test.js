@@ -17,7 +17,7 @@ function unpaid(orderNo, receivable, tableNo = '卡2') {
 }
 
 // byTable: 桌号 → 美团未结账单数组或 { orders, linkedOrders, recentLinkedOrder }
-function staffPage(byTable) {
+function staffPage(byTable, preOrder = null) {
   const created = [], unpaidCalls = [], modals = [], navigated = []
   global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { requestPrefix: 'https://example.test/api/' } })
   global.wx = {
@@ -29,7 +29,7 @@ function staffPage(byTable) {
   const fake = {
     create: async (tables, mode, billAmount, payChannel, meituanOrderNo) => {
       created.push([tables[0].tableNo, billAmount, meituanOrderNo || ''])
-      return { id: 100 + created.length, qrText: 'q' + created.length }
+      return Object.assign({ id: 100 + created.length, qrText: 'q' + created.length }, preOrder)
     },
     staff: async () => ({ stage: 'waiting_scan' }),
     meituanUnpaid: async (tableNo, refresh) => {
@@ -134,7 +134,7 @@ test('该桌只有已关联过小程序的美团单时弹窗询问是否跳转�
   const { modals, navigated, select } = staffPage({ '卡3': { orders: [], linkedOrders: [linked] } })
   await select('卡', 3)
   assert.equal(modals.length, 1)
-  assert.equal(modals[0].title, '该桌未匹配到新的美团订单')
+  assert.equal(modals[0].title, '该桌已关联小程序订单')
   assert.match(modals[0].content, /QJ_CY_261218_00001/)
   modals[0].success({ confirm: true })
   assert.deepEqual(navigated, ['/pages/restaurant/order_detail/index?id=456'])
@@ -151,4 +151,89 @@ test('换到另一张有未结账单的桌：填新桌的应收', async () => {
 test('出码页在账单金额下显示自动填入的提示', () => {
   const wxml = fs.readFileSync(path.join(__dirname, '../pages/restaurant/self_pay_staff/index.wxml'), 'utf8')
   assert.match(wxml, /autoBillNote/)
+})
+
+// 新版后端：出码即建单并关联，再查时本页刚建的单会出现在 linkedOrders 里
+function ownOrderPage() {
+  const state = { linked: false, receivable: 135, orderId: 456, extra: [], paid: false }
+  const own = { orderId: 456, orderCode: 'QJ_CY_261219_00004' }
+  const ctx = staffPage({ '卡2': () => {
+    const o = unpaid('0003', state.receivable)
+    if (!state.linked) return [o]
+    return { orders: state.extra, linkedOrders: [{ ...o, ...own, orderId: state.orderId, isPreCreatedUnpaid: !state.paid }] }
+  } }, own)
+  return { ...ctx, state }
+}
+
+test('本页刚生成的订单：刷新后保留金额和二维码，不弹窗', async () => {
+  const { page, created, modals, select, state } = ownOrderPage()
+  await select('卡', 2)
+  const qr = page.data.qr
+  assert.ok(qr)
+  state.linked = true
+  await page.refreshMeituan(); await settle()
+  assert.equal(page.data.bill, '135')
+  assert.equal(page.data.qr, qr)
+  assert.equal(page.data.selectedMeituanOrderNo, '0003')
+  assert.equal(page.data.meituanOrders.length, 1)
+  assert.equal(page.data.meituanLinkedOrders.length, 0)
+  assert.equal(created.length, 1)
+  assert.equal(modals.length, 0)
+})
+
+test('本页刚生成的订单：看完明细返回，二维码和金额还在', async () => {
+  const { page, created, modals, select, state } = ownOrderPage()
+  await select('卡', 2)
+  const qr = page.data.qr
+  state.linked = true
+  page.onHide(); page.onShow(); await settle(); await settle()
+  assert.equal(page.data.bill, '135')
+  assert.equal(page.data.qr, qr)
+  assert.equal(created.length, 1)
+  assert.equal(modals.length, 0)
+})
+
+test('本页刚生成的订单打过折：刷新后优惠和应付金额不变', async () => {
+  const { page, created, select, state } = ownOrderPage()
+  await select('卡', 2)
+  await page.applyQuickRate(tap({ rate: 8 })); await settle(); await settle()
+  assert.equal(page.data.bill, '108')
+  state.linked = true
+  const n = created.length
+  await page.refreshMeituan(); await settle()
+  assert.equal(page.data.bill, '108')
+  assert.equal(page.data.discounts.length, 1)
+  assert.equal(created.length, n)
+})
+
+test('本页刚生成的订单，美团又加了菜：刷新后按新应收重新出码', async () => {
+  const { page, created, modals, select, state } = ownOrderPage()
+  await select('卡', 2)
+  state.linked = true; state.receivable = 173
+  await page.refreshMeituan(); await settle()
+  assert.equal(page.data.bill, '173')
+  assert.deepEqual(created, [['卡2', 135, '0003'], ['卡2', 173, '0003']])
+  assert.equal(modals.length, 0)
+})
+
+test('同桌又来一张新的美团单：仍以本页已出码的那张为准', async () => {
+  const { page, created, select, state } = ownOrderPage()
+  await select('卡', 2)
+  state.linked = true; state.extra = [unpaid('0010', 50)]
+  await page.refreshMeituan(); await settle()
+  assert.equal(page.data.selectedMeituanOrderNo, '0003')
+  assert.equal(page.data.bill, '135')
+  assert.equal(page.data.meituanOrders.length, 2)
+  assert.equal(created.length, 1)
+})
+
+test('关联的是别人的订单，或本页订单已付款：照常弹窗', async () => {
+  for (const change of [{ orderId: 789 }, { paid: true }]) {
+    const { page, modals, select, state } = ownOrderPage()
+    await select('卡', 2)
+    Object.assign(state, { linked: true }, change)
+    await page.refreshMeituan(); await settle()
+    assert.equal(modals.length, 1)
+    assert.equal(modals[0].title, '该桌已关联小程序订单')
+  }
 })

@@ -17,6 +17,13 @@ function buildGiftedDishKeys(discounts) {
 function serializeDiscounts(discounts) {
   return (discounts || []).map(d => ({ type: d.type, amount: d.amount, reason: d.reason || '' }))
 }
+// 出码即建单，本页刚生成、还没付款的订单再查时会归到“已关联”。它就是屏幕上这个码，放回可匹配列表最前面，
+// 否则刷新或看完明细返回会清掉金额和二维码。优惠以页面上的为准，不从后端恢复。
+function keepOwnOrder(orders, linkedOrders, ownOrderId) {
+  const own = ownOrderId ? linkedOrders.find(o => o.orderId === ownOrderId && o.isPreCreatedUnpaid) : null
+  if (!own) return { orders, linkedOrders }
+  return { orders: [{ ...own, miniDiscounts: [] }, ...orders], linkedOrders: linkedOrders.filter(o => o !== own) }
+}
 function computeOddmentHints(baseAmount) {
   const cents = Math.round(Math.max(0, Number(baseAmount) || 0) * 100)
   const hints = []
@@ -27,8 +34,8 @@ function computeOddmentHints(baseAmount) {
   return hints
 }
 Page({
-  // 本页只选一桌（data.tables 最多一项），桌号和账单金额都有了立即出码；一单多桌在扫码后的页面加。
-  // bill 是美团账单金额，只做记录、不参与收款；issued 是当前这个码记下的金额，空串表示没有码
+  // 本页只选一桌（data.tables 最多一项），桌号和应付金额都有了立即出码；一单多桌在扫码后的页面加。
+  // bill 是顾客应付金额（美团应收减去优惠，店员可改）；issued 是当前这个码记下的金额，空串表示没有码
   // 选好桌号后自动填入这桌美团未结账单的应收（_autoBill 记着自动填的值，店员自己填过、改过就不再覆盖），autoBillNote 是提示
   data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, rateInput: '', toolAmountInput: '', toolReasonInput: '', oddmentHints: [], preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
   ...picker.methods,
@@ -241,6 +248,7 @@ Page({
     this.setData({ onAccountBusy: true })
     try {
       const res = await api.markOnAccount(this._id, (this.data.onAccountNameInput || '').trim(), (this.data.onAccountMemoInput || '').trim())
+      this._unpaidAllCache = null
       this.stop()
       wx.showToast({ title: '已转为挂账', icon: 'success' })
       if (res && res.orderId && typeof wx.navigateTo === 'function') {
@@ -319,7 +327,7 @@ Page({
       try {
         const view = await api.staff(id)
         if (view.stage !== 'waiting_scan' && view.stage !== 'expired') {
-          wx.showToast({ title: previous.tableNo === tableNo ? '顾客已扫旧码，账单金额没改成' : '顾客已扫旧码，要换桌请在下一页改', icon: 'none' })
+          wx.showToast({ title: previous.tableNo === tableNo ? '顾客已扫旧码，应付金额没改成' : '顾客已扫旧码，要换桌请在下一页改', icon: 'none' })
           return this.leave(id, previous.tableNo, view)
         }
       } catch (_) {}
@@ -361,7 +369,7 @@ Page({
       const norm = normalizeTableNo(tableNo)
       const cachedOrders = this._unpaidAllCache.orders.filter(o => normalizeTableNo(o.tableNo) === norm)
       const cachedLinked = this._unpaidAllCache.linkedOrders.filter(o => normalizeTableNo(o.tableNo) === norm)
-      if (cachedOrders.length > 0 || cachedLinked.length > 0) {
+      if (cachedOrders.length > 0) {
         usedCache = true
         this.setData({
           meituanOrders: cachedOrders,
@@ -380,8 +388,10 @@ Page({
       await app.loginPromiseNew
       const res = await api.meituanUnpaid(tableNo, !!refresh)
       if (reqId !== this._meituanReqId) return
-      const orders = ((res && res.orders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
-      const linkedOrders = ((res && res.linkedOrders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
+      const { orders, linkedOrders } = keepOwnOrder(
+        ((res && res.orders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean),
+        ((res && res.linkedOrders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean),
+        this.data.preOrderId)
       const recentLinkedOrder = res && res.recentLinkedOrder ? restaurantOrder.formatMeituanOrder(res.recentLinkedOrder) : null
       const meituanMeta = {
         collectorOnline: !res || res.collectorOnline !== false,
@@ -450,9 +460,9 @@ Page({
         ? `桌号【${tableNo}】的美团未结账单（${target.orderNo}，应收 ¥${target.receivableStr}）已关联到小程序订单 ${codeText}，可能美团尚未点结账。\n是否跳转到该订单明细查看？`
         : `桌号【${tableNo}】当前未匹配到新的美团未结账单；该桌最近已关联订单 ${codeText}（美团单 ${target.orderNo}，${target.statusName}，应收 ¥${target.receivableStr}）。\n是否跳转到该订单明细查看？`
       wx.showModal({
-        title: '该桌未匹配到新的美团订单',
+        title: linked ? '该桌已关联小程序订单' : '该桌未匹配到新的美团订单',
         content,
-        confirmText: '查看明细',
+        confirmText: linked ? '确定' : '查看明细',
         cancelText: '取消',
         success: res => {
           if (res && res.confirm && typeof wx.navigateTo === 'function') {
@@ -465,7 +475,7 @@ Page({
     if (typeof wx.showModal === 'function') {
       wx.showModal({
         title: '未匹配到美团订单',
-        content: `桌号【${tableNo}】当前未找到可匹配的美团未结账单（可能美团尚未开单或尚未同步）。可先刷新重试，或手动填写账单金额继续收款。`,
+        content: `桌号【${tableNo}】当前未找到可匹配的美团未结账单（可能美团尚未开单或尚未同步）。可先刷新重试，或手动填写应付金额继续收款。`,
         confirmText: '刷新重试',
         cancelText: '手动填金额',
         success: res => {
@@ -528,6 +538,7 @@ Page({
       const msg = this.data.payChannel === 'alipay'
         ? '请顾客用支付宝扫码，支付成功后自动打开订单详情'
         : '请顾客用微信扫码，支付成功后自动打开订单详情'
+      if (view && view.orderId) this._unpaidAllCache = null
       this.setData({ qr, loading: false, message: msg, preOrderId: view.orderId || null, preOrderCode: view.orderCode || '' })
       this._timer = setInterval(() => this.poll(version), 1500)
     } catch (_) { if (version === this._version) this.setData({ loading: false, message: '出码失败，请重新生成' }) }
