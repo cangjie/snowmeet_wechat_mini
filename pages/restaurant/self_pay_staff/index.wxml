@@ -57,7 +57,7 @@
     <view wx:if="{{meituanLinkedOrders.length}}" class="meituan-linked-box">
       <view class="meituan-linked-title">该桌已关联小程序的美团未结账单</view>
       <view wx:for="{{meituanLinkedOrders}}" wx:key="orderNo" class="meituan-linked-row">
-        <view class="meituan-linked-info">美团 {{item.orderNo}} · ¥{{item.receivableStr}} → {{item.orderCode || ('#' + item.orderId)}}</view>
+        <view class="meituan-linked-info">美团 {{item.orderNo}} · {{item.receivableStr}} → {{item.orderCode || ('#' + item.orderId)}}{{item.orderState ? '（' + item.orderState + '）' : ''}}</view>
         <view class="meituan-linked-btn" data-order-id="{{item.orderId}}" bindtap="openLinkedOrder">查看明细</view>
       </view>
     </view>

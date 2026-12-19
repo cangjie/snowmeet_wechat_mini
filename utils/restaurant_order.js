@@ -213,6 +213,7 @@ function formatMeituanOrder(item) {
     meituanId: item.meituanId || 0,
     orderId: item.orderId || 0,
     orderCode: item.orderCode || '',
+    orderState: item.orderState || '',
     restaurantOrderId: item.restaurantOrderId || 0,
     matchTier: item.matchTier || '',
     matchReason: item.matchReason || '',

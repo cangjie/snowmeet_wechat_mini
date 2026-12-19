@@ -264,3 +264,26 @@ test('全是不打折的分类时提示，不改金额', async () => {
   assert.equal(page.data.bill, '30')
   assert.match(toasts[0], /没有可打折的菜品/)
 })
+
+test('该桌的小程序订单已了结时，弹窗说清状态再问要不要查看', async () => {
+  const base = { ...unpaid('0014', 7, '卡3'), orderId: 456, orderCode: 'QJ_CY_261219_00011' }
+  for (const state of ['已支付', '已挂账', '已招待', '已完成', '已关闭']) {
+    for (const res of [{ linkedOrders: [{ ...base, orderState: state }] }, { recentLinkedOrder: { ...base, status: 600, statusName: '关闭', receivable: 0, orderState: state } }]) {
+      const { modals, navigated, select } = staffPage({ '卡3': res })
+      await select('卡', 3)
+      assert.equal(modals.length, 1)
+      assert.equal(modals[0].title, '该桌订单' + state)
+      assert.match(modals[0].content, new RegExp('QJ_CY_261219_00011 ' + state))
+      assert.doesNotMatch(modals[0].content, /¥¥/)
+      modals[0].success({ confirm: true })
+      assert.deepEqual(navigated, ['/pages/restaurant/order_detail/index?id=456'])
+    }
+  }
+})
+
+test('该桌的小程序订单还没支付时，弹窗也说明未支付', async () => {
+  const { modals, select } = staffPage({ '卡3': { recentLinkedOrder: { ...unpaid('0014', 0, '卡3'), status: 600, statusName: '关闭', orderId: 456, orderCode: 'X1', orderState: '未支付' } } })
+  await select('卡', 3)
+  assert.equal(modals[0].title, '该桌未匹配到新的美团订单')
+  assert.match(modals[0].content, /X1 还是未支付（美团单 0014 关闭，应收 ¥0\.00）/)
+})

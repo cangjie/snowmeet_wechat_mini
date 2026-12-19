@@ -431,13 +431,17 @@ Page({
     const target = linked || recentLinkedOrder || null
     if (target && target.orderId && typeof wx.showModal === 'function') {
       const codeText = target.orderCode || ('#' + target.orderId)
-      const content = linked
-        ? `桌号【${tableNo}】的美团未结账单（${target.orderNo}，应收 ¥${target.receivableStr}）已关联到小程序订单 ${codeText}，可能美团尚未点结账。\n是否跳转到该订单明细查看？`
-        : `桌号【${tableNo}】当前未匹配到新的美团未结账单；该桌最近已关联订单 ${codeText}（美团单 ${target.orderNo}，${target.statusName}，应收 ¥${target.receivableStr}）。\n是否跳转到该订单明细查看？`
+      // 已支付、已挂账、已招待、已完成、已关闭的算了结；旧后端不返回状态时按原来的说法
+      const state = target.orderState || ''
+      const settled = !!state && !['未支付', '部分支付'].includes(state)
+      const meituan = linked ? `美团单 ${target.orderNo} 还没有结账` : `美团单 ${target.orderNo} ${target.statusName}`
+      const title = settled ? `该桌订单${state}` : linked ? '该桌已关联小程序订单' : '该桌未匹配到新的美团订单'
+      const head = state ? `桌号【${tableNo}】的小程序订单 ${codeText} ${settled ? state : '还是' + state}`
+        : `桌号【${tableNo}】已关联小程序订单 ${codeText}`
       wx.showModal({
-        title: linked ? '该桌已关联小程序订单' : '该桌未匹配到新的美团订单',
-        content,
-        confirmText: linked ? '确定' : '查看明细',
+        title,
+        content: `${head}（${meituan}，应收 ${target.receivableStr}）。\n是否查看该订单明细？`,
+        confirmText: '查看明细',
         cancelText: '取消',
         success: res => {
           if (res && res.confirm && typeof wx.navigateTo === 'function') {
