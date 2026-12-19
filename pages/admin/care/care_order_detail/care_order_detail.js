@@ -16,6 +16,7 @@ const equipmentDiff = require('../../../../utils/member_equipment_diff.js');
 const brandMatch = require('../../../../utils/brand_match.js');
 const { pickerBrands } = require('../../../../utils/brand_filter.js');
 const foodVoucherSubscribe = require('../../../../utils/food_voucher_subscribe.js');
+const depositPart = require('../../../../utils/care_deposit_part.js');
 
 // 临时（用户 2026-11-25）：手头没有打印机没法测试，点「重新打印标签存根」按钮就算重新打印了（清掉「角度改过、标签没重打」）。
 // 有打印机后改成 false：状态只在 print-care 发出 printed（标签真的打完）时才清，见 onLabelPrinted。
@@ -288,6 +289,10 @@ Page({
     // 养护 0 元又未生效的单一定用了券/卡/储值抵扣（纯质保/招待 0 元单下单即生效），结算页走核销
     const paid = Math.round((order.paidAmount || 0) * 100) / 100;
     const unpaid = order.valid == 1 && order.dealed != 1 && order.closed != 1 && paid === 0;
+    // 养护混合支付：已抵扣了储值、还差一部分没收（订单没生效）。这时 paid 不是 0，要单独放行「去收款」，
+    // 同时仍不能改单、不能直接关单——必须先「撤销储值抵扣」把储值退回。
+    const depositState = depositPart.depositPartState(order);
+    const depositPending = depositState.deducted && depositState.rest > 0 && !order.careCardSale;
     const cardProcessing = !!order.careCardSale && order.valid == 1 && order.dealed != 1
       && order.closed != 1 && paid >= order.total_amount;
     const hasPaidOrDebt = (order.payments || []).some((p) => p && p.valid == 1 && (p.status === '支付成功' || p.is_debt == 1))
@@ -345,7 +350,14 @@ Page({
           : Math.round(((order.paidAmount || 0) - (order.refundAmount || 0)) * 100) / 100 > 0,
         payRows,
         refundRows,
-        showGoPay: unpaid || cardProcessing,
+        showGoPay: unpaid || cardProcessing || depositPending,
+        depositPartTip: depositPending
+          ? '已用储值 ' + util.showAmount(depositState.deposit) + '，还需收款 ' + util.showAmount(depositState.rest) : '',
+        canUndoDepositPart: depositPending && depositState.canUndo,
+        // 混合支付订单（储值 + 其它收款）退款时的说明：储值那部分自动退回会员储值账户
+        depositRefundTip: depositPart.depositPaid(order) > 0 && depositPart.otherPaid(order) > 0 && !order.careCardSale
+          ? '退款先退微信 / 支付宝 / 现金等，剩下的退回会员储值账户（自动到账）' : '',
+        undoDepositPartLabel: '撤销储值抵扣 ' + util.showAmount(depositState.deposit),
         goPayLabel,
         canModifyOrder,
         canCloseOrder,
@@ -703,6 +715,26 @@ Page({
     });
   },
 
+  // 撤销储值抵扣：顾客不付剩下的钱时用。储值退回会员账户，订单回到全额待付（之后可以改单 / 关单 / 重新选支付方式）。
+  onUndoDepositPart() {
+    const order = this.data.order;
+    if (!order || !order.id || !this.data.payment.canUndoDepositPart || this._undoingDeposit) return;
+    this._undoingDeposit = true;
+    wx.showModal({
+      title: '撤销储值抵扣',
+      content: '已抵扣的储值将退回会员账户，订单回到全额待付。确定撤销吗？',
+      confirmText: '撤销抵扣',
+      success: res => {
+        if (!res.confirm) { this._undoingDeposit = false; return; }
+        depositPart.undoPartPromise(order.id, app.globalData.sessionKey).then(() => {
+          wx.showToast({ title: '已撤销，储值已退回', icon: 'success' });
+          this.loadOrder();
+        }).catch(() => { this.loadOrder(); }).finally(() => { this._undoingDeposit = false; });
+      },
+      fail: () => { this._undoingDeposit = false; },
+    });
+  },
+
   onCloseOrder() {
     const order = this.data.order;
     if (!order || !order.id || !this.data.payment.canCloseOrder || this._closingOrder) return;
@@ -843,7 +875,8 @@ Page({
   },
 
   _buildRefundPayload(order, refundAmount, memo) {
-    const payments = (order.availablePayments || []).filter((p) => p.status === '支付成功');
+    // 先退微信 / 支付宝 / 现金等，剩下的才退储值（储值部分自动退回会员储值账户）
+    const payments = depositPart.orderPaymentsForRefund((order.availablePayments || []).filter((p) => p.status === '支付成功'));
     const refunds = [];
     let remain = Math.round(refundAmount * 100) / 100;
     for (let i = 0; i < payments.length && remain > 0; i++) {

@@ -379,3 +379,14 @@
   font-size: 24rpx;
   color: #006495;
 }
+
+/* 勾了储值但余额不够整单：结算时会先抵扣余额，其余另付 */
+.deposit-hint {
+  margin: 0 24rpx 8rpx;
+  padding: 10rpx 20rpx;
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: #b26a00;
+  background: #fff7e6;
+  border-radius: 10rpx;
+}

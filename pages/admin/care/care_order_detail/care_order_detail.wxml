@@ -133,7 +133,9 @@
     </view>
 
     <!-- 未收款：去结算页收款 / 核销 -->
+    <view wx:if="{{payment.depositPartTip}}" class="deposit-part-tip">{{payment.depositPartTip}}</view>
     <view wx:if="{{payment.showGoPay}}" class="btn btn--primary btn--block" catchtap="onGoPay">{{payment.goPayLabel}}</view>
+    <view wx:if="{{payment.canUndoDepositPart}}" class="btn btn--plain btn--block" catchtap="onUndoDepositPart">{{payment.undoDepositPartLabel}}</view>
     <view wx:if="{{payment.canModifyOrder}}" class="btn btn--plain btn--block" catchtap="onModifyOrder">修改订单</view>
     <view wx:if="{{payment.canCloseOrder}}" class="btn btn--danger btn--block {{closingOrder ? 'btn--disabled' : ''}}" catchtap="onCloseOrder">{{closingOrder ? '关闭中...' : '关闭订单'}}</view>
     <view wx:if="{{order.careCardSale && order.careCardSale.retailOrderId !== order.id}}" class="btn btn--plain btn--block" catchtap="onViewCardPurchase">查看关联购卡单</view>
@@ -631,6 +633,7 @@
         <text class="info-label">退款金额</text>
         <input class="panel-input" type="digit" placeholder="请输入退款金额" disabled="{{order.careCardSale ? true : false}}"
                value="{{refundPopup.amount}}" bindinput="onRefundAmountInput"/>
+        <view wx:if="{{payment.depositRefundTip}}" class="refund-deposit-tip">{{payment.depositRefundTip}}</view>
         <text class="info-label">退款备注</text>
         <textarea class="order-memo-input" maxlength="{{order.careCardSale ? 40 : 100}}" placeholder="请填写退款备注"
                   value="{{refundPopup.memo}}" bindinput="onRefundMemoInput"/>

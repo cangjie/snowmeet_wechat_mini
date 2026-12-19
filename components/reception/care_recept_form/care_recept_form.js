@@ -18,6 +18,7 @@ const equipDiff = require('../../../utils/member_equipment_diff.js');
 const brandMatch = require('../../../utils/brand_match.js');
 const { pickerBrands } = require('../../../utils/brand_filter.js');
 const carePickDate = require('../../../utils/care_pick_date.js');
+const depositPart = require('../../../utils/care_deposit_part.js');
 
 // 与 data.js uploadFilePromise 的上传域名保持一致（文件落在处理上传那台服务器的磁盘）
 const UPLOAD_HOST = data.IMAGE_HOST;
@@ -227,6 +228,8 @@ Component({
     hasDeposit: false,
     depositAvailableStr: '',
     useDeposit: false,
+    depositBalance: 0,        // 会员储值余额（数字，用来判断够不够付整单）
+    depositHint: '',          // 勾了储值但余额不够整单时的提示：储值抵扣 ¥X，其余 ¥Y 另付
     // 品牌 / 其它服务字典（按装备类型缓存）
     skiBrandList: [],
     boardBrandList: [],
@@ -474,6 +477,7 @@ Component({
       this.setData({
         displayCares,
         summary: { count, totalLabel: total.toFixed(2), canCheckout },
+        depositHint: depositPart.depositHint(this.data.useDeposit, this.data.depositBalance, total),
         todayYmd,
       });
       this._scheduleOldCustomerTicket();
@@ -2346,7 +2350,7 @@ Component({
       const that = this;
       if (!memberId) {
         if (that.data.hasDeposit || that.data.useDeposit || that.data.depositAvailableStr) {
-          that.setData({ hasDeposit: false, depositAvailableStr: '', useDeposit: false });
+          that.setData({ hasDeposit: false, depositAvailableStr: '', useDeposit: false, depositBalance: 0, depositHint: '' });
         }
         that._lastDepositMemberId = 0;
         return;
@@ -2358,16 +2362,22 @@ Component({
       }).then((r) => {
         if (!r || that._lastDepositMemberId !== memberId) return; // 已换人，丢弃过期结果
         const dep = r.depositTotal || 0;
-        const patch = { hasDeposit: dep > 0, depositAvailableStr: dep > 0 ? util.showAmount(dep) : '' };
+        const patch = { hasDeposit: dep > 0, depositAvailableStr: dep > 0 ? util.showAmount(dep) : '', depositBalance: dep };
         // 新会员无储值时清掉上一位的勾选
         if (dep <= 0 && that.data.useDeposit) patch.useDeposit = false;
+        const useNow = patch.useDeposit !== undefined ? patch.useDeposit : that.data.useDeposit;
+        patch.depositHint = depositPart.depositHint(useNow, dep, Number(that.data.summary && that.data.summary.totalLabel) || 0);
         that.setData(patch);
       }).catch(() => {});
     },
 
     onToggleUseDeposit() {
       this._depositUserToggled = true;
-      this.setData({ useDeposit: !this.data.useDeposit });
+      const next = !this.data.useDeposit;
+      this.setData({
+        useDeposit: next,
+        depositHint: depositPart.depositHint(next, this.data.depositBalance, Number(this.data.summary && this.data.summary.totalLabel) || 0),
+      });
     },
 
     /* ---------- 结算 ---------- */

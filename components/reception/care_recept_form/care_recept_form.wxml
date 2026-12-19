@@ -369,6 +369,7 @@
         <van-icon name="{{useDeposit ? 'checked' : 'circle'}}" size="22px" color="{{useDeposit ? '#006495' : '#c8c9cc'}}"/>
       </view>
     </view>
+    <view wx:if="{{hasDeposit && !hasCardSelection && depositHint}}" class="deposit-hint">{{depositHint}}</view>
 
     <view class="checkout-bar">
       <view class="checkout-info">

@@ -5,6 +5,7 @@ const app = getApp()
 const util = require('../../utils/util.js')
 const data = require('../../utils/data.js')
 const localQrImage = require('../../utils/local_qr_image.js')
+const depositPart = require('../../utils/care_deposit_part.js')
 
 Component({
   properties: {
@@ -27,6 +28,15 @@ Component({
     isZeroAmount: false,
     isCare: false,            // 养护订单
     careWriteoff: false,      // 养护核销单（储值/卡券，无需外部支付）→ 微信核验会员本人 + 核销
+    careDepositPart: false,   // 养护单勾了储值但余额不够整单：先「储值抵扣」一部分，其余另付
+    depositPartAmount: 0,     // 这次要抵扣的储值金额（= 会员可用余额）
+    depositPartAmountStr: '',
+    depositBalanceStr: '',
+    depositRestStr: '',       // 抵扣后还要另付的金额
+    depositBusy: false,
+    careDepositDeducted: false, // 养护单已经抵扣了储值、还差一部分没收
+    depositDeductedStr: '',
+    canUndoDepositPart: false,
     _verifyShow: false,       // 微信身份核验二维码弹层
     _verifyQrUrl: '',
     _verifyTip: ''
@@ -64,35 +74,65 @@ Component({
       var orderId = that.properties.orderId
       if (!orderId) return
       data.getOrderByStaffPromise(orderId, app.globalData.sessionKey).then(function (order) {
-        var isCare = order.type === '养护'
-        // 养护核销单：用了储值/卡券的未生效单（dealed!=1）无需外部支付，走「微信核验会员本人 + 核销」。
-        // 质保/招待 0 元单在 PlaceCareOrder 里 dealed==1 已立即生效，不进此分支，走 isZeroAmount 免费确认。
-        var careWriteoff = isCare && order.dealed != 1 && (order.paying_amount == 0 || order.pay_with_deposit)
-        var patch = {
-          order: order,
-          isCare: isCare,
-          careWriteoff: careWriteoff,
-          payingAmountStr: util.showAmount(order.paying_amount)
-        }
-        if (order.paying_amount == 0) {
-          if (order.dealed == 1) {
-            // 无权益消耗的 0 元单（如养护纯质保/招待）下单时已立即生效（PlaceCareOrder/PlaceOrder 里
-            // dealed=1 + EffectCareOrder，租赁 entertain 走 EffectRental 不设 dealed 不受影响）。
-            // 「确认生效」按钮是给尚未处理的订单用的，此时点它会被 EffectUnpaidOrder 的 dealed
-            // 守卫拦下返回「无效订单」（前端再叠一层「处理失败」）。这里直接当作已完成收尾。
-            that._paidHandled = true
-            patch.paymentStatus = 'paid'
-            patch.payStage = 'paid'
-            patch.payStageLabel = '已生效'
-            that.setData(patch)
-            that.triggerEvent('paid', { orderId: order.id, payMethod: '', order: order })
-            return
-          }
-          if (!careWriteoff) { patch.isZeroAmount = true }
-        }
-        that.setData(patch)
-        if (order.careCardSale && order.paidAmount >= order.total_amount) that.markPaid(order)
+        // 养护单勾了「使用储值」且还有应付：先查会员储值余额，判断是整单储值扣款还是「储值抵扣一部分」。
+        // 查不到余额就按原来的整单储值扣款处理（扣款时后端仍会校验余额）。
+        var needBalance = order.type === '养护' && order.dealed != 1 && order.pay_with_deposit
+          && order.paying_amount > 0 && order.member_id
+        if (!needBalance) return that._renderOrder(order, null)
+        return Promise.resolve(data.getMemberAssetsByStaffPromise(order.member_id, app.globalData.sessionKey))
+          .then(function (assets) { return that._renderOrder(order, assets && assets.depositTotal) })
+          .catch(function () { return that._renderOrder(order, null) })
       })
+    },
+
+    // depositBalance：会员储值余额（只有「勾了使用储值且还有应付」的养护单才会查，其余为 null）
+    _renderOrder(order, depositBalance) {
+      var that = this
+      var isCare = order.type === '养护'
+      // 勾了储值但余额不够整单：先「储值抵扣」一部分，剩下的另付（不能直接储值扣款，扣款会因余额不足失败）
+      var split = depositBalance == null ? null : depositPart.splitDeposit(depositBalance, order.paying_amount)
+      var careDepositPart = !!(isCare && order.dealed != 1 && order.pay_with_deposit && split && split.mode === 'part')
+      // 已抵扣过储值、订单还差一部分没收：沿用原来的收款方式收剩下的
+      var deducted = depositPart.depositPartState(order)
+      // 养护核销单：用了储值/卡券的未生效单（dealed!=1）无需外部支付，走「微信核验会员本人 + 核销」。
+      // 质保/招待 0 元单在 PlaceCareOrder 里 dealed==1 已立即生效，不进此分支，走 isZeroAmount 免费确认。
+      var careWriteoff = isCare && order.dealed != 1 && (order.paying_amount == 0 || order.pay_with_deposit) && !careDepositPart
+      var patch = {
+        order: order,
+        isCare: isCare,
+        careWriteoff: careWriteoff,
+        careDepositPart: careDepositPart,
+        careDepositDeducted: deducted.deducted && deducted.rest > 0,
+        canUndoDepositPart: deducted.deducted && deducted.rest > 0 && deducted.canUndo,
+        depositDeductedStr: deducted.deducted ? util.showAmount(deducted.deposit) : '',
+        payingAmountStr: util.showAmount(order.paying_amount)
+      }
+      if (careDepositPart) {
+        patch.depositPartAmount = split.deposit
+        patch.depositPartAmountStr = util.showAmount(split.deposit)
+        patch.depositBalanceStr = util.showAmount(depositBalance)
+        patch.depositRestStr = util.showAmount(split.rest)
+      } else if (deducted.deducted) {
+        patch.depositRestStr = util.showAmount(deducted.rest)
+      }
+      if (order.paying_amount == 0) {
+        if (order.dealed == 1) {
+          // 无权益消耗的 0 元单（如养护纯质保/招待）下单时已立即生效（PlaceCareOrder/PlaceOrder 里
+          // dealed=1 + EffectCareOrder，租赁 entertain 走 EffectRental 不设 dealed 不受影响）。
+          // 「确认生效」按钮是给尚未处理的订单用的，此时点它会被 EffectUnpaidOrder 的 dealed
+          // 守卫拦下返回「无效订单」（前端再叠一层「处理失败」）。这里直接当作已完成收尾。
+          that._paidHandled = true
+          patch.paymentStatus = 'paid'
+          patch.payStage = 'paid'
+          patch.payStageLabel = '已生效'
+          that.setData(patch)
+          that.triggerEvent('paid', { orderId: order.id, payMethod: '', order: order })
+          return
+        }
+        if (!careWriteoff) { patch.isZeroAmount = true }
+      }
+      that.setData(patch)
+      if (order.careCardSale && order.paidAmount >= order.total_amount) that.markPaid(order)
     },
 
     onConfirmFreeOrder() {
@@ -128,6 +168,67 @@ Component({
         wx.hideLoading()
         var msg = (err && err._toastMsg) || '核销失败'
         wx.showToast({ title: msg, icon: 'none' })
+      })
+    },
+
+    // ── 养护混合支付：储值先抵扣一部分，其余走原来的收款方式 ──
+    // 点「储值抵扣」：订单会员本人微信核验后才扣（和整单储值扣款一样）
+    onDepositPartTap() {
+      var that = this
+      var order = that.data.order
+      if (!order || that.data.depositBusy) return
+      if (order.wechat_unverified) { that._doDepositPart(); return }
+      that._openWechatVerify('depositPart')
+    },
+    _doDepositPart() {
+      var that = this
+      var order = that.data.order
+      var amount = that.data.depositPartAmount
+      if (!order || !(amount > 0) || that.data.depositBusy) return
+      that.setData({ depositBusy: true })
+      wx.showLoading({ title: '储值抵扣中…', mask: true })
+      depositPart.payPartPromise(order.id, amount, app.globalData.sessionKey).then(function () {
+        wx.hideLoading()
+        that.setData({ depositBusy: false })
+        wx.showToast({ title: '已抵扣储值，请收取剩余款项', icon: 'none' })
+        // 重新拉单：订单应付变成剩下的金额，界面切到正常收款方式
+        that.loadOrder()
+      }).catch(function () {
+        // 失败原因 performWebRequest 已提示；重新拉单以服务端真实状态为准（请求超时但服务端已扣时也能看到）
+        wx.hideLoading()
+        that.setData({ depositBusy: false })
+        that.loadOrder()
+      })
+    },
+    // 顾客不付剩下的钱：撤销储值抵扣，储值退回会员，订单回到全额待付
+    onUndoDepositPart() {
+      var that = this
+      var order = that.data.order
+      if (!order || that.data.depositBusy) return
+      wx.showModal({
+        title: '撤销储值抵扣',
+        content: '已抵扣的储值将退回会员账户，订单回到全额待付。确定撤销吗？',
+        confirmText: '撤销抵扣',
+        success: function (res) {
+          if (!res.confirm) return
+          that.setData({ depositBusy: true })
+          wx.showLoading({ title: '撤销中…', mask: true })
+          depositPart.undoPartPromise(order.id, app.globalData.sessionKey).then(function () {
+            wx.hideLoading()
+            // 作废还没付的二维码，界面回到「储值抵扣」
+            that._paymentQrVersion = (that._paymentQrVersion || 0) + 1
+            that.stopStatusPolling()
+            that.closeSocket()
+            that.setData({ depositBusy: false, payMethod: '', qrCodeUrl: '', paymentId: null, loadingQr: false,
+              payStage: 'waiting', payStageLabel: '等待扫码…' })
+            wx.showToast({ title: '已撤销，储值已退回', icon: 'success' })
+            that.loadOrder()
+          }).catch(function () {
+            wx.hideLoading()
+            that.setData({ depositBusy: false })
+            that.loadOrder()
+          })
+        }
       })
     },
 
@@ -168,6 +269,8 @@ Component({
               that.showAlipayMiniQrCode()
             } else if (that._verifyPurpose === 'other') {
               that.onConfirmOtherPaid()
+            } else if (that._verifyPurpose === 'depositPart') {
+              that._doDepositPart()
             } else {
               that._doWriteoff()
             }

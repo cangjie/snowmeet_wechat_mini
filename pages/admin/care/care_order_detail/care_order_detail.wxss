@@ -751,3 +751,19 @@
   flex-direction: row;
   gap: 12rpx;
 }
+
+/* 养护混合支付：已抵扣储值的提示、退款说明 */
+.deposit-part-tip {
+  margin-top: 14rpx;
+  padding: 14rpx 20rpx;
+  font-size: 26rpx;
+  color: #006495;
+  background: #eaf5fb;
+  border-radius: 12rpx;
+}
+.refund-deposit-tip {
+  margin: 8rpx 0 12rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: #9aa3ac;
+}

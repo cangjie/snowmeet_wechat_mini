@@ -25,6 +25,18 @@
     </block>
   </view>
 
+  <!-- 养护混合支付·第一步：储值余额不够整单，先抵扣一部分（订单会员本人微信核验后扣款），其余另付 -->
+  <view wx:if="{{careDepositPart}}" class="care-writeoff deposit-part">
+    <view class="care-writeoff-tip">会员储值余额 {{depositBalanceStr}}，不足以支付整单。先用储值抵扣 {{depositPartAmountStr}}，剩余 {{depositRestStr}} 再用微信 / 支付宝 / 现金等收款。{{order.wechat_unverified ? '订单会员已核验本人，确认后扣款。' : '需订单会员本人微信核验后扣款。'}}</view>
+    <button class="care-writeoff-btn" disabled="{{depositBusy}}" bindtap="onDepositPartTap">{{order.wechat_unverified ? '储值抵扣 ' + depositPartAmountStr : '微信核验会员本人并抵扣 ' + depositPartAmountStr}}</button>
+  </view>
+
+  <!-- 养护混合支付·第二步：已抵扣储值，收剩下的；顾客不付时可撤销抵扣（储值退回） -->
+  <view wx:if="{{careDepositDeducted}}" class="deposit-deducted">
+    <view class="deposit-deducted-text">已用储值 {{depositDeductedStr}}，还需支付 {{depositRestStr}}</view>
+    <view wx:if="{{canUndoDepositPart}}" class="deposit-undo" bindtap="onUndoDepositPart">撤销储值抵扣</view>
+  </view>
+
   <!-- 二维码 -->
   <view wx:if="{{!isZeroAmount && (payMethod === 'wechat' || payMethod === 'alipay')}}" class="qr-card">
     <view class="qr-frame">
@@ -52,7 +64,7 @@
   </view>
 
   <!-- 支付方式三选一 -->
-  <view wx:if="{{!isZeroAmount && !careWriteoff}}" class="pay-list">
+  <view wx:if="{{!isZeroAmount && !careWriteoff && !careDepositPart}}" class="pay-list">
     <view class="pay-row {{payMethod === 'wechat' ? 'pay-row--active' : ''}}" data-method="wechat" bindtap="onMethodTap">
       <view class="pay-row-left">
         <view class="pay-icon pay-icon--wechat"><van-icon name="chat" size="14px" color="#ffffff"/></view>
@@ -77,7 +89,7 @@
   </view>
 
   <!-- 其他支付的子选项 -->
-  <view wx:if="{{!isZeroAmount && !careWriteoff && payMethod === 'other'}}" class="other-panel">
+  <view wx:if="{{!isZeroAmount && !careWriteoff && !careDepositPart && payMethod === 'other'}}" class="other-panel">
     <radio-group bindchange="onSubMethodChange">
       <label class="other-row" wx:for="{{othersPayMethods}}" wx:key="*this">
         <radio value="{{index}}" checked="{{subPayMethodIndex === index}}" color="#4aa9e9"/>
