@@ -1454,8 +1454,10 @@ const getMyInfo = function (sessionKey) {
     })
   })
 }
-const payWithDepositPromise = function (orderId, sessionKey) {
+// amount：租赁「储值付租金」这次从储值扣多少（混合支付，其余租金从押金扣）；不传 = 旧行为（整笔租金，余额不足则拒绝）
+const payWithDepositPromise = function (orderId, sessionKey, amount) {
   var payUrl = app.globalData.requestPrefix + 'Order/PayWithDeposit/' + orderId + '?sessionKey=' + sessionKey
+  if (typeof amount === 'number' && isFinite(amount) && amount > 0) payUrl += '&amount=' + amount
   return new Promise(function (resolve, reject) {
     util.performWebRequest(payUrl, null).then(function (order) {
       resolve(order)

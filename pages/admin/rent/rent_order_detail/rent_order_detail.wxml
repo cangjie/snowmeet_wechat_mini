@@ -531,6 +531,11 @@
           </view>
         </view>
       </view>
+      <!-- 储值付租金混合支付预览：储值不够整笔租金时，储值有多少抵多少，其余租金从押金扣 -->
+      <view class="refund-amount-row" wx:if="{{payWithDeposit && order._depositHintStr}}">
+        <text class="refund-amount-label">储值付租金</text>
+        <text class="refund-amount-value">{{order._depositHintStr}}</text>
+      </view>
       <view class="refund-amount-row" wx:if="{{order.benefitQuote && order.benefitQuote.canChange}}">
         <text class="refund-amount-label">租赁优惠</text>
         <view class="refund-deposit-right">

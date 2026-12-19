@@ -719,17 +719,28 @@ Page({
     order.totalConsumeAmount = punchCardDepositConsumed
     order.totalConsumeAmountStr = util.showAmount(punchCardDepositConsumed)
     // 储值付租金 / 次卡消费都是「勾选预览」：把被它们覆盖的租金加回「实际应退」（核销在「申请退款」时才落库）。
-    // 叠加口径：储值付租金覆盖全部租金 → 加 sumSummary（次卡只是把其中雪板那部分换成次卡支付，押金移走总额仍是 sumSummary）；
+    // 叠加口径：储值付租金（2026-12-19 起支持混合支付）：储值抵 min(可用储值, 租金合计)，不够的租金仍从押金扣，
+    // 所以只加回储值实抵的 depositUse，而不是整笔 sumSummary（次卡只是把其中雪板那部分换成次卡支付，押金移走总额仍是 sumSummary）；
     // 仅次卡 → 只加被次卡免除的雪板租金 freedRent（非雪板租金仍从押金扣）。
+    // depositUse 要和 PayWithDeposit 实际扣的一致（退押金按它算，退款接口不对应退额封顶），所以只取到分且向下取整。
     var pendingDeposit = that.data.payWithDeposit && !(order.depositPaidAmount > 0)
     var pendingPunch = !!(that.data.punchCardSelected && that.data.punchCardSelection)
     var addBack = 0
+    var depositUse = 0
     if (pendingDeposit) {
-      addBack = sumSummary
+      var availableDeposit = (order.member && order.member.availableDeposit) || 0
+      depositUse = Math.max(0, Math.floor(Math.min(availableDeposit, sumSummary) * 100 + 1e-6) / 100)
+      addBack = depositUse
     } else if (pendingPunch) {
       addBack = that.data.punchCardSelection.freedRent || 0
     }
     order.totalRentUnRefund = order.totalRentUnRefund + addBack
+    // 混合支付的展示/提交数据：储值抵 depositUse，其余租金从押金扣 _depositFromGuaranty
+    order._depositUse = depositUse
+    order._depositFromGuaranty = pendingDeposit ? parseFloat(Math.max(0, sumSummary - depositUse).toFixed(2)) : 0
+    order._depositHintStr = depositUse > 0
+      ? ('储值抵 ' + util.showAmount(depositUse) + (order._depositFromGuaranty > 0 ? ('，押金补扣 ' + util.showAmount(order._depositFromGuaranty)) : ''))
+      : ''
     // 有待核销（储值/次卡勾选未落库）→ 即使应退为 0，「申请退款」按钮也应可点（变「确认核销」）
     order._pendingWriteoff = pendingDeposit || pendingPunch || !!autoBenefit
     // 可用储值（会员储值余额，后端已随 order.member 下发）
@@ -1965,7 +1976,8 @@ Page({
   // 核销链：在「申请退款」时依次 ① 次卡核销(UseRentalPunchCard) ② 储值核销(PayWithDeposit) ③ 退押金(refund)。
   // refundAmount 用页面已可靠算好的预览值（基于 order.totalGuarantyAmount），不读后端返回的 totalRentUnRefund
   // （PayWithDeposit 经 GetOrder 返回、未加载订单级 order.guarantys，恒为 0 会误跳退款）。
-  _runWriteoffAndRefund(doPunch, doDeposit, refundAmount) {
+  // depositAmount：储值付租金这次从储值扣多少（混合支付，其余租金从押金扣）；<=0 或没有就不传，服务端按整笔租金处理。
+  _runWriteoffAndRefund(doPunch, doDeposit, refundAmount, depositAmount) {
     var that = this
     var order = that.data.order
     wx.showLoading({ title: '处理中', mask: true })
@@ -1978,7 +1990,7 @@ Page({
     }
     if (doDeposit) {
       chain = chain.then(function () {
-        return data.payWithDepositPromise(order.id, app.globalData.sessionKey)
+        return data.payWithDepositPromise(order.id, app.globalData.sessionKey, depositAmount > 0 ? depositAmount : undefined)
       })
     }
     var prevCoupons = that._extractOrderCoupons(order)
@@ -2014,8 +2026,15 @@ Page({
       }).catch(function () {
         wx.hideLoading(); wx.showToast({ title: '退款失败', icon: 'error' }); that._clearWriteoffPreview(); that.getData()
       })
-    }).catch(function () {
-      wx.hideLoading(); wx.showToast({ title: '核销失败', icon: 'none' }); that._clearWriteoffPreview(); that.getData()
+    }).catch(function (err) {
+      wx.hideLoading()
+      // 服务端拒绝并给了文字原因（如「储值余额已变化…」）：完整展示，toast 放不下这么长的话
+      if (typeof err === 'string' && err.length > 0) {
+        wx.showModal({ title: '核销失败', content: err, showCancel: false })
+      } else {
+        wx.showToast({ title: '核销失败', icon: 'none' })
+      }
+      that._clearWriteoffPreview(); that.getData()
     })
   },
 
@@ -2080,14 +2099,19 @@ Page({
     if (pendingDeposit || pendingPunch) {
       var parts = []
       if (pendingPunch) parts.push('次卡抵 ' + that.data.punchCardSelection.punch_count + ' 次')
-      if (pendingDeposit) parts.push('储值付租金 ' + util.showAmount(od.totalRentSummaryAmount))
+      if (pendingDeposit) {
+        // 混合支付：储值只抵 _depositUse，不够的租金从押金扣
+        var depositPart = '储值付租金 ' + util.showAmount(od._depositUse > 0 ? od._depositUse : od.totalRentSummaryAmount)
+        if (od._depositFromGuaranty > 0) depositPart += '，其余 ' + util.showAmount(od._depositFromGuaranty) + ' 从押金扣'
+        parts.push(depositPart)
+      }
       var content = parts.join('，') + (refundDue > 0 ? ('，并退押金 ' + util.showAmount(refundDue)) : '') + '。确认核销？'
       wx.showModal({
         title: refundDue > 0 ? '确认退款' : '确认核销',
         content: content,
         complete: function (res) {
           if (!res.confirm) return
-          that._runWriteoffAndRefund(pendingPunch, pendingDeposit, refundDue)
+          that._runWriteoffAndRefund(pendingPunch, pendingDeposit, refundDue, pendingDeposit ? od._depositUse : 0)
         }
       })
       return
