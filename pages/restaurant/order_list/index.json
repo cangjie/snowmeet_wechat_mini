@@ -2,6 +2,7 @@
   "navigationBarTitleText": "餐饮订单列表",
   "usingComponents": {
     "date-range-picker": "/components/date-range-picker/index",
-    "list-pager": "/components/list-pager/index"
+    "list-pager": "/components/list-pager/index",
+    "meituan-bill": "/pages/restaurant/meituan_bill/index"
   }
 }

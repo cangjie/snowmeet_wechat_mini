@@ -13,7 +13,8 @@ const rentDatePrice = require('../../../utils/rent_date_price.js');
 const careCardSale = require('./care_card_sale.js');
 
 const BIZ_LABELS = { rent: '租赁', maintain: '养护', retail: '零售', restaurant: '餐饮' };
-const RESTAURANT_TABLE_COUNTS = { '厅': 8, '卡': 3, '包': 2, '吧': 2, '散': 3, '咖': 3 };
+const restaurantTables = require('../../../utils/restaurant_tables.js');
+const DEFAULT_TABLE_LIST = restaurantTables.layout(restaurantTables.DEFAULT_TABLES);
 // 找回中断单时从 order.type 反推 bizType（URL/draft 里的 bizType 可能与单子实际业务不符）
 const TYPE_TO_BIZ = { '租赁': 'rent', '养护': 'maintain', '零售': 'retail' };
 
@@ -49,7 +50,7 @@ Page({
     restaurantAppending: false,
     restaurantEditing: false,
     shop: '',
-    restaurantAreas: ['厅', '卡', '包', '吧', '散', '咖', '自定义'],
+    restaurantAreas: DEFAULT_TABLE_LIST.areas.concat('自定义'),
     restaurantSelectedArea: '',
     restaurantTableNumbers: [],
     restaurantSelectedNumber: null,
@@ -100,20 +101,19 @@ Page({
     if (Number.isSafeInteger(editOrderId) && editOrderId > 0 && Number.isSafeInteger(editLineId) && editLineId > 0) {
       this._restaurantEditFailed = true;
       this.setData({ bizType: 'restaurant', bizLabel: '餐饮', restaurantAppending: true, restaurantEditing: true, shop: '多呆一会儿吧' });
+      this._loadRestaurantTables();
       try {
         const lines = await this._getRestaurantLines(editOrderId);
         const line = (lines || []).find(item => item.id === editLineId);
         if (!line) throw new Error('明细不存在');
-        const matched = /^([厅卡包吧散咖])(\d+)$/.exec(line.table_no || '');
-        const number = matched ? Number(matched[2]) : 0;
-        const area = matched && number >= 1 && number <= RESTAURANT_TABLE_COUNTS[matched[1]] ? matched[1] : '自定义';
+        const { area, number } = restaurantTables.locate(this._restaurantTableList, line.table_no) || { area: '自定义', number: null };
         const dateTime = line.checkout_time ? String(line.checkout_time).replace('T', ' ').slice(0, 16) : '';
         this._restaurantEditExpected = { tableNo: line.table_no, amount: line.amount, discount: line.discount_amount || 0,
           entertain: !!line.entertain, checkoutTime: dateTime || null, memo: line.memo || '' };
         this._restaurantEditOrderId = editOrderId;
         this._restaurantEditLineId = editLineId;
-        this.setData({ restaurantSelectedArea: area, restaurantSelectedNumber: area === '自定义' ? null : number,
-          restaurantTableNumbers: Array.from({ length: RESTAURANT_TABLE_COUNTS[area] || 0 }, (_, i) => i + 1),
+        this.setData({ restaurantSelectedArea: area, restaurantSelectedNumber: number,
+          restaurantTableNumbers: this._restaurantTableList.numbers[area] || [],
           restaurantCustomTable: area === '自定义' ? line.table_no : '', restaurantAmount: String(line.amount),
           restaurantDiscount: String(line.discount_amount || 0), restaurantEntertain: !!line.entertain,
           restaurantCheckoutDate: dateTime.slice(0, 10), restaurantCheckoutTime: dateTime.slice(11, 16),
@@ -127,6 +127,7 @@ Page({
     const appendOrderId = Number(options.appendOrderId);
     if (Number.isSafeInteger(appendOrderId) && appendOrderId > 0) {
       this._restaurantAppendId = appendOrderId;
+      this._loadRestaurantTables();
       this._restaurantAppendStorageKey = 'restaurant_append_request_' + appendOrderId;
       const saved = wx.getStorageSync(this._restaurantAppendStorageKey);
       this._restaurantRequestId = typeof saved === 'string' && saved ? saved : newRestaurantRequestId();
@@ -154,6 +155,7 @@ Page({
     const bizType = safeDecode(options.bizType) || draft.bizType || 'rent';
     const shop = safeDecode(options.shop) || draft.shopName || '';
     if (bizType === 'restaurant') {
+      this._loadRestaurantTables();
       const now = new Date();
       const pad = value => String(value).padStart(2, '0');
       this.setData({ restaurantCheckoutDate: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
@@ -361,6 +363,23 @@ Page({
     });
   },
 
+  // 桌台名单：先用上次的，再取当天最新的（和自助收款同一份）
+  _loadRestaurantTables() {
+    const apply = list => {
+      if (!list) return;
+      this._restaurantTableList = list;
+      this.setData({ restaurantAreas: list.areas.concat('自定义') });
+    };
+    apply(restaurantTables.cached());
+    restaurantTables.refresh().then(apply);
+  },
+  // 没有号码的桌（后门冷柜）选中区域就是桌名；没选全返回空串
+  _restaurantTableName(form) {
+    if (form.area === '自定义') return String(form.customTable || '').trim();
+    if (!(form.numbers || []).length) return form.area || '';
+    return form.numbers.includes(form.number) ? form.area + form.number : '';
+  },
+
   _restaurantCurrentForm() {
     return { requestId: this._restaurantLineToken || '', area: this.data.restaurantSelectedArea,
       number: this.data.restaurantSelectedNumber, numbers: this.data.restaurantTableNumbers,
@@ -370,10 +389,7 @@ Page({
   },
 
   _restaurantNormalizeForm(form) {
-    const area = form.area || '';
-    const number = form.number;
-    const table = area === '自定义' ? String(form.customTable || '').trim()
-      : RESTAURANT_TABLE_COUNTS[area] && Number.isInteger(number) && number >= 1 && number <= RESTAURANT_TABLE_COUNTS[area] ? area + number : '';
+    const table = this._restaurantTableName(form);
     if (!table || table.length > 30) return { error: '请选择或输入桌号' };
     const amount = restaurantMoneyCents(form.amountInput);
     if (amount == null) return { error: '请输入正确金额' };
@@ -397,7 +413,7 @@ Page({
       const reduction = restaurantMoneyCents(form.discountInput === '' || form.discountInput == null ? '0' : form.discountInput);
       if (!form.entertain && cents != null && reduction != null && reduction <= cents) total += cents - reduction;
     }
-    const display = forms.map((form, index) => Object.assign({}, form, { tableIndex: index,
+    const display = forms.map((form, index) => Object.assign({}, form, { tableIndex: index, tableName: this._restaurantTableName(form),
       uiKey: index < saved.length ? form.requestId : 'current',
       expanded: index < saved.length ? !!form.expanded : this.data.restaurantCurrentExpanded }));
     this.setData({ restaurantNetAmount: currentNet, restaurantTotalAmount: (total / 100).toFixed(2),
@@ -407,14 +423,13 @@ Page({
   onRestaurantAreaTap(e) {
     const area = e.currentTarget.dataset.area;
     if (!this.data.restaurantAreas.includes(area) || area === this.data.restaurantSelectedArea) return;
-    const count = RESTAURANT_TABLE_COUNTS[area] || 0;
     this.setData({ restaurantSelectedArea: area, restaurantSelectedNumber: null,
-      restaurantTableNumbers: Array.from({ length: count }, (_, i) => i + 1) });
+      restaurantTableNumbers: this._restaurantTableList.numbers[area] || [] });
     this._updateRestaurantNetAmount();
   },
   onRestaurantNumberTap(e) {
-    const number = Number(e.currentTarget.dataset.number);
-    if (!this.data.restaurantTableNumbers.includes(number)) return;
+    const number = this.data.restaurantTableNumbers.find(n => String(n) === String(e.currentTarget.dataset.number));
+    if (number === undefined) return;
     this.setData({ restaurantSelectedNumber: number });
     this._updateRestaurantNetAmount();
   },
@@ -494,13 +509,13 @@ Page({
     const index = Number(e.currentTarget.dataset.index), area = e.currentTarget.dataset.area;
     const line = (this.data.restaurantTables || [])[index];
     if (!line || !this.data.restaurantAreas.includes(area) || area === line.area) return;
-    const count = RESTAURANT_TABLE_COUNTS[area] || 0;
-    this._updateSavedRestaurantForm(index, { area, number: null, numbers: Array.from({ length: count }, (_, i) => i + 1) });
+    this._updateSavedRestaurantForm(index, { area, number: null, numbers: this._restaurantTableList.numbers[area] || [] });
   },
   onSavedRestaurantNumberTap(e) {
-    const index = Number(e.currentTarget.dataset.index), number = Number(e.currentTarget.dataset.number);
+    const index = Number(e.currentTarget.dataset.index);
     const line = (this.data.restaurantTables || [])[index];
-    if (line && (line.numbers || []).includes(number)) this._updateSavedRestaurantForm(index, { number });
+    const number = ((line && line.numbers) || []).find(n => String(n) === String(e.currentTarget.dataset.number));
+    if (number !== undefined) this._updateSavedRestaurantForm(index, { number });
   },
   onSavedRestaurantCustomTableInput(e) { this._updateSavedRestaurantForm(Number(e.currentTarget.dataset.index), { customTable: e.detail.value }); },
   onSavedRestaurantCheckoutDateChange(e) { this._updateSavedRestaurantForm(Number(e.currentTarget.dataset.index), { date: e.detail.value }); },

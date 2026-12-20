@@ -196,7 +196,7 @@ test('本页刚生成的订单：看完明细返回，二维码和金额还在',
 test('本页刚生成的订单打过折：刷新后优惠和应付金额不变', async () => {
   const { page, created, select, state } = ownOrderPage()
   await select('卡', 2)
-  await page.applyQuickRate(tap({ rate: 8 })); await settle(); await settle()
+  await page.rateTableChange({ detail: { percent: 80, actual: null } }); await settle(); await settle()
   assert.equal(page.data.bill, '108')
   state.linked = true
   const n = created.length
@@ -249,10 +249,9 @@ test('打折跳过酒水饮料咖啡特调：按可打折的菜算，赠掉和�
   await select('卡', 2)
   assert.deepEqual(page.data.meituanOrders[0].dishes.map(d => [d.idx, d.name, d.categoryHead || '']),
     [[0, '朝日听', '酒水'], [1, '豆腐牛腩', '炒菜'], [3, '脆皮茄子', ''], [2, '可乐', '饮料'], [4, '拿铁', '咖啡']])
-  await page.applyQuickRate(tap({ rate: 8 })); await settle()
+  await page.rateTableChange({ detail: { percent: 80, actual: null } }); await settle()
   assert.equal(page.data.bill, '168')
-  await page.toggleDishGift(tap({ orderNo: '0003', idx: 0, name: '朝日听', price: 30 })); await settle()
-  await page.applyQuickRate(tap({ rate: 8 })); await settle()
+  await page.toggleDishGift({ detail: { orderNo: '0003', idx: 0, name: '朝日听', price: 30 } }); await settle()
   assert.equal(page.data.bill, '138')
 })
 
@@ -260,7 +259,7 @@ test('全是不打折的分类时提示，不改金额', async () => {
   const { page, select } = staffPage({ '卡2': [{ ...unpaid('0003', 30), dishes: [{ name: '朝日听', totalPrice: 30, categoryName: '酒水', noRateDiscount: true }] }] })
   await select('卡', 2)
   const toasts = []; global.wx.showToast = x => toasts.push(x.title)
-  await page.applyQuickRate(tap({ rate: 8 })); await settle()
+  await page.rateTableChange({ detail: { percent: 80, actual: null } }); await settle()
   assert.equal(page.data.bill, '30')
   assert.match(toasts[0], /没有可打折的菜品/)
 })
@@ -286,4 +285,16 @@ test('该桌的小程序订单还没支付时，弹窗也说明未支付', async
   await select('卡', 3)
   assert.equal(modals[0].title, '该桌未匹配到新的美团订单')
   assert.match(modals[0].content, /X1 还是未支付（美团单 0014 关闭，应收 ¥0\.00）/)
+})
+
+test('续用旧单：恢复出来的打折和赠菜能认回来，再换一档不会重复打折', async () => {
+  const order = { ...unpaid('0003', 135), isPreCreatedUnpaid: true, orderId: 9, dishes: [{ name: '长寿面', totalPrice: 15 }, { name: '牛腩', totalPrice: 120 }],
+    miniDiscounts: [{ type: '餐饮赠菜', amount: 15, reason: '长寿面' }, { type: '餐饮减免', amount: 24, reason: '8折' }] }
+  const { page, select } = staffPage({ '卡2': [order] })
+  await select('卡', 2)
+  assert.equal(page.data.bill, '96')
+  assert.deepEqual(page.data.giftedDishKeys, { '0003:0': true })
+  await page.rateTableChange({ detail: { percent: 90, actual: 20 } }); await settle()
+  assert.equal(page.data.bill, '100')
+  assert.deepEqual(page.data.discounts.map(d => d.reason), ['长寿面', '9折 手动'])
 })

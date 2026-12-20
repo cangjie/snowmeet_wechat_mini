@@ -16,43 +16,10 @@
     </view>
     <view wx:if="{{meituanLoading}}" class="hint">正在查询美团未结账订单…</view>
     <view wx:elif="{{!meituanOrders.length}}" class="hint">当前桌号暂无可匹配的美团未结账订单</view>
-    <view wx:for="{{meituanOrders}}" wx:key="orderNo" class="meituan-order">
-      <view class="meituan-order-top">
-        <view>
-          <view class="meituan-order-no">单号 {{item.orderNo}}<text wx:if="{{item.orderNo === selectedMeituanOrderNo}}" class="meituan-matched-tag">已匹配</text></view>
-          <view class="meituan-order-sub">下单 {{item.orderTimeStr}}<text wx:if="{{item.peopleCount}}"> · {{item.peopleCount}}人</text></view>
-        </view>
-        <button class="meituan-fill-btn" data-amount="{{item.receivableInputStr}}" data-order-no="{{item.orderNo}}" bindtap="fillMeituanBill">填入应收 ¥{{item.receivableInputStr}}</button>
-      </view>
-      <view class="meituan-amounts">
-        <text>原价 {{item.amountStr}}</text>
-        <text wx:if="{{item.hasDiscount}}">优惠 -{{item.discountStr}}</text>
-        <view class="meituan-receivable"><text class="meituan-receivable-label">美团应收</text><text class="meituan-receivable-num">{{item.receivableStr}}</text></view>
-      </view>
-      <view wx:if="{{item.comment}}" class="meituan-order-sub">整单备注：{{item.comment}}</view>
-      <view wx:if="{{item.dishes.length}}" class="meituan-dishes">
-        <view class="meituan-dishes-title">菜品明细（{{item.normalDishCount}}道<text wx:if="{{item.returnedDishCount}}">，退{{item.returnedDishCount}}</text>）</view>
-        <view wx:for="{{item.dishes}}" wx:for-item="dish" wx:key="idx" class="meituan-dish {{dish.isReturned ? 'meituan-dish--returned' : ''}} {{giftedDishKeys[item.orderNo + ':' + dish.idx] ? 'meituan-dish--mini-gift' : ''}}">
-          <view wx:if="{{dish.categoryHead}}" class="meituan-dish-category">{{dish.categoryHead}}<text wx:if="{{dish.noRateDiscount}}" class="meituan-dish-norate">不打折</text></view>
-          <view class="meituan-dish-main">
-            <view class="meituan-dish-left">
-              <text class="meituan-dish-name">{{dish.name}}</text>
-              <text wx:if="{{dish.isGift}}" class="meituan-tag meituan-tag--gift">赠</text>
-              <text wx:if="{{giftedDishKeys[item.orderNo + ':' + dish.idx]}}" class="meituan-tag meituan-tag--mini-gift">已赠</text>
-              <text wx:if="{{dish.isReturned}}" class="meituan-tag meituan-tag--ret">退</text>
-              <text wx:if="{{dish.metaStr}}" class="meituan-dish-spec">{{dish.metaStr}}</text>
-            </view>
-            <view class="meituan-dish-right">
-              <text class="meituan-dish-qty">{{dish.qtyStr}}</text>
-              <text class="meituan-dish-price">{{dish.totalPriceStr}}</text>
-              <view wx:if="{{item.orderNo === selectedMeituanOrderNo && !dish.isReturned && !dish.isGift && dish.totalPrice > 0}}" class="dish-gift-toggle {{giftedDishKeys[item.orderNo + ':' + dish.idx] ? 'dish-gift-toggle--active' : ''}}" data-order-no="{{item.orderNo}}" data-idx="{{dish.idx}}" data-name="{{dish.name}}" data-price="{{dish.totalPrice}}" catchtap="toggleDishGift">{{giftedDishKeys[item.orderNo + ':' + dish.idx] ? '已赠 ×' : '赠菜'}}</view>
-            </view>
-          </view>
-          <view wx:if="{{dish.noteStr}}" class="meituan-dish-note">{{dish.noteStr}}</view>
-        </view>
-        <view wx:if="{{item.discountsStr}}" class="meituan-discounts">优惠明细：{{item.discountsStr}}</view>
-      </view>
-      <template wx:if="{{item.orderNo === selectedMeituanOrderNo}}" is="discountPanel" data="{{discounts, originalBill, discountTotalStr, bill, activeOrderTool, rateInput, toolAmountInput, toolReasonInput, oddmentHints, onAccountNameInput, onAccountMemoInput, onAccountBusy}}"/>
+    <view wx:for="{{meituanOrders}}" wx:key="orderNo">
+      <meituan-bill bill="{{item}}" fillable matched="{{item.orderNo === selectedMeituanOrderNo}}" gifted-keys="{{giftedDishKeys}}" giftable="{{item.orderNo === selectedMeituanOrderNo}}" bind:gift="toggleDishGift" bind:fill="fillMeituanBill"/>
+      <discount-table wx:if="{{item.orderNo === selectedMeituanOrderNo}}" base="{{originalBill}}" discounts="{{discounts}}" orders="{{[item]}}" bind:change="rateTableChange"/>
+      <template wx:if="{{item.orderNo === selectedMeituanOrderNo}}" is="discountPanel" data="{{discounts, originalBill, discountTotalStr, bill, activeOrderTool, toolAmountInput, toolReasonInput, onAccountNameInput, onAccountMemoInput, onAccountBusy}}"/>
     </view>
     <view wx:if="{{meituanLinkedOrders.length}}" class="meituan-linked-box">
       <view class="meituan-linked-title">该桌已关联小程序的美团未结账单</view>

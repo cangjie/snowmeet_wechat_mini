@@ -182,7 +182,7 @@ test('店员收款页选桌号异步展示未结账美团订单并支持填入�
   assert.equal(page.data.meituanOrders[0].receivableInputStr, '189')
   assert.equal(page.data.meituanMeta.lastRoundAt, '2026-12-09 22:30:00')
 
-  await page.fillMeituanBill({ currentTarget: { dataset: { amount: '189' } } })
+  await page.fillMeituanBill({ detail: { amount: '189' } })
   assert.equal(page.data.bill, '189')
   assert.equal(page.data.issued, '189')
   assert.deepEqual(createdArgs, { tables: [{ tableNo: '厅2', amount: null }], mode: 'first', billAmount: 189 })

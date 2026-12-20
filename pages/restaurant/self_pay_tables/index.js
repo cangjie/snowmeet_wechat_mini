@@ -13,7 +13,7 @@ Page({
     stage: '', busy: false, free: false, paymentSucceeded: false, tablesApplied: false, orderReady: false, allocationError: '',
     isTest: false, testReady: false, testBusy: false, testLocked: false, short: null },
   ...picker.methods,
-  onLoad(options) { this.setData({ id: Number(options.id) }); this._timer = null; this._editing = false; this._leaving = false; this._defaultAllocation = true; this._testRevision = 0; this._alertedKey = '' },
+  onLoad(options) { this.setData({ id: Number(options.id) }); this._timer = null; this._editing = false; this._leaving = false; this._defaultAllocation = true; this._testRevision = 0; this._alertedKey = ''; this.loadTableList() },
   onShow() { if (!this._leaving) { this.poll(); this._timer = setInterval(() => this.poll(), 2000) } },
   onHide() { this.stop() }, onUnload() { this.stop() },
   stop() { if (this._timer) clearInterval(this._timer); this._timer = null },

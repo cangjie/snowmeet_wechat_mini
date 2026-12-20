@@ -79,87 +79,15 @@
               <button class="voucher-button" data-line="{{line.id}}" catchtap="onScanVoucher" disabled="{{voucherScanning}}">扫码核销</button>
               <button wx:if="{{vouchers.own}}" class="voucher-button voucher-button--solid" data-line="{{line.id}}" catchtap="onRedeemOwn">{{vouchers.ownCount > 1 ? '核销本人券(' + vouchers.ownCount + ')' : '核销本人券'}}</button>
             </view>
-            <view wx:for="{{meituanByLine[line.id]}}" wx:for-item="mt" wx:key="linkId" class="meituan-block">
-              <view class="meituan-head" data-order-no="{{mt.orderNo}}" catchtap="toggleMeituan">
-                <view class="meituan-title"><text class="meituan-badge">美团账单</text><text class="meituan-status">{{mt.statusName}}</text><text wx:if="{{mt.matchTier}}" class="meituan-tier">{{mt.matchTier}}</text></view>
-                <view class="meituan-fold"><text class="meituan-table">{{mt.tableNo}}<text wx:if="{{mt.peopleCount}}"> · {{mt.peopleCount}}人</text></text><text class="meituan-fold-text">{{meituanCollapsed[mt.orderNo] ? '展开' : '收起'}}</text><van-icon name="{{meituanCollapsed[mt.orderNo] ? 'arrow-down' : 'arrow-up'}}" size="16px" color="#8c6d46" /></view>
-              </view>
-              <view wx:if="{{!meituanCollapsed[mt.orderNo]}}" class="meituan-meta">单号 {{mt.orderNo}}</view>
-              <view wx:if="{{!meituanCollapsed[mt.orderNo]}}" class="meituan-meta">下单 {{mt.orderTimeStr}}<text wx:if="{{!mt.isUnpaid}}">　结账 {{mt.checkoutTimeStr}}</text></view>
-              <view class="meituan-amounts">
-                <text>原价 {{mt.amountStr}}</text>
-                <text wx:if="{{mt.hasDiscount}}">优惠 -{{mt.discountStr}}</text>
-                <text wx:if="{{mt.isUnpaid}}" class="meituan-strong">应收 {{mt.receivableStr}}</text>
-                <text wx:else class="meituan-strong">实收 {{mt.payedStr}}</text>
-              </view>
-              <view wx:if="{{mt.hasDiff}}" class="meituan-diff">金额差 {{mt.diffStr}}（{{mt.matchReason}}）</view>
-              <view wx:if="{{!meituanCollapsed[mt.orderNo] && mt.payTypeNames}}" class="meituan-meta">支付方式：{{mt.payTypeNames}}</view>
-              <view wx:if="{{!meituanCollapsed[mt.orderNo] && mt.comment}}" class="meituan-meta">整单备注：{{mt.comment}}</view>
-              <view wx:if="{{!meituanCollapsed[mt.orderNo] && mt.dishes.length}}" class="meituan-dishes">
-                <view class="meituan-dishes-title">菜品明细（{{mt.normalDishCount}}道<text wx:if="{{mt.returnedDishCount}}">，退{{mt.returnedDishCount}}</text>）</view>
-                <view wx:for="{{mt.dishes}}" wx:for-item="dish" wx:key="idx" class="meituan-dish {{dish.isReturned ? 'meituan-dish--returned' : ''}} {{giftedDishKeys[mt.orderNo + ':' + dish.idx] ? 'meituan-dish--mini-gift' : ''}}">
-                  <view wx:if="{{dish.categoryHead}}" class="meituan-dish-category">{{dish.categoryHead}}<text wx:if="{{dish.noRateDiscount}}" class="meituan-dish-norate">不打折</text></view>
-                  <view class="meituan-dish-main">
-                    <view class="meituan-dish-left">
-                      <text class="meituan-dish-name">{{dish.name}}</text>
-                      <text wx:if="{{dish.isGift}}" class="meituan-tag meituan-tag--gift">赠</text>
-                      <text wx:if="{{giftedDishKeys[mt.orderNo + ':' + dish.idx]}}" class="meituan-tag meituan-tag--mini-gift">已赠</text>
-                      <text wx:if="{{dish.isReturned}}" class="meituan-tag meituan-tag--ret">退</text>
-                      <text wx:if="{{dish.metaStr}}" class="meituan-dish-spec">{{dish.metaStr}}</text>
-                    </view>
-                    <view class="meituan-dish-right">
-                      <text class="meituan-dish-qty">{{dish.qtyStr}}</text>
-                      <text class="meituan-dish-price">{{dish.totalPriceStr}}</text>
-                      <view wx:if="{{line.id === discountLineId && !dish.isReturned && !dish.isGift && dish.totalPrice > 0}}" class="dish-gift-toggle {{giftedDishKeys[mt.orderNo + ':' + dish.idx] ? 'dish-gift-toggle--active' : ''}}" data-order-no="{{mt.orderNo}}" data-idx="{{dish.idx}}" data-name="{{dish.name}}" data-price="{{dish.totalPrice}}" catchtap="toggleDishGift">{{giftedDishKeys[mt.orderNo + ':' + dish.idx] ? '已赠 ×' : '赠菜'}}</view>
-                    </view>
-                  </view>
-                  <view wx:if="{{dish.noteStr}}" class="meituan-dish-note">{{dish.noteStr}}</view>
-                </view>
-                <view wx:if="{{mt.discountsStr}}" class="meituan-discounts">优惠明细：{{mt.discountsStr}}</view>
-              </view>
-            </view>
-            <template wx:if="{{line.id === discountLineId}}" is="discountPanel" data="{{discounts, originalBill, discountTotalStr, bill, activeOrderTool, rateInput, toolAmountInput, toolReasonInput, oddmentHints, onAccountNameInput, onAccountMemoInput, onAccountBusy}}"/>
+            <meituan-bill wx:for="{{meituanByLine[line.id]}}" wx:for-item="mt" wx:key="linkId" bill="{{mt}}" detail gifted-keys="{{giftedDishKeys}}" giftable="{{line.id === discountLineId}}" bind:gift="toggleDishGift"/>
+            <discount-table wx:if="{{line.id === discountLineId}}" base="{{originalBill}}" discounts="{{discounts}}" orders="{{discountMeituan}}" bind:change="rateTableChange"/>
+            <template wx:if="{{line.id === discountLineId}}" is="discountPanel" data="{{discounts, originalBill, discountTotalStr, bill, activeOrderTool, toolAmountInput, toolReasonInput, onAccountNameInput, onAccountMemoInput, onAccountBusy}}"/>
           </view>
         </view>
       </view>
       <view wx:if="{{meituanUnassigned.length}}" class="line-group">
         <view class="line-group-title">关联美团账单</view>
-        <view wx:for="{{meituanUnassigned}}" wx:for-item="mt" wx:key="linkId" class="meituan-block">
-          <view class="meituan-head" data-order-no="{{mt.orderNo}}" catchtap="toggleMeituan">
-            <view class="meituan-title"><text class="meituan-badge">美团账单</text><text class="meituan-status">{{mt.statusName}}</text><text wx:if="{{mt.matchTier}}" class="meituan-tier">{{mt.matchTier}}</text></view>
-            <view class="meituan-fold"><text class="meituan-table">{{mt.tableNo}}<text wx:if="{{mt.peopleCount}}"> · {{mt.peopleCount}}人</text></text><text class="meituan-fold-text">{{meituanCollapsed[mt.orderNo] ? '展开' : '收起'}}</text><van-icon name="{{meituanCollapsed[mt.orderNo] ? 'arrow-down' : 'arrow-up'}}" size="16px" color="#8c6d46" /></view>
-          </view>
-          <view wx:if="{{!meituanCollapsed[mt.orderNo]}}" class="meituan-meta">单号 {{mt.orderNo}}</view>
-          <view wx:if="{{!meituanCollapsed[mt.orderNo]}}" class="meituan-meta">下单 {{mt.orderTimeStr}}<text wx:if="{{!mt.isUnpaid}}">　结账 {{mt.checkoutTimeStr}}</text></view>
-          <view class="meituan-amounts">
-            <text>原价 {{mt.amountStr}}</text>
-            <text wx:if="{{mt.hasDiscount}}">优惠 -{{mt.discountStr}}</text>
-            <text wx:if="{{mt.isUnpaid}}" class="meituan-strong">应收 {{mt.receivableStr}}</text>
-            <text wx:else class="meituan-strong">实收 {{mt.payedStr}}</text>
-          </view>
-          <view wx:if="{{mt.hasDiff}}" class="meituan-diff">金额差 {{mt.diffStr}}（{{mt.matchReason}}）</view>
-          <view wx:if="{{!meituanCollapsed[mt.orderNo] && mt.payTypeNames}}" class="meituan-meta">支付方式：{{mt.payTypeNames}}</view>
-          <view wx:if="{{!meituanCollapsed[mt.orderNo] && mt.dishes.length}}" class="meituan-dishes">
-            <view class="meituan-dishes-title">菜品明细（{{mt.normalDishCount}}道<text wx:if="{{mt.returnedDishCount}}">，退{{mt.returnedDishCount}}</text>）</view>
-            <view wx:for="{{mt.dishes}}" wx:for-item="dish" wx:key="idx" class="meituan-dish {{dish.isReturned ? 'meituan-dish--returned' : ''}}">
-              <view wx:if="{{dish.categoryHead}}" class="meituan-dish-category">{{dish.categoryHead}}<text wx:if="{{dish.noRateDiscount}}" class="meituan-dish-norate">不打折</text></view>
-              <view class="meituan-dish-main">
-                <view class="meituan-dish-left">
-                  <text class="meituan-dish-name">{{dish.name}}</text>
-                  <text wx:if="{{dish.isGift}}" class="meituan-tag meituan-tag--gift">赠</text>
-                  <text wx:if="{{dish.isReturned}}" class="meituan-tag meituan-tag--ret">退</text>
-                  <text wx:if="{{dish.metaStr}}" class="meituan-dish-spec">{{dish.metaStr}}</text>
-                </view>
-                <view class="meituan-dish-right">
-                  <text class="meituan-dish-qty">{{dish.qtyStr}}</text>
-                  <text class="meituan-dish-price">{{dish.totalPriceStr}}</text>
-                </view>
-              </view>
-              <view wx:if="{{dish.noteStr}}" class="meituan-dish-note">{{dish.noteStr}}</view>
-            </view>
-            <view wx:if="{{mt.discountsStr}}" class="meituan-discounts">优惠明细：{{mt.discountsStr}}</view>
-          </view>
-        </view>
+        <meituan-bill wx:for="{{meituanUnassigned}}" wx:for-item="mt" wx:key="linkId" bill="{{mt}}" detail/>
       </view>
       <view wx:if="{{lineSummary}}" class="line-summary">
         <view>子单应收 <text>{{lineSummary.dueStr}}</text>　整单实收 <text>{{lineSummary.receivedStr}}</text></view>

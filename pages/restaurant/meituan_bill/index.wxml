@@ -1,0 +1,60 @@
+<view wx:if="{{bill}}" class="mb">
+  <view class="mb-head" catchtap="toggle">
+    <view class="mb-title">
+      <text class="mb-badge">美团账单</text>
+      <text class="mb-tag mb-tag--status">{{bill.statusName}}</text>
+      <text wx:if="{{matched}}" class="mb-tag mb-tag--matched">已匹配</text>
+      <text wx:if="{{detail && bill.matchTier}}" class="mb-tag mb-tag--tier">{{bill.matchTier}}</text>
+    </view>
+    <view class="mb-fold">
+      <text class="mb-table">{{bill.tableNo}}<text wx:if="{{bill.peopleCount}}"> · {{bill.peopleCount}}人</text></text>
+      <text wx:if="{{foldable}}" class="mb-fold-text">{{collapsed ? '展开' : '收起'}}</text>
+      <van-icon wx:if="{{foldable}}" name="{{collapsed ? 'arrow-down' : 'arrow-up'}}" size="16px" color="#8c6d46" />
+    </view>
+  </view>
+  <view wx:if="{{!collapsed || fillable}}" class="mb-info">
+    <view wx:if="{{!collapsed}}" class="mb-info-left">
+      <view class="mb-meta">单号 {{bill.orderNo}}</view>
+      <view class="mb-meta">下单 {{bill.orderTimeStr}}</view>
+      <view wx:if="{{!bill.isUnpaid}}" class="mb-meta">结账 {{bill.checkoutTimeStr}}</view>
+    </view>
+    <view wx:if="{{fillable}}" class="mb-fill" catchtap="fillTap">填入应收 ¥{{bill.receivableInputStr}}</view>
+  </view>
+  <view class="mb-amounts">
+    <text>原价 {{bill.amountStr}}</text>
+    <text wx:if="{{bill.hasDiscount}}">优惠 -{{bill.discountStr}}</text>
+    <view class="mb-due"><text class="mb-due-label">{{bill.isUnpaid ? '美团应收' : '美团实收'}}</text><text class="mb-due-num">{{bill.isUnpaid ? bill.receivableStr : bill.payedStr}}</text></view>
+  </view>
+  <view wx:if="{{detail && bill.hasDiff}}" class="mb-diff">金额差 {{bill.diffStr}}（{{bill.matchReason}}）</view>
+  <block wx:if="{{!collapsed}}">
+    <view wx:if="{{detail && bill.payTypeNames}}" class="mb-meta">支付方式：{{bill.payTypeNames}}</view>
+    <view wx:if="{{bill.comment}}" class="mb-meta">整单备注：{{bill.comment}}</view>
+    <view wx:if="{{groups.length}}" class="mb-dishes">
+      <view class="mb-dishes-title">菜品明细（{{bill.normalDishCount}}道<text wx:if="{{bill.returnedDishCount}}">，退{{bill.returnedDishCount}}</text>）</view>
+      <view wx:for="{{groups}}" wx:for-item="group" wx:key="key" class="mb-group">
+        <view wx:if="{{group.name}}" class="mb-group-head">
+          <view class="mb-group-name">{{group.name}}<text wx:if="{{group.noRate}}" class="mb-norate">不打折</text></view>
+          <view class="mb-group-sum">小计 {{group.amountStr}}</view>
+        </view>
+        <view wx:for="{{group.dishes}}" wx:for-item="dish" wx:key="idx" class="mb-dish {{dish.isReturned ? 'mb-dish--returned' : ''}} {{dish.gifted ? 'mb-dish--gifted' : ''}}">
+          <view class="mb-dish-main">
+            <view class="mb-dish-left">
+              <text class="mb-dish-name">{{dish.name}}</text>
+              <text wx:if="{{dish.isGift}}" class="mb-mark mb-mark--gift">赠</text>
+              <text wx:if="{{dish.gifted}}" class="mb-mark mb-mark--gifted">已赠</text>
+              <text wx:if="{{dish.isReturned}}" class="mb-mark mb-mark--ret">退</text>
+              <text wx:if="{{dish.metaStr}}" class="mb-dish-spec">{{dish.metaStr}}</text>
+            </view>
+            <view class="mb-dish-right">
+              <text class="mb-dish-qty">{{dish.qtyStr}}</text>
+              <text class="mb-dish-price">{{dish.totalPriceStr}}</text>
+              <view wx:if="{{giftable && dish.canGift}}" class="mb-gift {{dish.gifted ? 'mb-gift--on' : ''}}" data-idx="{{dish.idx}}" data-name="{{dish.name}}" data-price="{{dish.totalPrice}}" catchtap="giftTap">{{dish.gifted ? '已赠 ×' : '赠菜'}}</view>
+            </view>
+          </view>
+          <view wx:if="{{dish.noteStr}}" class="mb-dish-note">{{dish.noteStr}}</view>
+        </view>
+      </view>
+      <view wx:if="{{bill.discountsStr}}" class="mb-discounts">优惠明细：{{bill.discountsStr}}</view>
+    </view>
+  </block>
+</view>

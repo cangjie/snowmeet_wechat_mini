@@ -428,9 +428,9 @@ test('二维码过期按原桌号重新出码', async () => {
   assert.deepEqual(created(), ['散台', '散台'])
   page.stop()
 })
-test('没有「散」区域，只保留散台', () => {
+test('带号码的在前，单独的桌按拼音在后，自定义和散台排最后', () => {
   const { page } = staffPage()
-  assert.deepEqual(page.data.areas, ['厅', '卡', '包', '吧', '咖', '自定义', '散台'])
+  assert.deepEqual(page.data.areas, ['厅', '卡', '包', '散', '教室', '前门桌', '后门桌', '后门冷柜', '咖啡吧台', '披萨吧台', '前门冷柜', 'VIP', '自定义', '散台'])
 })
 test('账单金额必填：只选桌号不出码，填完金额立即出码', async () => {
   const { page, area, typeBill, created, bills } = staffPage({}, '')

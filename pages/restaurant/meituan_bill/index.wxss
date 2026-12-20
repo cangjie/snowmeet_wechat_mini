@@ -1,0 +1,46 @@
+.mb { margin-top: 12rpx; padding: 14rpx 16rpx; border-radius: 12rpx; background: #fffaf0; border: 1rpx solid #f3e0b5; color: #3c2f1d; font-size: 24rpx; line-height: 1.6; }
+.mb-head { display: flex; align-items: center; justify-content: space-between; gap: 10rpx; min-height: 72rpx; }
+.mb-title { display: flex; align-items: center; gap: 8rpx; flex-wrap: wrap; }
+.mb-badge { font-size: 26rpx; font-weight: 600; color: #9a5b00; }
+.mb-tag { padding: 2rpx 8rpx; border-radius: 6rpx; font-size: 21rpx; }
+.mb-tag--status { background: #fff1cc; color: #8c5200; }
+.mb-tag--matched { background: #e6f7ee; color: #137333; font-weight: 600; }
+.mb-tag--tier { background: #e8f4fb; color: #006495; }
+.mb-fold { display: flex; align-items: center; gap: 12rpx; flex-shrink: 0; }
+.mb-table { color: #6e4700; font-size: 23rpx; }
+.mb-fold-text { font-size: 26rpx; font-weight: 600; color: #8c6d46; }
+.mb-info { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.mb-info-left { flex: 1; min-width: 0; }
+.mb-meta { color: #6b5b45; font-size: 22rpx; }
+.mb-fill { display: flex; align-items: center; flex-shrink: 0; height: 72rpx; margin-left: auto; padding: 0 20rpx; border-radius: 12rpx; background: #006495; color: #ffffff; font-size: 26rpx; font-weight: 600; }
+/* 美团应收：店员拿来和美团收银机比对，要一眼看到 */
+.mb-amounts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8rpx 20rpx; margin-top: 8rpx; }
+.mb-due { display: flex; align-items: baseline; gap: 10rpx; margin-left: auto; color: #c2410c; }
+.mb-due-label { font-size: 26rpx; font-weight: 600; }
+.mb-due-num { font-size: 46rpx; line-height: 1.2; font-weight: 700; }
+.mb-diff { margin-top: 4rpx; color: #c63333; font-size: 22rpx; font-weight: 600; }
+.mb-dishes { margin-top: 10rpx; padding-top: 10rpx; border-top: 1rpx dashed #ecd39c; }
+.mb-dishes-title { color: #6e4700; font-weight: 600; font-size: 24rpx; }
+.mb-group { margin-top: 10rpx; }
+.mb-group-head { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 6rpx 12rpx; border-radius: 8rpx; background: #fdf0d3; color: #6e4700; font-size: 26rpx; font-weight: 600; }
+.mb-group-sum { flex-shrink: 0; }
+.mb-norate { margin-left: 8rpx; font-size: 22rpx; font-weight: 400; color: #94836a; }
+.mb-dish { padding: 4rpx 0; }
+.mb-dish-main { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.mb-dish-left { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6rpx; }
+.mb-dish-name { color: #15243b; word-break: break-all; }
+.mb-dish-spec { color: #7c6f5e; font-size: 21rpx; }
+.mb-mark { font-size: 19rpx; padding: 0 6rpx; border-radius: 4rpx; line-height: 1.5; }
+.mb-mark--gift { background: #e6f7ee; color: #137333; }
+.mb-mark--gifted { background: #ffedd5; color: #c2410c; }
+.mb-mark--ret { background: #fee2e2; color: #b91c1c; }
+.mb-dish-right { display: flex; align-items: center; gap: 12rpx; flex-shrink: 0; white-space: nowrap; }
+.mb-dish-qty { color: #6b5b45; }
+.mb-dish-price { min-width: 96rpx; text-align: right; font-weight: 500; color: #15243b; }
+.mb-dish-note { padding-left: 8rpx; color: #8c6d46; font-size: 21rpx; }
+.mb-dish--returned { text-decoration: line-through; }
+.mb-dish--returned .mb-dish-name, .mb-dish--returned .mb-dish-price { color: #8b97a8; }
+.mb-dish--gifted .mb-dish-price { text-decoration: line-through; color: #94a3b8; }
+.mb-gift { display: flex; align-items: center; justify-content: center; min-width: 104rpx; height: 72rpx; margin: 6rpx 0; padding: 0 18rpx; box-sizing: border-box; border-radius: 12rpx; border: 1rpx solid #cbd5e1; background: #ffffff; color: #1e293b; font-size: 28rpx; font-weight: 600; }
+.mb-gift--on { border-color: #fdba74; background: #ffedd5; color: #c2410c; }
+.mb-discounts { margin-top: 6rpx; color: #8c5200; font-size: 22rpx; }

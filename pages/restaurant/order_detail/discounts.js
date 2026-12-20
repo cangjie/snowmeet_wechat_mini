@@ -1,7 +1,7 @@
-// 订单详情页的赠菜、打折、减免、抹零、招待、挂账（和自助收款页同一套操作）。每次改完直接存到订单，再重新加载。
+// 订单详情页的赠菜、打折、招待、挂账（和自助收款页同一套操作）。每次改完直接存到订单，再重新加载。
 const tools = require('../discount_tools.js')
-const toolReset = { activeOrderTool: '', rateInput: '', toolAmountInput: '', toolReasonInput: '', oddmentHints: [], onAccountNameInput: '', onAccountMemoInput: '' }
-const initialData = () => ({ discountLineId: 0, discounts: [], giftedDishKeys: {}, originalBill: '', discountTotalStr: '', bill: '', discountBusy: false, onAccountBusy: false, ...toolReset })
+const toolReset = { activeOrderTool: '', toolAmountInput: '', toolReasonInput: '', onAccountNameInput: '', onAccountMemoInput: '' }
+const initialData = () => ({ discountLineId: 0, discountMeituan: [], discounts: [], giftedDishKeys: {}, originalBill: '', discountTotalStr: '', bill: '', discountBusy: false, onAccountBusy: false, ...toolReset })
 const toast = title => wx.showToast({ title, icon: 'none' })
 const confirm = (title, content) => new Promise(resolve => wx.showModal({ title, content, success: r => resolve(!!r.confirm), fail: () => resolve(false) }))
 
@@ -21,8 +21,7 @@ const methods = (data, app) => ({
     const discounts = tools.restore(this.data.order.discounts, meituanOrders)
     const bill = tools.round2(Number(line.amount) - (Number(line.discount_amount) || 0)), total = tools.sum(discounts)
     this._discountExpected = line.amount
-    this._discountMeituan = meituanOrders
-    this.setData({ ...toolReset, discountLineId: line.id, discounts, giftedDishKeys: tools.giftedKeys(discounts),
+    this.setData({ ...toolReset, discountLineId: line.id, discountMeituan: meituanOrders || [], discounts, giftedDishKeys: tools.giftedKeys(discounts),
       originalBill: String(tools.round2(bill + total)), discountTotalStr: total > 0 ? String(total) : '', bill: String(bill) })
   },
   // change(当前优惠, 原应收) 返回改完后的列表；输入不对时抛出提示文字
@@ -31,7 +30,7 @@ const methods = (data, app) => ({
     const base = Number(this.data.originalBill)
     let next
     try {
-      next = change(this.data.discounts, base)
+      next = tools.rebalance(change(this.data.discounts, base), base, this.data.discountMeituan)
       if (tools.sum(next) > base) throw '优惠合计不能超过账单金额'
     } catch (err) {
       if (typeof err !== 'string') throw err
@@ -45,9 +44,18 @@ const methods = (data, app) => ({
       // 不管成没成都以服务器上的为准
       try { await this.loadOrder() } finally { this.setData({ discountBusy: false }) }
     }
+    // 保存期间又在表格里改过的，接着存最后一次
+    const queued = this._rateQueued
+    this._rateQueued = null
+    if (queued) return this.rateTableChange({ detail: queued })
+  },
+  rateTableChange(e) {
+    const { percent, actual } = e.detail
+    if (this.data.discountBusy) { this._rateQueued = e.detail; return }
+    return this.changeDiscounts((list, base) => tools.setRate(list, base, percent, actual, this.data.discountMeituan))
   },
   toggleDishGift(e) {
-    const { orderNo, idx, name, price } = e.currentTarget.dataset
+    const { orderNo, idx, name, price } = e.detail
     return this.changeDiscounts(list => tools.toggleDish(list, orderNo, idx, name, Number(price)))
   },
   removeDiscount(e) {
@@ -57,17 +65,10 @@ const methods = (data, app) => ({
   orderToolTap(e) {
     const tool = e.currentTarget.dataset.tool
     const active = this.data.activeOrderTool === tool ? '' : tool
-    const before = Number(this.data.originalBill) - tools.sum(tools.without(this.data.discounts, 'oddment'))
-    this.setData({ ...toolReset, activeOrderTool: active, oddmentHints: active === 'oddment' ? tools.oddmentHints(Math.max(0, tools.round2(before))) : [] })
+    this.setData({ ...toolReset, activeOrderTool: active })
   },
-  rateInput(e) { this.setData({ rateInput: e.detail.value.trim() }) },
   toolAmountInput(e) { this.setData({ toolAmountInput: e.detail.value.trim() }) },
   toolReasonInput(e) { this.setData({ toolReasonInput: e.detail.value }) },
-  applyQuickRate(e) { return this.changeDiscounts((list, base) => tools.rate(list, base, Number(e.currentTarget.dataset.rate), this._discountMeituan)) },
-  confirmCustomRate() { return this.changeDiscounts((list, base) => tools.rate(list, base, Number(this.data.rateInput), this._discountMeituan)) },
-  confirmManualDiscount() { return this.changeDiscounts(list => tools.manual(list, Number(this.data.toolAmountInput), this.data.toolReasonInput.trim())) },
-  applyQuickOddment(e) { return this.changeDiscounts(list => tools.oddment(list, Number(e.currentTarget.dataset.amount), e.currentTarget.dataset.label || '手动抹零')) },
-  confirmCustomOddment() { return this.changeDiscounts(list => tools.oddment(list, Number(this.data.toolAmountInput), '手动抹零')) },
   confirmPartialEntertain() { return this.changeDiscounts(list => tools.entertain(list, Number(this.data.toolAmountInput), this.data.toolReasonInput.trim())) },
   async confirmFullEntertain() {
     if (this.data.discountBusy || !await confirm('整单招待', '应付会变成 ¥0，已经收的钱要退给顾客。确认招待？')) return

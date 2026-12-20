@@ -1,0 +1,36 @@
+<view wx:if="{{!hidden}}" class="dt {{small ? 'dt--small' : ''}}">
+  <view class="dt-title">打折<text class="dt-note">酒水、饮料、咖啡、特调饮品不打折</text></view>
+  <view class="dt-body">
+    <view class="dt-labels">
+      <view class="dt-cell dt-head"></view>
+      <view class="dt-cell">总计</view>
+      <view class="dt-cell">菜品</view>
+      <view class="dt-cell">酒水</view>
+      <view class="dt-cell">折后</view>
+      <view class="dt-cell">折扣</view>
+      <view class="dt-cell dt-cell--input">实减</view>
+      <view class="dt-cell dt-paid">实收</view>
+    </view>
+    <scroll-view class="dt-scroll" scroll-x scroll-into-view="{{scrollTo}}" enhanced show-scrollbar="{{false}}">
+      <view class="dt-cols">
+        <view wx:for="{{columns}}" wx:for-item="col" wx:key="key" id="col-{{col.key}}" class="dt-col {{col.key === selected ? 'dt-col--on' : ''}}" data-key="{{col.key}}" bindtap="selectColumn">
+          <view class="dt-cell dt-head">
+            <text>{{col.title}}</text>
+            <view wx:if="{{col.key === 'custom' && selected === 'custom'}}" class="dt-custom" catchtap="noop"><input class="dt-input dt-input--rate" type="digit" maxlength="5" placeholder="如88" value="{{customInput}}" focus="{{customFocus}}" bindinput="onCustomInput" bindblur="customDone" bindconfirm="customDone"/><text>%</text></view>
+            <text wx:else class="dt-rate">{{col.rateText}}</text>
+          </view>
+          <view class="dt-cell">{{col.total}}</view>
+          <view class="dt-cell">{{col.food}}</view>
+          <view class="dt-cell">{{col.drink}}</view>
+          <view class="dt-cell">{{col.after}}</view>
+          <view class="dt-cell">{{col.auto}}</view>
+          <view class="dt-cell dt-cell--input">
+            <input wx:if="{{col.key === selected && col.percent}}" class="dt-input" type="digit" maxlength="10" placeholder="{{col.autoNum}}" value="{{actualInput}}" catchtap="noop" bindinput="onActualInput" bindblur="actualDone" bindconfirm="actualDone"/>
+            <view wx:else class="dt-input dt-input--off">{{col.autoNum}}</view>
+          </view>
+          <view class="dt-cell dt-paid">{{col.paid}}</view>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+</view>

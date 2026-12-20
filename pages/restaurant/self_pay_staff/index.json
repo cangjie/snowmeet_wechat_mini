@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"餐饮自助收款"}
+{"navigationBarTitleText":"餐饮自助收款","usingComponents":{"discount-table":"/pages/restaurant/discount_table/index", "meituan-bill": "/pages/restaurant/meituan_bill/index"}}

@@ -192,6 +192,9 @@ function formatMeituanOrder(item) {
     return {
       idx,
       name: d.name || '',
+      specs: d.specs || '',
+      unit: d.unit || '',
+      count: Number.isFinite(Number(d.count)) && d.count != null ? Number(d.count) : 1,
       metaStr: [d.specs, d.attrsText].filter(Boolean).join(' · '),
       qtyStr: '×' + countStr + (d.unit || ''),
       unitPriceStr: util.showAmount(unitPrice),
@@ -248,6 +251,40 @@ function formatMeituanOrder(item) {
   }
 }
 
+// 多张美团单的菜品按 分类 → 菜品（规格、单位不同分开）汇总数量和金额。退菜不算；赠菜算数量、不算金额；同一张美团单只算一次。
+// 分类和菜品都按金额从高到低排，金额是打折前的菜价
+function summarizeDishes(meituanOrders) {
+  const seen = new Set(), groups = new Map()
+  for (const mt of (meituanOrders || [])) {
+    if (!mt || seen.has(mt.orderNo)) continue
+    seen.add(mt.orderNo)
+    for (const d of mt.dishes) {
+      if (d.isReturned) continue
+      const category = d.category || '未分类'
+      if (!groups.has(category)) groups.set(category, new Map())
+      const rows = groups.get(category), key = [d.name, d.specs, d.unit].join('|')
+      if (!rows.has(key)) rows.set(key, { key, name: d.name, specs: d.specs, unit: d.unit, count: 0, gift: 0, cents: 0 })
+      const row = rows.get(key)
+      row.count += d.count
+      if (d.isGift) row.gift += d.count
+      else row.cents += Math.round(d.totalPrice * 100)
+    }
+  }
+  const total = (list, field) => list.reduce((sum, x) => sum + x[field], 0)
+  const byAmount = (a, b) => b.cents - a.cents || b.count - a.count
+  const categories = [...groups].map(([name, rows]) => {
+    const list = [...rows.values()].sort(byAmount)
+    return { name, count: total(list, 'count'), cents: total(list, 'cents'), rows: list }
+  }).sort(byAmount)
+  const money = cents => util.showAmount(cents / 100)
+  return {
+    orderCount: seen.size, countStr: formatCount(total(categories, 'count')), amountStr: money(total(categories, 'cents')),
+    categories: categories.map(c => ({ name: c.name, countStr: formatCount(c.count), amountStr: money(c.cents),
+      rows: c.rows.map(r => ({ key: r.key, name: r.name, specs: r.specs, countStr: formatCount(r.count) + r.unit,
+        giftStr: r.gift ? '赠' + formatCount(r.gift) : '', amountStr: money(r.cents) })) }))
+  }
+}
+
 // 自助收款出码页自动填「美团账单金额」用：这桌美团未结账单的应收合计（元，最多两位小数）；没有未结账单返回空串
 function meituanBillTotal(orders) {
   const unpaid = (orders || []).filter(o => o && o.isUnpaid)
@@ -256,4 +293,4 @@ function meituanBillTotal(orders) {
   return String(cents / 100)
 }
 
-module.exports = { display, allocateRefund, lineSummary, formatMeituanOrder, meituanBillTotal, REFUND_METHODS }
+module.exports = { display, allocateRefund, lineSummary, formatMeituanOrder, summarizeDishes, meituanBillTotal, REFUND_METHODS }

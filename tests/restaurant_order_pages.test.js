@@ -614,44 +614,39 @@ function discountPage(t, extra = {}) {
 }
 const ds = dataset => ({ currentTarget: { dataset } })
 
-test('详情页：赠菜、打折、抹零逐项保存，可单独撤销，同名菜各算各的', async t => {
+test('详情页：赠菜、打折、手动改实减逐项保存，可单独撤销，同名菜各算各的', async t => {
   const { page, state } = discountPage(t)
   await page.onLoad({ id: '55' })
   assert.equal(page.data.discountLineId, 7)
   assert.equal(page.data.originalBill, '113.5')
-  await page.toggleDishGift(ds({ orderNo: 'M1', idx: 0, name: '长寿面', price: 8 }))
+  await page.toggleDishGift({ detail: { orderNo: 'M1', idx: 0, name: '长寿面', price: 8 } })
   assert.deepEqual(state.saved[0], { orderId: 55, lineId: 7, expected: 113.5, discounts: [{ type: '餐饮赠菜', amount: 8, reason: '长寿面' }] })
   assert.deepEqual(page.data.giftedDishKeys, { 'M1:0': true })
   assert.equal(page.data.bill, '105.5')
-  await page.toggleDishGift(ds({ orderNo: 'M1', idx: 1, name: '长寿面', price: 8 }))
+  await page.toggleDishGift({ detail: { orderNo: 'M1', idx: 1, name: '长寿面', price: 8 } })
   assert.deepEqual(page.data.giftedDishKeys, { 'M1:0': true, 'M1:1': true })
-  await page.applyQuickRate(ds({ rate: 8 }))
+  await page.rateTableChange({ detail: { percent: 80, actual: null } })
   assert.equal(state.saved.at(-1).expected, 97.5)
   assert.equal(page.data.bill, '78')
-  await page.applyQuickRate(ds({ rate: 9 }))
+  await page.rateTableChange({ detail: { percent: 90, actual: null } })
   assert.equal(page.data.discounts.filter(d => d._key === 'rate').length, 1)
   assert.equal(page.data.bill, '87.75')
-  page.orderToolTap(ds({ tool: 'oddment' }))
-  assert.deepEqual(page.data.oddmentHints[0], { label: '抹角分', amount: 0.75 })
-  await page.applyQuickOddment(ds(page.data.oddmentHints[0]))
+  await page.rateTableChange({ detail: { percent: 90, actual: 10.5 } })
+  assert.equal(state.saved.at(-1).discounts.at(-1).reason, '9折 手动')
   assert.equal(page.data.bill, '87')
   assert.equal(page.data.originalBill, '113.5')
   await page.removeDiscount(ds({ index: page.data.discounts.findIndex(d => d._key === 'rate') }))
-  assert.equal(page.data.bill, '96.75')
+  assert.equal(page.data.bill, '97.5')
 })
 
-test('详情页：减免、招待、整单招待和挂账', async t => {
+test('详情页：只填实减、招待、整单招待和挂账', async t => {
   const { env, page, state } = discountPage(t)
   await page.onLoad({ id: '55' })
-  page.toolAmountInput({ detail: { value: '0' } })
-  await page.confirmManualDiscount()
-  page.toolAmountInput({ detail: { value: '200' } })
-  await page.confirmManualDiscount()
+  await page.rateTableChange({ detail: { percent: 100, actual: 200 } })
   assert.equal(state.saved.length, 0)
-  assert.ok(env.toasts.includes('优惠合计不能超过账单金额'))
-  page.toolAmountInput({ detail: { value: '3.5' } }); page.toolReasonInput({ detail: { value: '上菜慢' } })
-  await page.confirmManualDiscount()
-  assert.deepEqual(state.saved[0].discounts, [{ type: '餐饮减免', amount: 3.5, reason: '上菜慢' }])
+  assert.ok(env.toasts.includes('实减不能超过可减的金额'))
+  await page.rateTableChange({ detail: { percent: 100, actual: 3.5 } })
+  assert.deepEqual(state.saved[0].discounts, [{ type: '餐饮减免', amount: 3.5, reason: '手动减免' }])
   await page.confirmFullEntertain()
   assert.equal(page.data.bill, '0')
   assert.equal(page.data.discountLineId, 7)
@@ -665,7 +660,7 @@ test('详情页：保存失败提示原因并恢复成服务器上的优惠', as
   const { env, page, state } = discountPage(t)
   await page.onLoad({ id: '55' })
   state.fail = '订单金额已变化，请刷新后重试'
-  await page.applyQuickRate(ds({ rate: 8 }))
+  await page.rateTableChange({ detail: { percent: 80, actual: null } })
   assert.ok(env.toasts.includes(state.fail))
   assert.equal(page.data.discounts.length, 0)
   assert.equal(page.data.discountBusy, false)
@@ -683,20 +678,9 @@ test('详情页：已收款、挂账、已招待的订单不显示优惠操作',
 test('详情页：打折跳过不打折分类的菜', async t => {
   const { page } = discountPage(t, { dishes: [{ name: '朝日听', totalPrice: 13.5, categoryName: '酒水', noRateDiscount: true }] })
   await page.onLoad({ id: '55' })
-  await page.applyQuickRate(ds({ rate: 8 }))
+  await page.rateTableChange({ detail: { percent: 80, actual: null } })
   assert.equal(page.data.discountTotalStr, '20')
   assert.equal(page.data.bill, '93.5')
-})
-
-test('详情页：美团账单默认展开，可收起，改优惠后保持收起', async t => {
-  const { page } = discountPage(t)
-  await page.onLoad({ id: '55' })
-  assert.ok(!page.data.meituanCollapsed.M1)
-  page.toggleMeituan(ds({ orderNo: 'M1' }))
-  await page.applyQuickRate(ds({ rate: 8 }))
-  assert.equal(page.data.meituanCollapsed.M1, true)
-  page.toggleMeituan(ds({ orderNo: 'M1' }))
-  assert.equal(page.data.meituanCollapsed.M1, false)
 })
 
 test('详情页：预付的单显示余额并能继续改优惠；美团结账后显示应退', async t => {
@@ -722,4 +706,15 @@ test('详情页：订单金额和美团对不上才标差额，小程序优惠�
     assert.equal(page.data.meituanByLine[7][0].hasDiff, hasDiff)
     assert.equal(page.data.meituanByLine[7][0].diffStr, diff)
   }
+})
+
+test('详情页：打折保存期间又换了一档，存完接着存最后一次', async t => {
+  const { page, state } = discountPage(t)
+  await page.onLoad({ id: '55' })
+  const first = page.rateTableChange({ detail: { percent: 90, actual: null } })
+  page.rateTableChange({ detail: { percent: 85, actual: null } })
+  page.rateTableChange({ detail: { percent: 80, actual: null } })
+  await first
+  assert.deepEqual(state.saved.map(s => s.discounts[0].reason), ['9折', '8折'])
+  assert.equal(page.data.bill, '90.8')
 })

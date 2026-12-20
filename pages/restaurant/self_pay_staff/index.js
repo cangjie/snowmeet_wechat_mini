@@ -5,7 +5,8 @@ const shortfall = require('../self_pay_shortfall.js')
 const localQrImage = require('../../../utils/local_qr_image.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
 const selectionOf = tableNo => [{ tableNo, amount: null }]
-const { round2, oddmentHints: computeOddmentHints, giftedKeys: buildGiftedDishKeys, serialize: serializeDiscounts, rate: applyRate } = require('../discount_tools.js')
+const tools = require('../discount_tools.js')
+const { round2, giftedKeys: buildGiftedDishKeys, serialize: serializeDiscounts } = tools
 const normalizeTableNo = s => String(s || '').trim().replace(/[\s【】\[\]()（）]/g, '')
 // 出码即建单，本页刚生成、还没付款的订单再查时会归到“已关联”。它就是屏幕上这个码，放回可匹配列表最前面，
 // 否则刷新或看完明细返回会清掉金额和二维码。优惠以页面上的为准，不从后端恢复。
@@ -18,11 +19,12 @@ Page({
   // 本页只选一桌（data.tables 最多一项），桌号和应付金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是顾客应付金额（美团应收减去优惠，店员可改）；issued 是当前这个码记下的金额，空串表示没有码
   // 选好桌号后自动填入这桌美团未结账单的应收（_autoBill 记着自动填的值，店员自己填过、改过就不再覆盖），autoBillNote 是提示
-  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, rateInput: '', toolAmountInput: '', toolReasonInput: '', oddmentHints: [], preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
+  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
   ...picker.methods,
   onLoad() {
     this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = ''; this._meituanOrderNo = ''; this._issuedMeituanOrderNo = ''; this._meituanReceivable = null; this._unpaidAllCache = null; this._preloadInFlight = null
     this.preloadMeituanUnpaid()
+    this.loadTableList()
   },
   onShow() {
     if (!this.data.tables.length) {
@@ -45,7 +47,7 @@ Page({
     const area = e.currentTarget.dataset.area
     if (area === this.data.area) return
     // 换了区域、还没点号码时撤掉原来的码，免得屏幕上的码和所选区域对不上
-    if (area !== picker.WALK_IN && this.data.tables.length) this.choose('')
+    if (!this.isSingleTable(area) && this.data.tables.length) this.choose('')
     return picker.methods.areaTap.call(this, e)
   },
   add(tableNo) {
@@ -102,8 +104,9 @@ Page({
     const next = (this.data.discounts || []).filter((_, i) => i !== idx)
     this._applyDiscounts(next)
   },
-  _applyDiscounts(discounts) {
-    const base = this.data.originalBill !== undefined && this.data.originalBill !== '' ? Number(this.data.originalBill) : Number(this.data.bill || 0)
+  _applyDiscounts(list) {
+    const base = this._discountBase()
+    const discounts = tools.rebalance(list, base, this._matchedOrders())
     const discountSum = discounts.reduce((s, d) => s + Number(d.amount || 0), 0)
     const nextBill = Math.max(0, round2(base - discountSum))
     const nextBillStr = Number.isFinite(nextBill) ? String(nextBill) : ''
@@ -117,7 +120,6 @@ Page({
       discountAmountInput: '',
       discountReasonInput: '',
       activeOrderTool: '',
-      rateInput: '',
       toolAmountInput: '',
       toolReasonInput: '',
       bill: nextBillStr,
@@ -127,7 +129,7 @@ Page({
     if (table && nextBillStr !== '') this.choose(table.tableNo)
   },
   toggleDishGift(e) {
-    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const ds = (e && e.detail) || {}
     const orderNo = String(ds.orderNo || '')
     const idx = ds.idx
     const name = String(ds.name || '').trim()
@@ -144,61 +146,23 @@ Page({
   orderToolTap(e) {
     const tool = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.tool) || ''
     const nextTool = this.data.activeOrderTool === tool ? '' : tool
-    let oddmentHints = []
-    if (nextTool === 'oddment') {
-      const base = this.data.originalBill !== '' ? Number(this.data.originalBill) : Number(this.data.bill || 0)
-      const otherSum = (this.data.discounts || []).filter(d => d && d._key !== 'oddment').reduce((s, d) => s + Number(d.amount || 0), 0)
-      oddmentHints = computeOddmentHints(Math.max(0, round2(base - otherSum)))
-    }
-    this.setData({ activeOrderTool: nextTool, rateInput: '', toolAmountInput: '', toolReasonInput: '', oddmentHints })
+    this.setData({ activeOrderTool: nextTool, toolAmountInput: '', toolReasonInput: '' })
   },
-  rateInput(e) { this.setData({ rateInput: e.detail.value.trim() }) },
   toolAmountInput(e) { this.setData({ toolAmountInput: e.detail.value.trim() }) },
   toolReasonInput(e) { this.setData({ toolReasonInput: e.detail.value }) },
-  applyQuickRate(e) {
-    const rate = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.rate)
-    this._applyRate(rate)
-  },
-  confirmCustomRate() {
-    this._applyRate(Number(this.data.rateInput))
-  },
-  _applyRate(rate) {
-    const base = this.data.originalBill !== '' ? Number(this.data.originalBill) : Number(this.data.bill || 0)
-    const matched = (this.data.meituanOrders || []).filter(o => o.orderNo === this.data.selectedMeituanOrderNo)
+  // 打折表格选了一档，或手动改了实减
+  rateTableChange(e) {
+    const { percent, actual } = e.detail
     let next
-    try { next = applyRate(this.data.discounts, base, rate, matched) } catch (err) {
+    try { next = tools.setRate(this.data.discounts, this._discountBase(), percent, actual, this._matchedOrders()) } catch (err) {
       if (typeof err !== 'string') throw err
       wx.showToast({ title: err, icon: 'none' })
       return
     }
     this._applyDiscounts(next)
   },
-  confirmManualDiscount() {
-    const amt = Number(this.data.toolAmountInput)
-    if (!Number.isFinite(amt) || amt <= 0) {
-      wx.showToast({ title: '请输入大于0的减免金额', icon: 'none' })
-      return
-    }
-    const reason = (this.data.toolReasonInput || '').trim()
-    const next = (this.data.discounts || []).concat([{ type: '餐饮减免', amount: round2(amt), reason }])
-    this._applyDiscounts(next)
-  },
-  applyQuickOddment(e) {
-    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
-    this._applyOddment(Number(ds.amount), String(ds.label || '手动抹零'))
-  },
-  confirmCustomOddment() {
-    this._applyOddment(Number(this.data.toolAmountInput), '手动抹零')
-  },
-  _applyOddment(amt, reason) {
-    if (!Number.isFinite(amt) || amt <= 0) {
-      wx.showToast({ title: '请输入大于0的抹零金额', icon: 'none' })
-      return
-    }
-    const next = (this.data.discounts || []).filter(d => !d || d._key !== 'oddment')
-      .concat([{ type: '餐饮抹零', amount: round2(amt), reason, _key: 'oddment' }])
-    this._applyDiscounts(next)
-  },
+  _discountBase() { return this.data.originalBill !== undefined && this.data.originalBill !== '' ? Number(this.data.originalBill) : Number(this.data.bill || 0) },
+  _matchedOrders() { return (this.data.meituanOrders || []).filter(o => o.orderNo === this.data.selectedMeituanOrderNo) },
   confirmFullEntertain() {
     const base = this.data.originalBill !== '' ? Number(this.data.originalBill) : Number(this.data.bill || 0)
     const otherSum = (this.data.discounts || []).filter(d => d && d._key !== 'entertain').reduce((s, d) => s + Number(d.amount || 0), 0)
@@ -291,7 +255,7 @@ Page({
     const nextData = { tables: tableNo ? [{ tableNo }] : [], billError: !!bill && !picker.money(bill),
       issued, qr: '', loading: !!issued, message: issued ? '正在生成二维码' : '' }
     if (dropAuto) Object.assign(nextData, { bill: '', autoBillNote: '' })
-    if (tableChanged) Object.assign(nextData, { selectedMeituanOrderNo: '', meituanLinkedOrders: [], discountExpanded: false, discountType: '', discounts: [], giftedDishKeys: {}, discountAmountInput: '', discountReasonInput: '', originalBill: '', discountTotalStr: '', activeOrderTool: '', rateInput: '', toolAmountInput: '', toolReasonInput: '', oddmentHints: [], preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '' })
+    if (tableChanged) Object.assign(nextData, { selectedMeituanOrderNo: '', meituanLinkedOrders: [], discountExpanded: false, discountType: '', discounts: [], giftedDishKeys: {}, discountAmountInput: '', discountReasonInput: '', originalBill: '', discountTotalStr: '', activeOrderTool: '', toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '' })
     if (!tableNo) {
       this._meituanReqId++
       Object.assign(nextData, { meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null })
@@ -393,14 +357,14 @@ Page({
       this._meituanOrderNo = latest.orderNo
       this._meituanReceivable = typeof latest.receivable === 'number' ? latest.receivable : null
       if ((!bill || bill === this._autoBill) && !(this.data.discounts && this.data.discounts.length)) {
-        const restored = (latest.isPreCreatedUnpaid && Array.isArray(latest.miniDiscounts)) ? latest.miniDiscounts : []
+        const restored = (latest.isPreCreatedUnpaid && Array.isArray(latest.miniDiscounts)) ? tools.withKeys(latest.miniDiscounts, [latest]) : []
         const discSum = restored.reduce((s, d) => s + Number(d.amount || 0), 0)
         const amount = discSum > 0 ? String(Math.max(0, round2(Number(latest.receivableInputStr) - discSum))) : latest.receivableInputStr
         this._autoBill = amount
         const autoBillNote = unpaid.length > 1
           ? `已优先匹配最新美团未结账单 ${latest.orderNo}（共 ${unpaid.length} 张未匹配）`
           : `已匹配美团未结账单 ${latest.orderNo}，已填入应收`
-        this.setData({ bill: amount, originalBill: latest.receivableInputStr, discounts: restored, discountTotalStr: discSum > 0 ? String(round2(discSum)) : '', billError: false, autoBillNote, selectedMeituanOrderNo: latest.orderNo, preOrderId: latest.orderId || null, preOrderCode: latest.orderCode || '' })
+        this.setData({ bill: amount, originalBill: latest.receivableInputStr, discounts: restored, giftedDishKeys: buildGiftedDishKeys(restored), discountTotalStr: discSum > 0 ? String(round2(discSum)) : '', billError: false, autoBillNote, selectedMeituanOrderNo: latest.orderNo, preOrderId: latest.orderId || null, preOrderCode: latest.orderCode || '' })
         if (amount !== bill || (this.data.issued && this._issuedMeituanOrderNo !== latest.orderNo)) {
           return this.choose(tableNo || (this.data.tables[0] && this.data.tables[0].tableNo) || '')
         }
@@ -474,7 +438,7 @@ Page({
     return this.loadMeituanUnpaid(table.tableNo, true, true)
   },
   fillMeituanBill(e) {
-    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const ds = (e && e.detail) || {}
     const amount = String(ds.amount || '').trim()
     const orderNo = String(ds.orderNo || '').trim()
     if (!picker.money(amount)) return
@@ -487,7 +451,7 @@ Page({
       giftedDishKeys: {},
       discountTotalStr: '',
       activeOrderTool: '',
-      oddmentHints: [],
+     
       billError: false,
       selectedMeituanOrderNo: orderNo,
       autoBillNote: orderNo ? `已切换匹配美团单 ${orderNo}` : ''

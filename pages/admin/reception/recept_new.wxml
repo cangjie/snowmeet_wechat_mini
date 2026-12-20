@@ -68,7 +68,7 @@
         <van-swipe-cell left-width="{{ 72 }}" disabled="{{restaurantAppending || restaurantSubmitting}}" custom-class="restaurant-table-swipe">
           <view class="restaurant-card restaurant-table-card">
             <view class="restaurant-saved-heading" data-index="{{tableIndex}}" bindtap="onRestaurantToggleTable">
-              <view><text>{{table.area === '自定义' ? (table.customTable || '未选桌位') : (table.area && table.number ? table.area + table.number : '未选桌位')}}{{table.entertain ? ' · 招待' : ''}}</text><text class="restaurant-saved-amount">金额 {{table.amountInput === '' ? '未填' : '¥' + table.amountInput}}</text></view>
+              <view><text>{{table.tableName || '未选桌位'}}{{table.entertain ? ' · 招待' : ''}}</text><text class="restaurant-saved-amount">金额 {{table.amountInput === '' ? '未填' : '¥' + table.amountInput}}</text></view>
               <van-icon name="{{table.expanded ? 'arrow-up' : 'arrow-down'}}" size="16px" color="#6f7881" />
             </view>
             <view wx:if="{{table.expanded}}" class="restaurant-saved-detail">

@@ -16,7 +16,7 @@ function holderText(row) {
 
 Page({
   ...discountPanel.methods(data, app),
-  data: { ...discountPanel.initialData(), vouchers: null, voucherPopup: emptyVoucherPopup, voucherScanning: false, order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, meituanByLine: {}, meituanUnassigned: [], meituanCollapsed: {}, swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], oaConfirmBusy: false, oaConfirmPopup: { show: false, qrUrl: '', code: '' }, refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
+  data: { ...discountPanel.initialData(), vouchers: null, voucherPopup: emptyVoucherPopup, voucherScanning: false, order: null, loading: false, restaurantLines: [], lineGroups: [], lineSummary: null, linesLoaded: false, meituanByLine: {}, meituanUnassigned: [], swipeLineId: null, swipeOffset: 0, swipeDragging: false, cancelPaymentBusy: false, paymentExpanded: false, memoEditing: false, memoDraft: '', memoSaving: false, memoHistoryVisible: false, memoHistoryLoading: false, memoHistory: [], oaConfirmBusy: false, oaConfirmPopup: { show: false, qrUrl: '', code: '' }, refundPopup: { show: false, multi: false, items: [], amount: '', totalStr: '¥0.00', suggestedStr: '', reason: '', refunding: false } },
   // 「营业 / 测试订单」开关改成功后，只改页面上的标记（不整页重载，免得丢掉编辑中的内容）
   onOrderTestChanged(e) { this.setData({ 'order.is_test': e.detail.isTest }) },
 
@@ -76,11 +76,6 @@ Page({
       }
     } catch (err) { wx.showToast({ title: '订单加载失败，请重试', icon: 'none' }) }
     finally { this.setData({ loading: false }) }
-  },
-  // 美团账单默认展开；收起后只留标题和金额。按单号记，重新加载（比如改完优惠）后保持原样
-  toggleMeituan(e) {
-    const no = e.currentTarget.dataset.orderNo
-    this.setData({ meituanCollapsed: { ...this.data.meituanCollapsed, [no]: !this.data.meituanCollapsed[no] } })
   },
   async loadMeituanOrders(lines) {
     try {
@@ -224,7 +219,10 @@ Page({
     } catch (err) { wx.showToast({ title: typeof err === 'string' && err ? err : '删除失败，请刷新重试', icon: 'none' }) }
     finally { this._deletingLine = false }
   },
-  onGoPay() { if (this.data.order && Number(this.data.order.paying_amount) > 0) wx.navigateTo({ url: '/pages/payment/settle/index?orderId=' + this._orderId }) },
+  onGoPay() {
+    if (this.data.discountBusy) return wx.showToast({ title: '优惠正在保存，请稍候', icon: 'none' })
+    if (this.data.order && Number(this.data.order.paying_amount) > 0) wx.navigateTo({ url: '/pages/payment/settle/index?orderId=' + this._orderId })
+  },
   async onShowOnAccountConfirmQr() {
     if (this.data.oaConfirmBusy || !this._orderId) return
     this.setData({ oaConfirmBusy: true })

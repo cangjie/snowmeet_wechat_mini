@@ -125,8 +125,8 @@ test('餐饮桌号先选择区域，再单选该区域的号码', async t => {
   assert.equal(page.data.shop, '多呆一会儿吧')
   assert.equal(page.data.restaurantDiscount, '')
   assert.equal(page.data.customer.memberId, 42)
-  assert.deepEqual(page.data.restaurantAreas, ['厅', '卡', '包', '吧', '散', '咖', '自定义'])
-  for (const [area, count] of [['厅', 8], ['卡', 3], ['包', 2], ['吧', 2], ['散', 3], ['咖', 3]]) {
+  assert.deepEqual(page.data.restaurantAreas, ['厅', '卡', '包', '散', '教室', '前门桌', '后门桌', '后门冷柜', '咖啡吧台', '披萨吧台', '前门冷柜', 'VIP', '自定义'])
+  for (const [area, count] of [['厅', 8], ['卡', 3], ['包', 2], ['散', 4], ['教室', 2], ['后门桌', 2]]) {
     page.onRestaurantAreaTap({ currentTarget: { dataset: { area } } })
     assert.deepEqual(page.data.restaurantTableNumbers, Array.from({length: count}, (_, i) => i + 1))
     page.onRestaurantNumberTap({ currentTarget: { dataset: { number: count } } })

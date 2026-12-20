@@ -1,4 +1,4 @@
 {
   "navigationBarTitleText": "餐饮订单详情",
-  "usingComponents": { "order-test-toggle": "/components/order_test_toggle/index", "van-popup": "@vant/weapp/popup/index", "van-icon": "@vant/weapp/icon/index", "payment-records": "/components/payment-records/index" }
+  "usingComponents": { "discount-table": "/pages/restaurant/discount_table/index", "meituan-bill": "/pages/restaurant/meituan_bill/index", "order-test-toggle": "/components/order_test_toggle/index", "van-popup": "@vant/weapp/popup/index", "van-icon": "@vant/weapp/icon/index", "payment-records": "/components/payment-records/index" }
 }
