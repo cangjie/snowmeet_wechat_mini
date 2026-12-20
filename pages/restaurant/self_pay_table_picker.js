@@ -6,7 +6,7 @@ const WALK_IN = '散台'
 
 function money(s) { return /^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(s) && Number(s) <= 10000000 }
 function defaultAmounts(tables, total) { return tables.map((t, i) => ({ ...t, amount: i === 0 ? (total == null ? '' : String(total)) : '0' })) }
-const withExtra = areas => areas.filter(a => a !== CUSTOM && a !== WALK_IN).concat(CUSTOM, WALK_IN)
+const withExtra = areas => areas.filter(a => a !== CUSTOM && a !== WALK_IN).concat(WALK_IN, CUSTOM)
 function initialData() {
   const list = tableList.layout(tableList.DEFAULT_TABLES)
   return { areas: withExtra(list.areas), tableNumbers: list.numbers, area: '', numbers: [], custom: '', tables: [], totalAmount: null }

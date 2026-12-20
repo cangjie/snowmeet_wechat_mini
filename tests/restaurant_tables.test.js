@@ -42,7 +42,7 @@ test('自助收款页：按最新名单选桌，单独的桌点一下就选中',
   const page = loadPage('pages/restaurant/self_pay_staff/index.js', {})
   t.after(() => page.stop())
   page.onLoad(); await settle()
-  assert.deepEqual(page.data.areas, ['厅', '露台', '88', '后门冷柜', '前门冷柜', 'VIP', '自定义', '散台'])
+  assert.deepEqual(page.data.areas, ['厅', '露台', '88', '后门冷柜', '前门冷柜', 'VIP', '散台', '自定义'])
   page.areaTap(tap({ area: '露台' })); await page.numberTap(tap({ number: '1A' }))
   assert.deepEqual(page.data.tables, [{ tableNo: '露台1A' }])
   await page.areaTap(tap({ area: '后门冷柜' }))

@@ -379,9 +379,9 @@ test('换号码重新出码，只保留一个桌号；换区域先撤掉旧码',
   await number(1); assert.deepEqual(created(), ['厅1', '厅2', '卡1'])
   page.stop()
 })
-test('散台排在最后，点一下就出码；自定义桌号点确定出码', async () => {
+test('散台点一下就出码；自定义桌号点确定出码', async () => {
   const { page, area, created } = staffPage()
-  assert.equal(page.data.areas[page.data.areas.length - 1], '散台')
+  assert.equal(page.data.areas[page.data.areas.length - 1], '自定义')
   await area('散台')
   assert.deepEqual(created(), ['散台']); assert.deepEqual(page.data.tables, [{ tableNo: '散台' }])
   area('自定义'); await settle(); assert.deepEqual(page.data.tables, [])
@@ -428,9 +428,9 @@ test('二维码过期按原桌号重新出码', async () => {
   assert.deepEqual(created(), ['散台', '散台'])
   page.stop()
 })
-test('带号码的在前，单独的桌按拼音在后，自定义和散台排最后', () => {
+test('带号码的在前，单独的桌按拼音在后，散台、自定义排最后', () => {
   const { page } = staffPage()
-  assert.deepEqual(page.data.areas, ['厅', '卡', '包', '散', '教室', '前门桌', '后门桌', '后门冷柜', '咖啡吧台', '披萨吧台', '前门冷柜', 'VIP', '自定义', '散台'])
+  assert.deepEqual(page.data.areas, ['厅', '卡', '包', '散', '教室', '前门桌', '后门桌', '后门冷柜', '咖啡吧台', '披萨吧台', '前门冷柜', 'VIP', '散台', '自定义'])
 })
 test('账单金额必填：只选桌号不出码，填完金额立即出码', async () => {
   const { page, area, typeBill, created, bills } = staffPage({}, '')
