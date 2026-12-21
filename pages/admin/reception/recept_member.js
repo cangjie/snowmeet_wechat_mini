@@ -388,6 +388,11 @@ Page({
   },
 
   /* ---------- 选店铺 ---------- */
+  // 门店来源（自动识别 / 手动选择 / 自动兜底 + beacon 信号），随开单草稿带给开单页上报
+  shopSourceChanged(e) {
+    this._shopSource = (e && e.detail) || null;
+  },
+
   shopSelected(e) {
     const { shop, sale, rent, care, restuarant } = e.detail || {};
     this.setData({
@@ -515,6 +520,7 @@ Page({
     // 暂存订单标识信息（PRD §1.4.6 订单找回），字段与 recept_entry 一致
     wx.setStorageSync('reception_draft', {
       shopName: shop,
+      shopSource: this._shopSource && this._shopSource.shop === shop ? this._shopSource : null,
       customerName: name,
       gender: form.gender || '',
       customerCell: cell,

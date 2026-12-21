@@ -28,6 +28,7 @@
         <view class="shop-card-picker">
           <shop-selector
             scene="recept"
+            bindShopSource="shopSourceChanged"
             bindShopSelected="shopSelected" />
         </view>
         <van-icon name="arrow-down" size="16px" color="#6f7881"/>

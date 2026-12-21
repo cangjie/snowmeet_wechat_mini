@@ -246,8 +246,36 @@ Component({
       }
       var shop = that.getShop(that.data.name_list[e.detail.value])
       if (shop) {
+        that._emitSource('手动选择', shop)
         that.triggerEvent('ShopSelected', { shop: shop.name, sale: shop.sale, care: shop.care, rent: shop.rent, restuarant: shop.restuarant })
       }
+    },
+
+    // 开单场景：说明这次的门店是怎么来的（自动识别 / 手动选择 / 自动兜底）以及当时的 beacon 信号，
+    // 由开单页在订单生成后上报，事后排查门店挂错用。要先于 ShopSelected 发出。查询 / 报表页不发。
+    _emitSource(source, shop, reason) {
+      if (this.properties.scene !== 'recept') return
+      var samples = this._beaconSamples || {}
+      var matches = this._beaconMatches || {}
+      var beacons = (this._scanShopList || []).filter(function (s) { return samples[s.id] && samples[s.id].length })
+        .map(function (s) {
+          return { shop: s.name, rssi: _median(samples[s.id]), max: Math.max.apply(null, samples[s.id]), count: samples[s.id].length, match: matches[s.id] || '' }
+        })
+        .sort(function (a, b) { return b.rssi - a.rssi })
+      var detail = {
+        shop: shop.name,
+        source: source,
+        platform: this._diagPlatform || '',
+        waitMs: this._scanStartedAt ? Date.now() - this._scanStartedAt : 0,
+        beacons: beacons
+      }
+      if (reason) detail.reason = reason
+      if (source === '手动选择') {
+        if (this._autoShopName) detail.autoShop = this._autoShopName
+      } else {
+        this._autoShopName = shop.name
+      }
+      this.triggerEvent('ShopSource', detail)
     },
 
     // 门店下拉的名单：首项（全部门店 / 请选择门店）+ 门店；带区域行时只列勾选区域里的门店
@@ -411,11 +439,12 @@ Component({
     },
 
     // 只对指定了 fallbackShop 的开单页自动兜底，其余开单页仍手动选择。
-    _fallback(shopList) {
+    _fallback(shopList, reason) {
       if (this._hasSelection) return   // 已经有选定的门店（手动选 / 页面指定 / 已识别过）：兜底不能再改
       if (this.properties.scene === 'recept') {
         var fallback = (shopList || []).find(s => s.name === this.properties.fallbackShop)
         if (fallback) {
+          this._emitSource('自动兜底', fallback, reason)
           this._applySelectedShop(fallback, -1)
           return
         }
@@ -483,7 +512,7 @@ Component({
       // 全店都没配 beacon → 不开蓝牙，直接 fallback
       if (!anyBeaconConfigured) {
         console.warn('[shop_selector] 所有店铺都未配 beacon_uuid/beacon_mac，跳过扫描走 fallback')
-        that._fallback(shopList)
+        that._fallback(shopList, '门店未配置 beacon')
         return
       }
 
@@ -494,6 +523,8 @@ Component({
       that._scanShopList = shopList
       that._beaconSamples = {}  // shopId → number[]（有效 RSSI 样本）
       that._beaconHitMap = {}   // shopId → 中位 RSSI
+      that._beaconMatches = {}  // shopId → 按什么认出来的（MAC / UUID:major:minor），排查用
+      that._scanStartedAt = Date.now()
       that._sampleWindowTimer = null
       that._foundHandler = null
       that._beaconHandler = null
@@ -543,7 +574,7 @@ Component({
         })
         if (that.properties.scene === 'recept') {
           if (that.properties.fallbackShop) {
-            that._fallback(shopList)
+            that._fallback(shopList, '30 秒未识别到')
             if (that._hasSelection) return
           }
           // 开单场景：诊断信息只留在 console，给店员一句能照做的提示
@@ -572,7 +603,7 @@ Component({
         if (uuidList.length === 0) {
           console.warn('[shop_selector] iOS/devtools 但无 beacon_uuid 配置，无法扫描')
           that._stopScan()
-          that._fallback(shopList)
+          that._fallback(shopList, '门店未配置 beacon_uuid')
           return
         }
         that._startIOSScan(uuidList, uuidShopMap)
@@ -590,7 +621,7 @@ Component({
               if (!state.available) {
                 console.warn('[shop_selector] Android 蓝牙不可用,走 fallback')
                 that._stopScan()
-                that._fallback(shopList)
+                that._fallback(shopList, '蓝牙不可用')
                 return
               }
               var startBLE = function () {
@@ -605,7 +636,7 @@ Component({
                   fail: function (err) {
                     console.warn('[shop_selector] Android startBluetoothDevicesDiscovery FAIL', err)
                     that._stopScan()
-                    that._fallback(shopList)
+                    that._fallback(shopList, '蓝牙扫描启动失败')
                   }
                 })
               }
@@ -618,7 +649,7 @@ Component({
             fail: function (err) {
               console.warn('[shop_selector] Android getBluetoothAdapterState FAIL', err)
               that._stopScan()
-              that._fallback(shopList)
+              that._fallback(shopList, '蓝牙不可用')
             }
           })
         },
@@ -626,7 +657,7 @@ Component({
           // errCode 10001 = 蓝牙未开 / 用户拒绝定位权限
           console.warn('[shop_selector] Android openBluetoothAdapter FAIL', err)
           that._stopScan()
-          that._fallback(shopList)
+          that._fallback(shopList, '蓝牙未开或无权限')
         }
       })
     },
@@ -663,7 +694,7 @@ Component({
               console.warn('[shop_selector] iOS startBeaconDiscovery FAIL', ferr)
               that._diagBeaconStartFail = ferr
               that._stopScan()
-              if (that.properties.fallbackShop) that._fallback(that._scanShopList)
+              if (that.properties.fallbackShop) that._fallback(that._scanShopList, 'iBeacon 启动失败')
               wx.showToast({
                 title: 'iBeacon 启动失败 errCode=' + (ferr.errCode || '?') + ' 查 iOS 定位权限/精确位置',
                 icon: 'none',
@@ -688,6 +719,7 @@ Component({
 
         // ① 按 MAC 匹配 beacon_mac
         var shop = macMap[key]
+        var match = 'MAC ' + key
         if (shop) {
           console.log('[shop_selector] Android MAC 命中：', key, '→', shop.name, 'RSSI:', d.RSSI)
         }
@@ -700,6 +732,7 @@ Component({
             var bkey = b.uuid + ':' + b.major + ':' + b.minor
             this._diagSeenBeaconSet[bkey] = (this._diagSeenBeaconSet[bkey] || -999) > d.RSSI ? this._diagSeenBeaconSet[bkey] : d.RSSI
             shop = uuidShopMap[b.uuid]
+            match = 'UUID ' + bkey
             if (shop) {
               console.log('[shop_selector] Android advertisData iBeacon UUID 命中：', b.uuid, 'major:', b.major, 'minor:', b.minor, '→', shop.name, 'RSSI:', d.RSSI)
             } else {
@@ -709,7 +742,7 @@ Component({
         }
 
         if (shop) {
-          this._recordBeaconHit(shop, d.RSSI)
+          this._recordBeaconHit(shop, d.RSSI, match)
         }
       }
       this._scheduleFinalizeIfHit()
@@ -730,7 +763,7 @@ Component({
         var shop = uuidShopMap[uuid]
         if (shop) {
           console.log('[shop_selector] iOS UUID 命中：', uuid, 'major:', b.major, 'minor:', b.minor, '→', shop.name, 'RSSI:', b.rssi)
-          this._recordBeaconHit(shop, b.rssi)
+          this._recordBeaconHit(shop, b.rssi, 'UUID ' + beaconKey)
         } else {
           // CoreLocation 居然回了不在 uuids list 里的 UUID（理论上不会，但记一下做防御）
           console.log('[shop_selector] iOS 扫到非配置 UUID（异常）：', uuid)
@@ -739,7 +772,7 @@ Component({
       this._scheduleFinalizeIfHit()
     },
 
-    _recordBeaconHit: function (shop, rssi) {
+    _recordBeaconHit: function (shop, rssi, match) {
       if (!_isValidRssi(rssi)) {
         console.log('[shop_selector] 忽略无效 RSSI：', shop.name, 'RSSI=', rssi)
         return
@@ -748,6 +781,10 @@ Component({
       if (!this._beaconHitMap) this._beaconHitMap = {}
       if (!this._beaconSamples[shop.id]) this._beaconSamples[shop.id] = []
       this._beaconSamples[shop.id].push(rssi)
+      if (match) {
+        if (!this._beaconMatches) this._beaconMatches = {}
+        this._beaconMatches[shop.id] = match
+      }
       this._beaconHitMap[shop.id] = _median(this._beaconSamples[shop.id])
     },
 
@@ -809,6 +846,7 @@ Component({
       }
       this._stopScan()
       if (picked) {
+        this._emitSource('自动识别', picked)
         this._applySelectedShop(picked, -1)
       } else {
         this._fallback(shopList)

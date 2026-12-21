@@ -100,6 +100,7 @@
         <shop-selector
           scene="recept"
           fallback-shop="多呆一会儿吧"
+          bindShopSource="shopSourceChanged"
           bindShopSelected="shopSelected" />
       </view>
       <van-icon name="arrow-down" size="16px" color="#6f7881"/>

@@ -171,6 +171,9 @@ Page({
     // 只认本次页面明确带来的接待记录，不从本机草稿回填，避免找回旧单时串人。
     this._receptCheckinId = !orderId && Number.isSafeInteger(Number(options.receptCheckinId)) && Number(options.receptCheckinId) > 0
       ? Number(options.receptCheckinId) : 0;
+    // 门店来源只属于本次新开的单：找回 / 修改旧单不带，草稿里是别的门店也不带
+    const shopSource = !orderId && draft.shopSource;
+    this._shopSource = shopSource && shopSource.shop === shop ? shopSource : null;
     // 顾客信息页勾了「这是测试订单」：建单/存草稿时让后端记为测试单
     this._isTest = safeDecode(options.isTest) === '1';
     let orderCustomerLoaded = false;
@@ -620,6 +623,7 @@ Page({
       const order = await this._createRestaurantOrder(payload);
       if (!order || !order.id) throw new Error('未返回订单');
       this._restaurantOrderId = order.id;
+      this._reportShopSource(order);
       if (lines.length > 1) {
         const received = order.restaurantLines || [];
         const expectedIds = [payload.requestId].concat(payload.additionalLines.map(line => line.requestId));
@@ -656,6 +660,34 @@ Page({
   _receptQuery() {
     return (this._isTest ? '&isTest=true' : '')
       + (this._receptCheckinId ? '&receptCheckinId=' + encodeURIComponent(this._receptCheckinId) : '');
+  },
+
+  // 订单生成后记一次门店来源，排查门店挂错用。只是旁路记录：失败不提示、不影响开单，
+  // 所以不走 util.performWebRequest（它会弹错误提示；后端还没上这个接口时会弹 404）
+  _reportShopSource(order) {
+    const orderId = Number(order && order.id) || 0;
+    if (!orderId || !this._shopSource) return;
+    if (this._shopSourceOrderId !== orderId) {
+      this._shopSourceOrderId = orderId;
+      this._shopSourceTries = 0;
+      this._shopSourceDone = false;
+    }
+    if (this._shopSourceDone || this._shopSourceTries >= 3) return;
+    this._shopSourceTries++;
+    this._shopSourceDone = true;   // 请求期间不重复发；失败再放开，等下次保存重试
+    const retryLater = () => { if (this._shopSourceOrderId === orderId) this._shopSourceDone = false; };
+    try {
+      wx.request({
+        url: app.globalData.requestPrefix + 'Order/LogShopSource/' + orderId
+          + '?sessionKey=' + encodeURIComponent(app.globalData.sessionKey || ''),
+        method: 'POST',
+        data: this._shopSource,
+        success: (res) => { if (res.statusCode !== 200 || !res.data || res.data.code !== 0) retryLater(); },
+        fail: retryLater,
+      });
+    } catch (e) {
+      retryLater();
+    }
   },
 
   _acceptReceptMember(submitted) {
@@ -1160,6 +1192,7 @@ Page({
         }
       }
       this._acceptReceptMember(submitted);
+      this._reportShopSource(submitted);
       this.data.order = submitted;
       this.setData({ order: submitted });
       return submitted;
@@ -1314,6 +1347,7 @@ Page({
         if (!submitted.code && order.code) submitted.code = order.code;
       }
       this._acceptReceptMember(submitted);
+      this._reportShopSource(submitted);
       this.setData({ order: submitted });
       return submitted;
     }).catch((err) => {
@@ -1464,6 +1498,7 @@ Page({
         wx.showToast({ title: '下单失败', icon: 'none' });
         return;
       }
+      this._reportShopSource(placed);
       wx.navigateTo({
         url: '/pages/payment/settle/index?orderId=' + placed.id,
       });
