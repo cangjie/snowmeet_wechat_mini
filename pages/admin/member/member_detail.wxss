@@ -97,7 +97,7 @@
 .order-meta { font-size: 22rpx; color: #6f7881; }
 /* 最近订单：图标位 + 两行（订单号 + 金额 / 日期 + 券和卡） */
 /* 图标位：图标竖着排，类型图标在最上面，后面依次是 卡 / 券 / 减 */
-.order-row .order-icons { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6rpx; width: 42rpx; flex-shrink: 0; margin-right: 18rpx; }
+.order-row .order-icons { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6rpx; width: 60rpx; flex-shrink: 0; margin-right: 18rpx; }
 .type-ico { width: 42rpx; height: 42rpx; line-height: 42rpx; text-align: center; border-radius: 10rpx; font-size: 23rpx; font-weight: 700; }
 .type-ico--rent { color: #006495; background: #e1edf7; }
 .type-ico--care { color: #1f7a4d; background: #e1f3ea; }
@@ -107,6 +107,20 @@
 .type-ico--card { color: #0f766e; background: #d9f2ef; }
 .type-ico--ticket { color: #be123c; background: #ffe4ea; }
 .type-ico--discount { color: #c2410c; background: #ffedd5; }
+.order-badge { min-width: 48rpx; font-size: 20rpx; padding: 2rpx 0; border-radius: 4rpx; text-align: center; white-space: nowrap; }
+.order-badge--plain { font-size: 20rpx; white-space: nowrap; }
+.order-badge--test { background: #fee2e2; color: #b91c1c; }
+.order-badge--cross { background: #e0e7ff; color: #3730a3; }
+.order-badge--entertain { background: #fef3c7; color: #92400e; }
+.order-badge--credit { background: #fce7f3; color: #9d174d; }
+.order-badge--discount { background: #d1fae5; color: #065f46; }
+.order-badge--warranty, .order-badge--retail { background: #cffafe; color: #0e7490; }
+.order-badge--summer { background: #fef3c7; color: #b45309; }
+.order-badge--card { background: #dbeafe; color: #1e40af; }
+.order-badge--deposit, .order-badge--ticket { background: #ffedd5; color: #c2410c; }
+.order-badge--gift { background: #ea580c; color: #ffffff; }
+.order-badge--new { background: #ecfccb; color: #3f6212; }
+.order-badge--member { background: #f0fdf4; color: #166534; }
 /* 列出来的订单的合计行：订单数 + 订单金额 + 减免 + 实付 */
 .order-sum { display: flex; flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 18rpx; row-gap: 4rpx;
   margin: 6rpx 0 4rpx; padding: 12rpx 16rpx; border-radius: 12rpx; background: #f3f8fc; }

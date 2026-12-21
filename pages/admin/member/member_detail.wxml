@@ -115,8 +115,8 @@
         <!-- 图标位：先放订单类型图标，后面还要放别的图标就接在它后面 -->
         <view class="order-icons">
           <view class="type-ico type-ico--{{item.icon.cls}}">{{item.icon.char}}</view>
-          <!-- 类型图标后面：用了卡「卡」、用了券「券」、有减免「减」 -->
-          <view wx:for="{{item.badges}}" wx:for-item="b" wx:key="cls" class="type-ico type-ico--{{b.cls}}">{{b.char}}</view>
+          <text wx:for="{{item.badges}}" wx:for-item="b" wx:key="cls"
+            class="{{item.queryBadges ? (item.plainBadges ? 'order-badge--plain' : 'order-badge order-badge--' + b.cls) : 'type-ico type-ico--' + b.cls}}">{{b.char}}</text>
         </view>
         <view class="order-l">
           <view class="order-line1">

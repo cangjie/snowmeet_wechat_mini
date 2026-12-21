@@ -67,7 +67,7 @@ test('第二行：用了券显示券名（多张同名带数量），用了卡�
   assert.equal(view.recentOrderView(RAW[2]).dateStr, '2025-12-25')
 })
 
-test('图标位：类型图标后面，用了卡加「卡」、用了券加「券」、有减免加「减」，顺序固定为 卡 券 减', () => {
+test('图标位：旧后端返回的订单保留原有的卡、券、减标签', () => {
   const badges = o => view.recentOrderView(o).badges
   assert.deepEqual(badges(RAW[0]), [{ char: '卡', cls: 'card' }, { char: '券', cls: 'ticket' }, { char: '减', cls: 'discount' }])   // 学员卡 + 券 + 减免 30
   assert.deepEqual(badges(RAW[1]), [{ char: '卡', cls: 'card' }])                    // 次卡，没有券、没有减免
@@ -76,6 +76,22 @@ test('图标位：类型图标后面，用了卡加「卡」、用了券加「�
   assert.deepEqual(badges({ id: 9, code: 'OLD', type: '租赁' }), [])                  // 旧后端没有这些字段：不报错、没有图标
   // 只有减免、没有券和卡
   assert.deepEqual(badges({ id: 8, code: 'D', type: '零售', totalAmount: 100, discountAmount: 5, paidAmount: 95 }), [{ char: '减', cls: 'discount' }])
+})
+
+test('图标位：每种业务的标签与对应查询页顺序一致', () => {
+  const listFlags = {
+    isTest: true, haveEntertain: true, haveOnCredit: true, haveDiscount: true,
+    haveWarranty: true, isSummerTask: true, useCard: true, haveDeposit: true,
+    haveTicket: true, hasGrantedCoupon: true, isNewCareCustomer: true,
+    hasCrossShopRent: true, isPackage: true, isFollowing: true
+  }
+  const order = type => view.recentOrderView({ type, listFlags })
+  assert.deepEqual(order('养护').badges.map(b => b.char), ['测', '招', '挂', '减', '质', '非', '卡', '储', '券', '赠', '新'])
+  assert.deepEqual(order('租赁').badges.map(b => b.char), ['异', '测', '招', '挂', '减', '卡', '储', '零', '赠', '【会】'])
+  const retail = view.recentOrderView({ type: '零售', listFlags: { ...listFlags, isSingle: true, isFollowing: false } })
+  assert.deepEqual(retail.badges.map(b => b.char), ['【测】', '【招】', '【单】', '【挂】', '【散】'])
+  assert.equal(retail.plainBadges, true)
+  assert.deepEqual(view.recentOrderView({ ...RAW[0], listFlags: { haveTicket: true } }).badges, [{ char: '券', cls: 'ticket' }])
 })
 
 test('合计：列出的订单的订单金额、减免、实付各加起来，按分四舍五入；没有金额字段的订单不参与', () => {
@@ -145,10 +161,10 @@ test('模板：每条订单前面是图标位（类型图标），第一行订�
   assert.equal(block.includes('{{item.type}} · {{item.dateStr}}'), false, '旧的「类型 · 日期」那行已经换掉')
 })
 
-test('模板：图标位里类型图标后面循环显示 卡 / 券 / 减 图标；列表上方有合计行（订单数、订单金额、减免、实付）', () => {
+test('模板：在类型图标后循环显示查询标签；列表上方保留合计行', () => {
   const block = WXML.slice(WXML.indexOf('order-icons'), WXML.indexOf('order-line1'))
   assert.match(block, /wx:for="\{\{item\.badges\}\}"/)
-  assert.match(block, /class="type-ico type-ico--\{\{b\.cls\}\}">\{\{b\.char\}\}</)
+  assert.match(block, /item\.plainBadges \? 'order-badge--plain' : 'order-badge order-badge--' \+ b\.cls/)
   assert.ok(block.indexOf('item.icon.char') < block.indexOf('b.char'), '类型图标在前')
   const card = WXML.slice(WXML.indexOf('最近订单'), WXML.indexOf('名下优惠券'))
   const sumAt = card.indexOf('order-sum'), listAt = card.indexOf('wx:for="{{filteredOrders}}"')
@@ -168,7 +184,7 @@ test('样式：图标位里的图标竖着排（一列，不换行），类型�
 
 test('样式：图标位、四种类型图标、两行、金额和券卡文字的样式都有定义', () => {
   for (const cls of ['.order-icons', '.type-ico', '.type-ico--rent', '.type-ico--care', '.type-ico--retail', '.type-ico--ski', '.type-ico--other',
-    '.order-line1', '.order-line2', '.order-amt', '.order-use', '.type-ico--card', '.type-ico--ticket', '.type-ico--discount', '.order-sum', '.order-amt--refund', '.order-amt--net']) {
+    '.order-line1', '.order-line2', '.order-amt', '.order-use', '.order-badge--card', '.order-badge--ticket', '.order-badge--discount', '.order-sum', '.order-amt--refund', '.order-amt--net']) {
     assert.ok(WXSS.includes(cls), '缺少 ' + cls)
   }
 })
