@@ -68,8 +68,12 @@
     </block>
     <view wx:else class="row"><text class="label">总计</text><text class="value value--amount">{{order.total_amountStr}}</text></view>
     <view class="row" wx:if="{{order.payStatus != '支付成功'}}">
-      <text class="label">需要支付</text><text class="value value--pay">{{order.paying_amountStr}}</text>
+      <text class="label">需要支付</text><text class="value value--pay">{{amountEditable ? order.dueStr : order.paying_amountStr}}</text>
     </view>
+    <block wx:if="{{amountEditable}}">
+      <view class="row pay-amount"><text class="label">付款金额</text><input class="pay-amount-input" type="digit" placeholder="请输入金额" value="{{payAmount}}" disabled="{{paying}}" bindinput="amountInput"/><text class="pay-amount-unit">元</text></view>
+      <view class="pay-amount-tip">可以修改本次付款金额</view>
+    </block>
     <view class="row" wx:else>
       <text class="label">已支付</text><text class="value value--amount">{{order.paidAmountStr}}</text>
     </view>

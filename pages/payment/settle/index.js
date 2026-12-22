@@ -59,9 +59,12 @@ Page({
     var payMethod = detail.payMethod || ''
     var orderType = ((detail.order && detail.order.type) || '').trim()
     console.log('settle paid', detail)
+    // 餐饮顾客可以自己填金额：付少了要提醒店员还差多少，不能说成收完了
+    var remaining = orderType === '餐饮' ? Number(detail.order && detail.order.paying_amount) || 0 : 0
     wx.showModal({
-      title: '收款成功',
-      content: that.data.careOrderId ? '购卡及养护收款完成，卡已发放，本次养护已生效。'
+      title: remaining > 0 ? '还没收齐' : '收款成功',
+      content: remaining > 0 ? ('顾客这笔已付款，订单还差 ¥' + remaining.toFixed(2) + ' 未收。')
+        : that.data.careOrderId ? '购卡及养护收款完成，卡已发放，本次养护已生效。'
         : (payMethod ? ('已通过「' + payMethod + '」完成收款') : '订单已完成收款'),
       confirmText: '查看订单',   // wx.showModal 按钮文案上限 4 字
       cancelText: '继续开单',

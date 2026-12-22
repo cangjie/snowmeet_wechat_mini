@@ -2,6 +2,7 @@
 const app = getApp()
 const data = require('../../utils/data.js')
 const util = require('../../utils/util.js')
+const payAmountRules = require('../../utils/restaurant_pay_amount.js')
 const foodVoucherSubscribe = require('../../utils/food_voucher_subscribe.js')
 Page({
 
@@ -10,6 +11,8 @@ Page({
    */
   data: {
     paying: false,
+    amountEditable: false, // 餐饮付款码：顾客可以改付款金额
+    payAmount: '',
     paymentId: 0,
     scannerId: '',
     identity: null,        // CheckPayerIdentityResult；status 决定渲染哪段 UI
@@ -187,6 +190,7 @@ Page({
     var payAmount = (payment && payment.amount != null) ? payment.amount : (order.paying_amount || 0)
     order.paying_amountStr = util.showAmount(payAmount)
     order.total_amountStr = util.showAmount(payAmount)
+    order.dueStr = util.showAmount(order.paying_amount || 0)
     if (order.type === '餐饮') {
       order.restaurantGrossStr = util.showAmount(order.total_amount || 0)
       order.restaurantDiscountStr = util.showAmount(order.restaurantManualDiscountAmount == null ? (order.discountAmount || 0) : order.restaurantManualDiscountAmount)
@@ -254,7 +258,21 @@ Page({
         care.amountStr = util.showAmount(amt)
       }
     }
-    that.setData({order, payment})
+    var amountEditable = payAmountRules.editable(order, payment, '微信支付')
+    var patch = {order, payment, amountEditable}
+    // 顾客改过的金额保留；没改过就跟着最新的待收金额走
+    if (amountEditable && !that._amountEdited) patch.payAmount = String(order.paying_amount)
+    that.setData(patch)
+  },
+  amountInput(e){
+    this._amountEdited = true
+    this.setData({ payAmount: e.detail.value })
+  },
+  // 下单没成功（例如待收金额变了）：重新拉订单，金额框跟着更新
+  _reloadOrder(){
+    var that = this
+    data.getOrderFromPaymentByCustomer(that.data.paymentId, app.globalData.sessionKey)
+      .then(function (order){ that.renderData(order) }).catch(function (){})
   },
   toggleRental(e){
     var idx = e.currentTarget.dataset.index
@@ -282,6 +300,10 @@ Page({
         return
       }
     }
+    if (that.data.amountEditable && !payAmountRules.valid(that.data.payAmount)) {
+      wx.showToast({ title: '请填写正确的付款金额', icon: 'none' })
+      return
+    }
     console.log('[payment_entry] pay() → _doWepay()')
     that._doWepay()
   },
@@ -298,12 +320,20 @@ Page({
     }
     that.setData({paying: true})
     var payUrl = app.globalData.requestPrefix + 'Order/WechatPayByOrderPayment/' + pid + '?sessionKey=' + app.globalData.sessionKey
+    var amount = that.data.amountEditable ? payAmountRules.toSend(that.data.payAmount, that.data.order, payment) : null
+    if (amount != null) payUrl += '&amount=' + amount
     console.log('[payment_entry] _doWepay → WechatPayByOrderPayment', payUrl)
     util.performWebRequest(payUrl, null).then(function (payParams){
       console.log('[payment_entry] WechatPayByOrderPayment OK', { hasPrepay: !!(payParams && payParams.prepay_id), payParams })
       if (!payParams || !payParams.prepay_id) {
         console.warn('[payment_entry] no prepay_id, abort wx.requestPayment')
         wx.showToast({ title: '支付参数为空,请重试', icon: 'none' })
+        that.setData({paying: false})
+        return
+      }
+      // 后端没按填的金额下单时不能付，免得扣错钱
+      if (amount != null && Number(payParams.amount) !== amount) {
+        wx.showToast({ title: '付款金额未更新，请重试', icon: 'none' })
         that.setData({paying: false})
         return
       }
@@ -331,6 +361,7 @@ Page({
       })
     }).catch(function () {
       that.setData({paying: false})
+      if (that.data.amountEditable) that._reloadOrder()
     })
   },
 
