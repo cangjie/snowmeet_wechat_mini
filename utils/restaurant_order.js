@@ -274,11 +274,12 @@ function summarizeDishes(meituanOrders) {
     }
   }
   const total = (list, field) => list.reduce((sum, x) => sum + x[field], 0)
-  const byAmount = (a, b) => b.cents - a.cents || b.count - a.count
+  // 分类按美团账单同样的顺序；分类里的菜按份数从多到少，份数一样按金额
+  const byCount = (a, b) => b.count - a.count || b.cents - a.cents
   const categories = [...groups].map(([name, rows]) => {
-    const list = [...rows.values()].sort(byAmount)
+    const list = [...rows.values()].sort(byCount)
     return { name, count: total(list, 'count'), cents: total(list, 'cents'), rows: list }
-  }).sort(byAmount)
+  }).sort((a, b) => categoryRank(a.name) - categoryRank(b.name))
   const money = cents => util.showAmount(cents / 100)
   return {
     orderCount: seen.size, countStr: formatCount(total(categories, 'count')), amountStr: money(total(categories, 'cents')),

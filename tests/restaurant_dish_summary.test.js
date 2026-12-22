@@ -14,9 +14,17 @@ test('按分类和菜品合计：退菜不算，赠菜只算数量，规格分�
   const r = summarizeDishes([A, B, A].map(formatMeituanOrder))
   assert.deepEqual(r.categories.map(c => [c.name, c.countStr, c.amountStr, c.rows.map(d => [d.name + d.specs, d.countStr, d.giftStr, d.amountStr].join(' '))]), [
     ['炒菜', '4', '¥204.30', ['牛腩 3份  ¥174.30', '牛腩小份 1份  ¥30.00']],
-    ['未分类', '1.5', '¥90.00', ['羊肉 1.5斤  ¥90.00']],
-    ['饮料', '3', '¥12.00', ['可乐 3罐 赠1 ¥12.00']]])
+    ['饮料', '3', '¥12.00', ['可乐 3罐 赠1 ¥12.00']],
+    ['未分类', '1.5', '¥90.00', ['羊肉 1.5斤  ¥90.00']]])
   assert.deepEqual([r.orderCount, r.countStr, r.amountStr], [2, '8.5', '¥306.30'])
+})
+
+test('分类按凉菜、炒菜、烧烤、酒水、饮料、咖啡、特调饮品排，其余排后面；分类里的菜按份数从多到少', () => {
+  const d = (name, count, totalPrice, categoryName) => ({ name, count, unit: '份', totalPrice, categoryName })
+  const r = summarizeDishes([formatMeituanOrder(mt('C', [d('米饭', 5, 25, '主食'), d('咖啡', 1, 30, '咖啡'), d('烤串', 1, 4, '烧烤'),
+    d('鸡翅', 1, 68, '炒菜'), d('茄子', 3, 138, '炒菜'), d('空心菜', 2, 64, '炒菜'), d('银鱼', 2, 116, '炒菜'), d('毛豆', 1, 15, '凉菜')]))])
+  assert.deepEqual(r.categories.map(c => [c.name, c.rows.map(x => x.name).join()]),
+    [['凉菜', '毛豆'], ['炒菜', '茄子,银鱼,空心菜,鸡翅'], ['烧烤', '烤串'], ['咖啡', '咖啡'], ['主食', '米饭']])
 })
 
 // orders 是整个查询结果，假后端按页返回
