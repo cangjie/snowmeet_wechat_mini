@@ -308,6 +308,7 @@ Component({
       that._paidHandled = false
       that.stopStatusPolling()
       that._stopSelfPayPolling()
+      that.triggerEvent('selfpay', { view: null })
       that.closeSocket()
       if ((method === 'wechat' || method === 'alipay') && that._isRestaurantOrder()) {
         that.showSelfPayQrCode()
@@ -363,6 +364,8 @@ Component({
       var stale = function () { return that._detached || that._paidHandled || (that._paymentQrVersion || 0) !== version }
       return that._selfPayRequest('StaffStatus', undefined, '&id=' + id).then(function (view) {
         if (!view || stale()) return
+        // 收款页据此提醒店员顾客填少了
+        that.triggerEvent('selfpay', { view: view.stage === 'expired' ? null : view })
         if (view.stage === 'expired') {
           that._stopSelfPayPolling()
           that.setData({ payMethod: '', qrCodeUrl: '', payStage: 'waiting', payStageLabel: '等待扫码…' })

@@ -1,7 +1,7 @@
 const app = getApp()
 const api = require('../self_pay_api.js')
 const picker = require('../self_pay_table_picker.js')
-const shortfall = require('../self_pay_shortfall.js')
+const shortfall = require('../../../utils/restaurant_shortfall.js')
 const localQrImage = require('../../../utils/local_qr_image.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
 const selectionOf = tableNo => [{ tableNo, amount: null }]

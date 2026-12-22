@@ -2,11 +2,14 @@
 // 通用结算页：根据 orderId 渲染订单卡片 + 支付组件，
 // 租赁 / 养护 / 零售等业务通用，调用方带 orderId 跳入即可。
 const careCards = require('../../../utils/careCardSale.js')
+const shortfall = require('../../../utils/restaurant_shortfall.js')
 Page({
   data: {
     orderId: 0,
     careOrderId: 0,
     isRestaurant: false,
+    short: null,        // 餐饮顾客填的金额少于应付：{ bill, amount, diff }
+    shortPaid: false,   // 已经按少的金额付完，停在本页等店员处理
     cardPreview: null,
     cardCompletionBusy: false,
     cardCompletionError: ''
@@ -19,6 +22,25 @@ Page({
     this.setData({ orderId: orderId, careOrderId: careOrderId })
     if (careOrderId) getApp().loginPromiseNew.then(() => this.loadCardPreview())
   },
+  // 餐饮顾客扫码后的状态：填少了马上提醒，和自助收款一样
+  onSelfPay(e) {
+    if (this.data.shortPaid) return
+    var short = shortfall(e.detail && e.detail.view)
+    if (!short) {
+      this._shortKey = ''
+      if (this.data.short) this.setData({ short: null })
+      return
+    }
+    var key = short.bill + ':' + short.amount
+    if (this._shortKey === key) return
+    this._shortKey = key
+    this.setData({ short: short })
+    if (wx.pageScrollTo) wx.pageScrollTo({ scrollTop: 0 })
+    if (wx.vibrateLong) wx.vibrateLong()
+    wx.showModal({ title: '顾客金额少于应付', showCancel: false, confirmText: '知道了', confirmColor: '#b83b32',
+      content: '应付 ¥' + short.bill + '，顾客只填了 ¥' + short.amount + '，少 ¥' + short.diff + '。请当面核对。' })
+  },
+  onShortOrderDetail() { wx.redirectTo({ url: '/pages/restaurant/order_detail/index?id=' + this.data.orderId }) },
   onPaid(e) {
     var detail = e.detail || {}
     var linked = detail.order && detail.order.careCardSale
@@ -59,12 +81,16 @@ Page({
     var payMethod = detail.payMethod || ''
     var orderType = ((detail.order && detail.order.type) || '').trim()
     console.log('settle paid', detail)
-    // 餐饮顾客自己填金额，付少了要提醒店员还差多少
+    // 餐饮顾客付少了：不弹「收款成功」、不跳走，顶部红色提示一直留着，店员看清后自己点「查看订单」
     var remaining = orderType === '餐饮' ? Number(detail.order && detail.order.paying_amount) || 0 : 0
+    if (remaining > 0) {
+      that.setData({ shortPaid: true, short: Object.assign({}, that.data.short, { diff: remaining.toFixed(2) }) })
+      if (wx.pageScrollTo) wx.pageScrollTo({ scrollTop: 0 })
+      return
+    }
     wx.showModal({
-      title: remaining > 0 ? '还没收齐' : '收款成功',
-      content: remaining > 0 ? ('顾客这笔已付款，订单还差 ¥' + remaining.toFixed(2) + ' 未收。')
-        : that.data.careOrderId ? '购卡及养护收款完成，卡已发放，本次养护已生效。'
+      title: '收款成功',
+      content: that.data.careOrderId ? '购卡及养护收款完成，卡已发放，本次养护已生效。'
         : (payMethod ? ('已通过「' + payMethod + '」完成收款') : '订单已完成收款'),
       confirmText: '查看订单',   // wx.showModal 按钮文案上限 4 字
       cancelText: '继续开单',

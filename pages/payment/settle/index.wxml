@@ -1,5 +1,11 @@
 <view class="page-root">
   <view class="main">
+    <view wx:if="{{short}}" class="short">
+      <view class="short-title">{{shortPaid ? '还没收齐' : '顾客金额少于应付'}}</view>
+      <view class="short-diff">{{shortPaid ? '还差' : '少'}} ¥{{short.diff}}</view>
+      <view wx:if="{{short.bill}}" class="short-line">应付 ¥{{short.bill}}　顾客{{shortPaid ? '已付' : '填写'}} ¥{{short.amount}}</view>
+      <button wx:if="{{shortPaid}}" class="short-btn" bindtap="onShortOrderDetail">查看订单</button>
+    </view>
     <view wx:if="{{careOrderId}}" class="card-sale-summary">
       <view class="card-sale-summary-title">购卡并用于本次养护</view>
       <view wx:for="{{cardPreview.items}}" wx:key="lineNo" class="card-sale-summary-item">
@@ -13,7 +19,7 @@
     </view>
     <order-summary-card wx:if="{{orderId}}" orderId="{{orderId}}" bind:loaded="onOrderLoaded"/>
     <button wx:if="{{isRestaurant}}" class="restaurant-append" bindtap="onRestaurantAppend">查看订单并追加餐饮</button>
-    <order-payment wx:if="{{orderId}}" orderId="{{orderId}}" bind:paid="onPaid"/>
+    <order-payment wx:if="{{orderId}}" orderId="{{orderId}}" bind:paid="onPaid" bind:selfpay="onSelfPay"/>
   </view>
   <reception-tabbar active="open"/>
 </view>

@@ -1,7 +1,7 @@
 const app = getApp()
 const api = require('../self_pay_api.js')
 const picker = require('../self_pay_table_picker.js')
-const shortfall = require('../self_pay_shortfall.js')
+const shortfall = require('../../../utils/restaurant_shortfall.js')
 function isTesterStaff() {
   const member = app.globalData && app.globalData.member
   if (!member) return false

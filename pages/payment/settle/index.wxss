@@ -50,3 +50,9 @@
 .card-sale-summary-use { font-size: 12px; line-height: 1.6; color: #6f7881; margin-top: 4px; }
 .card-sale-processing-error { color: #a52a25; line-height: 1.6; font-size: 13px; margin: 12px 0; }
 .restaurant-append { display: flex; align-items: center; justify-content: center; height: 44px; box-sizing: border-box; margin: 0; padding: 0; border: 1px solid #006495; border-radius: 8px; background: #fff; color: #006495; font-size: 15px; line-height: normal; }
+/* 顾客填的金额少于应付：和自助收款等待页同一套红色提示 */
+.short { background: #c62f26; color: #fff; border-radius: 22rpx; padding: 34rpx 30rpx; text-align: center; }
+.short-title { font-size: 34rpx; font-weight: 600; }
+.short-diff { font-size: 68rpx; font-weight: 700; margin: 14rpx 0; }
+.short-line { font-size: 28rpx; }
+.short-btn { display: flex; align-items: center; justify-content: center; height: 80rpx; margin: 26rpx 0 0; padding: 0; border-radius: 12rpx; background: #fff; color: #c62f26; font-size: 30rpx; font-weight: 600; line-height: normal; }

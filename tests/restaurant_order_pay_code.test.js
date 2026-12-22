@@ -48,18 +48,38 @@ test('状态跟着顾客走，付完只通知一次；码失效时重新读取�
   view = { stage: 'expired' }; let loaded = 0; x.c.loadOrder = () => { loaded++ }
   await x.c._pollSelfPay(3, 0); assert.equal(loaded, 1); assert.equal(x.c.data.payMethod, '')
   view = { stage: 'paid', paymentId: 9, paymentSucceeded: true, orderReady: true }
-  await x.c._pollSelfPay(3, 99); assert.equal(x.events.length, 0)
+  const before = x.events.length
+  await x.c._pollSelfPay(3, 99); assert.equal(x.events.length, before)
   await Promise.all([x.c._pollSelfPay(3, 0), x.c._pollSelfPay(3, 0)])
-  assert.equal(x.events.length, 1); assert.equal(x.events[0].detail.order.paying_amount, 40)
+  const done = x.events.filter(e => e.name === 'paid')
+  assert.equal(done.length, 1); assert.equal(done[0].detail.order.paying_amount, 40)
 })
 
-test('顾客付少了，店员端提示还差多少', t => {
+test('顾客填少了马上红色提示并弹窗震动一次，改够了就消失；付完停在本页', async t => {
+  global.getApp = () => ({ globalData: {} })
+  const modals = [], redirects = []; let shakes = 0
+  global.wx = { showModal: x => modals.push(x), vibrateLong: () => { shakes++ }, redirectTo: x => redirects.push(x.url) }
+  t.after(() => { delete global.wx; delete global.getApp })
+  const page = loadPage('pages/payment/settle/index.js', {})
+  page.setData({ orderId: 7 })
+  const say = totalAmount => page.onSelfPay({ detail: { view: { billAmount: 100, totalAmount } } })
+  say(null); assert.equal(page.data.short, null)
+  say(60); say(60)
+  assert.deepEqual(page.data.short, { bill: '100.00', amount: '60.00', diff: '40.00' })
+  assert.equal(modals.length, 1); assert.equal(shakes, 1); assert.match(modals[0].content, /只填了 ¥60\.00，少 ¥40\.00/)
+  say(120); assert.equal(page.data.short, null)
+  say(60); assert.equal(modals.length, 2)
+  page._showPaidResult({ detail: { orderId: 7, order: { type: '餐饮', paying_amount: 40 } } })
+  assert.equal(page.data.shortPaid, true); assert.equal(page.data.short.diff, '40.00')
+  assert.equal(modals.length, 2); assert.equal(redirects.length, 0)
+  page.onShortOrderDetail(); assert.match(redirects[0], /order_detail\/index\?id=7/)
+})
+
+test('付够或多付仍提示收款成功', t => {
   global.getApp = () => ({ globalData: {} })
   let modal; global.wx = { showModal: x => { modal = x } }
   t.after(() => { delete global.wx; delete global.getApp })
   const page = loadPage('pages/payment/settle/index.js', {})
-  page._showPaidResult({ detail: { orderId: 7, order: { type: '餐饮', paying_amount: 40 } } })
-  assert.equal(modal.title, '还没收齐'); assert.match(modal.content, /还差 ¥40\.00/)
   page._showPaidResult({ detail: { orderId: 7, order: { type: '餐饮', paying_amount: null } } })
-  assert.equal(modal.title, '收款成功')
+  assert.equal(modal.title, '收款成功'); assert.equal(page.data.short, null)
 })
