@@ -1342,8 +1342,8 @@ Component({
         this._fetchPrice(cidx, { changed: 'need_unwax' });
         return;
       }
-      // 只翻本次点的开关；联动（热蜡带刮蜡/机打蜡互斥/修刃默认角度）由服务端
-      // ApplyServiceLinkage 判定，响应整个 care 回填
+      // 联动以服务端 ApplyServiceLinkage 为准、响应整个 care 回填；热蜡 / 机打蜡的联动本地先做一遍：
+      // 响应返回前店员又改了别的，这次响应会被丢弃，只靠它联动就丢了
       this._releaseManualBenefitForServiceChange(care, cidx);
       const wasScrapeOnly = isScrapeOnlyCare(care, this.data.shop);
       this._mutate(cidx, (c) => {
@@ -1352,6 +1352,13 @@ Component({
         if (flag === 'need_wax' || flag === 'free_wax') c.seal_board = 0;
         // 开热蜡 / 机打蜡会换掉养板（互斥）
         if ((flag === 'need_wax' || flag === 'free_wax') && c[flag] === 1) c.maintain_board = 0;
+        if (flag === 'need_wax') {
+          c.need_unwax = c.need_wax;
+          if (c.need_wax === 1) c.free_wax = 0;
+        } else if (flag === 'free_wax' && c.free_wax === 1) {
+          c.need_wax = 0;
+          c.need_unwax = 0;
+        }
       });
       this._fetchPrice(cidx, { changed: flag });
       // 刚从「只选刮蜡」变成别的组合：老顾客券之前因为一口价没带，现在补上
@@ -1374,14 +1381,17 @@ Component({
       const cidx = Number(e.currentTarget.dataset.cidx);
       const mode = e.currentTarget.dataset.mode; // 'now' | 'later'
       this._releaseManualBenefitForServiceChange(this.data.displayCares[cidx], cidx);
-      // 只翻 summer 本身；later→三项 / now→清三项 / 取消立等 等联动由服务端判定
+      // later→三项 / now→清三项 / 取消立等：和服务端同一套规则，本地先做一遍。
+      // 不能只等服务端返回：返回前店员又改了别的，那次响应会被丢弃，
+      // 会变成「先双项」却只有修刃、按单项收款（WF_YH_261221_00010，2026-12-22）
       this._mutate(cidx, (c) => {
         c.summer = c.summer === mode ? null : mode;
         c.seal_board = 0;   // 非雪季养护不能封板（切回雪季养护也回到默认刮蜡）
         c.maintain_board = 0;   // 非雪季养护也没有养板
-        if (this.data.newCardMode && c.summer != null) {
+        if (c.summer != null) {
           c.need_edge = c.need_wax = c.need_unwax = c.summer === 'later' ? 1 : 0;
           c.urgent = 0;
+          if (!c.edge_degree) c.edge_degree = '89';
         }
       });
       this._fetchPrice(cidx, { changed: 'summer' });
