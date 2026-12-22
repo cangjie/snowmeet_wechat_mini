@@ -53,3 +53,11 @@ test('三个页面都用这个组件，页面里不再各写一份菜品明细',
     for (const name of ['meituan-bill', 'discount-table'].filter(n => wxml.includes('<' + n))) assert.ok(fs.existsSync(path.join(__dirname, '..', used[name] + '.wxml')))
   }
 })
+
+test('分类按凉菜、炒菜、烧烤、酒水、饮料、咖啡、特调饮品排，其余按出现顺序排在最后', () => {
+  const names = ['主食', '特调饮品', '咖啡', '饮料', '酒水', '热卤', '烧烤', '炒菜', '凉菜', '']
+  const b = bill(names.map((c, i) => ({ name: '菜' + i, totalPrice: 1, categoryName: c })))
+  assert.deepEqual(card(b).data.groups.map(g => g.name),
+    ['凉菜', '炒菜', '烧烤', '酒水', '饮料', '咖啡', '特调饮品', '主食', '热卤', '未分类'])
+  assert.deepEqual(b.dishes.map(d => d.idx), [8, 7, 6, 4, 3, 2, 1, 0, 5, 9])
+})

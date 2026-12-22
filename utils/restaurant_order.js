@@ -170,12 +170,15 @@ function formatCount(count) {
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100)
 }
 
-// 同分类的菜排在一起（分类按首次出现的顺序），每组第一道带 categoryHead；idx 不变，赠菜靠它认菜。整单都没有分类时不显示组名
+// 美团账单的分类顺序（2026-12-22 用户定），没列出的分类按首次出现的顺序排在后面
+const CATEGORY_ORDER = ['凉菜', '炒菜', '烧烤', '酒水', '饮料', '咖啡', '特调饮品']
+const categoryRank = name => { const i = CATEGORY_ORDER.indexOf(name); return i < 0 ? CATEGORY_ORDER.length : i }
+// 同分类的菜排在一起（分类按上面的顺序），每组第一道带 categoryHead；idx 不变，赠菜靠它认菜。整单都没有分类时不显示组名
 function groupByCategory(dishes) {
   if (!dishes.some(d => d.category)) return dishes
   const groups = new Map()
   dishes.forEach(d => { const k = d.category || '未分类'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d) })
-  return [...groups].flatMap(([name, list]) => list.map((d, i) => i ? d : Object.assign({}, d, { categoryHead: name })))
+  return [...groups].sort((a, b) => categoryRank(a[0]) - categoryRank(b[0])).flatMap(([name, list]) => list.map((d, i) => i ? d : Object.assign({}, d, { categoryHead: name })))
 }
 function formatMeituanOrder(item) {
   if (!item) return null

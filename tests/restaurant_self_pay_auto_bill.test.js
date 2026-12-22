@@ -248,7 +248,7 @@ test('打折跳过酒水饮料咖啡特调：按可打折的菜算，赠掉和�
   const { page, select } = staffPage({ '卡2': [order] })
   await select('卡', 2)
   assert.deepEqual(page.data.meituanOrders[0].dishes.map(d => [d.idx, d.name, d.categoryHead || '']),
-    [[0, '朝日听', '酒水'], [1, '豆腐牛腩', '炒菜'], [3, '脆皮茄子', ''], [2, '可乐', '饮料'], [4, '拿铁', '咖啡']])
+    [[1, '豆腐牛腩', '炒菜'], [3, '脆皮茄子', ''], [0, '朝日听', '酒水'], [2, '可乐', '饮料'], [4, '拿铁', '咖啡']])
   await page.rateTableChange({ detail: { percent: 80, actual: null } }); await settle()
   assert.equal(page.data.bill, '168')
   await page.toggleDishGift({ detail: { orderNo: '0003', idx: 0, name: '朝日听', price: 30 } }); await settle()
