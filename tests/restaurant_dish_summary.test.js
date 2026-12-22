@@ -27,6 +27,16 @@ test('分类按凉菜、炒菜、烧烤、酒水、饮料、咖啡、特调饮�
     [['凉菜', '毛豆'], ['炒菜', '茄子,银鱼,空心菜,鸡翅'], ['烧烤', '烤串'], ['咖啡', '咖啡'], ['主食', '米饭']])
 })
 
+test('美团单位里带容量（250ml/盒）时拆成规格和单位，数量不和容量粘在一起', () => {
+  const d = (name, count, unit, specs = '') => ({ name, count, unit, specs, totalPrice: 6 * count, categoryName: '饮料' })
+  const bill = formatMeituanOrder(mt('D', [d('柠檬茶', 23, '250ml/盒'), d('果汁', 5, '270g/瓶'), d('啤酒', 1, '330ml/听', '冰'), d('可乐', 2, '听')]))
+  assert.deepEqual(bill.dishes.map(x => [x.specs, x.unit, x.qtyStr]),
+    [['250ml', '盒', '×23盒'], ['270g', '瓶', '×5瓶'], ['冰 330ml', '听', '×1听'], ['', '听', '×2听']])
+  const r = summarizeDishes([bill])
+  assert.deepEqual(r.categories[0].rows.map(x => [x.name + ' ' + x.specs, x.countStr]),
+    [['柠檬茶 250ml', '23盒'], ['果汁 270g', '5瓶'], ['可乐 ', '2听'], ['啤酒 冰 330ml', '1听']])
+})
+
 // orders 是整个查询结果，假后端按页返回
 function listPage(t, orders, fetch) {
   global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { sessionKey: 'sk' } })

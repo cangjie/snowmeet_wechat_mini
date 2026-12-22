@@ -180,6 +180,13 @@ function groupByCategory(dishes) {
   dishes.forEach(d => { const k = d.category || '未分类'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d) })
   return [...groups].sort((a, b) => categoryRank(a[0]) - categoryRank(b[0])).flatMap(([name, list]) => list.map((d, i) => i ? d : Object.assign({}, d, { categoryHead: name })))
 }
+// 美团有的菜单位写成「250ml/盒」，直接拼在数量后面会成「23250ml/盒」：容量挪到规格里，单位只留「盒」
+function splitUnit(specs, unit) {
+  specs = String(specs || '').trim(); unit = String(unit || '').trim()
+  const m = unit.match(/^(\d[^/]*)\/([^/]+)$/)
+  if (!m) return { specs, unit }
+  return { specs: [specs, m[1].trim()].filter(Boolean).join(' '), unit: m[2].trim() }
+}
 function formatMeituanOrder(item) {
   if (!item) return null
   const amount = Number(item.amount) || 0
@@ -189,17 +196,18 @@ function formatMeituanOrder(item) {
   const diff = Number(item.amountDiff) || 0
   const hasDiff = Math.abs(diff) > 0.005
   const dishes = groupByCategory((item.dishes || []).map((d, idx) => {
+    const { specs, unit } = splitUnit(d.specs, d.unit)
     const unitPrice = Number(d.unitPrice) || 0
     const totalPrice = Number(d.totalPrice) || 0
     const countStr = formatCount(d.count)
     return {
       idx,
       name: d.name || '',
-      specs: d.specs || '',
-      unit: d.unit || '',
+      specs,
+      unit,
       count: Number.isFinite(Number(d.count)) && d.count != null ? Number(d.count) : 1,
-      metaStr: [d.specs, d.attrsText].filter(Boolean).join(' · '),
-      qtyStr: '×' + countStr + (d.unit || ''),
+      metaStr: [specs, d.attrsText].filter(Boolean).join(' · '),
+      qtyStr: '×' + countStr + unit,
       unitPriceStr: util.showAmount(unitPrice),
       totalPrice,
       totalPriceStr: util.showAmount(totalPrice),
