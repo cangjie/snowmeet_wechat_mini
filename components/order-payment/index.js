@@ -61,6 +61,7 @@ Component({
       that._paymentQrVersion = (that._paymentQrVersion || 0) + 1
       that._verifyQrVersion = (that._verifyQrVersion || 0) + 1
       that.stopStatusPolling()
+      that._stopSelfPayPolling()
       that._stopVerifyPolling()
       that.closeSocket()
       if (that.data.order && that.data.paymentId && that.data.paymentStatus !== 'paid') {
@@ -306,7 +307,12 @@ Component({
       })
       that._paidHandled = false
       that.stopStatusPolling()
+      that._stopSelfPayPolling()
       that.closeSocket()
+      if ((method === 'wechat' || method === 'alipay') && that._isRestaurantOrder()) {
+        that.showSelfPayQrCode()
+        return
+      }
       if (method === 'wechat') {
         that.showWepayQrCode()
       } else if (method === 'alipay') {
@@ -319,6 +325,61 @@ Component({
         // 编进支付宝小程序唤起 URL 做成二维码。顾客用支付宝扫该 QR → 自动跳进 alipay_snowmeet/pages/payment_entry?paymentId=...
         that.showAlipayMiniQrCode()
       }
+    },
+
+    // ── 餐饮接待单（含挂账）：和自助收款用同一种码，顾客扫码后在「餐饮支付」页自己填金额 ──
+    _isRestaurantOrder() {
+      var order = this.data.order
+      return !!order && String(order.type || '').trim() === '餐饮' && order.order_source === 'restaurant_reception'
+    },
+    _selfPayRequest(action, body, query) {
+      return util.performWebRequest(app.globalData.requestPrefix + 'RestaurantSelfPay/' + action
+        + '?sessionKey=' + encodeURIComponent(app.globalData.sessionKey) + (query || ''), body)
+    },
+    showSelfPayQrCode() {
+      var that = this
+      var order = that.data.order
+      if (!order) return
+      var version = that._paymentQrVersion || 0
+      that.setData({ loadingQr: true })
+      that._selfPayRequest('CreateForOrder', { orderId: order.id, payChannel: that.data.payMethod }).then(function (view) {
+        if ((that._paymentQrVersion || 0) !== version) return
+        var qrCodeUrl = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
+        // 付款单要等顾客填了金额才有，所以这里不设 paymentId，离开本页也不会取消顾客正在付的款
+        that._displayPaymentQr(null, qrCodeUrl, version)
+        var poll = function () { that._pollSelfPay(view.id, version) }
+        that._stopSelfPayPolling()
+        that._selfPayTimer = setInterval(poll, 2000)
+        util.performWebRequest(app.globalData.requestPrefix + 'Order/LogShowWechatQrCode/' + order.id + '?sessionKey=' + app.globalData.sessionKey, null)
+      }).catch(function () {
+        if ((that._paymentQrVersion || 0) === version) that.setData({ loadingQr: false })
+      })
+    },
+    _stopSelfPayPolling() {
+      if (this._selfPayTimer) { clearInterval(this._selfPayTimer); this._selfPayTimer = null }
+    },
+    _pollSelfPay(id, version) {
+      var that = this
+      var stale = function () { return that._detached || that._paidHandled || (that._paymentQrVersion || 0) !== version }
+      return that._selfPayRequest('StaffStatus', undefined, '&id=' + id).then(function (view) {
+        if (!view || stale()) return
+        if (view.stage === 'expired') {
+          that._stopSelfPayPolling()
+          that.setData({ payMethod: '', qrCodeUrl: '', payStage: 'waiting', payStageLabel: '等待扫码…' })
+          wx.showToast({ title: '订单金额有变化，请重新选择支付方式', icon: 'none' })
+          that.loadOrder()
+          return
+        }
+        if (view.paymentSucceeded && view.orderReady) {
+          return data.getOrderByStaffPromise(that.data.order.id, app.globalData.sessionKey).then(function (order) {
+            if (stale()) return
+            that._stopSelfPayPolling()
+            that.markPaid(order)
+          })
+        }
+        var stage = view.stage === 'waiting_scan' ? 'waiting' : view.paymentId ? 'paying' : 'scanned'
+        that.setData({ payStage: stage, payStageLabel: { waiting: '等待扫码…', scanned: '顾客已扫码', paying: '顾客支付中…' }[stage] })
+      }).catch(function () { /* 轮询失败忽略，下个周期再试 */ })
     },
 
     // 支付宝小程序方案：QR 内容是 alipays://platformapi/startapp 唤起 URL，
