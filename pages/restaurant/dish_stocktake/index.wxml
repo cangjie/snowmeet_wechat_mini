@@ -124,9 +124,12 @@
       <scroll-view scroll-y class="modal-body">
         <view wx:if="{{dishHistoryLoading}}" class="empty-tip">正在加载库存变化历史...</view>
         <view wx:elif="{{dishHistoryDays.length === 0}}" class="empty-tip">近30天暂无库存变化记录</view>
-        <view wx:for="{{dishHistoryDays}}" wx:for-index="dayIndex" wx:key="date" class="ev-row">
+        <view wx:for="{{dishHistoryDays}}" wx:for-index="dayIndex" wx:key="key" class="ev-row">
           <view class="ev-top">
-            <text class="ev-date">{{item.dateText}}</text>
+            <view class="ev-head">
+              <text class="ev-date">{{item.dateText}}</text>
+              <text wx:if="{{item.isOp}}" class="ev-badge {{item.badgeClass}}">{{item.badgeText}}</text>
+            </view>
             <text class="ev-stock">{{item.stockText}}</text>
           </view>
           <view class="ev-top">

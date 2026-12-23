@@ -73,6 +73,7 @@
 .ev-badge-ret { background: #e6f7ed; color: #15803d; }
 .ev-badge-st { background: #f3e8ff; color: #7e22ce; }
 .ev-badge-cancel { background: #f2f3f5; color: #666; }
+.ev-head { display: flex; align-items: center; gap: 12rpx; }
 .ev-date { font-size: 28rpx; color: #222; font-weight: 600; }
 .ev-change { font-size: 25rpx; color: #222; font-weight: 500; }
 .ev-stock { font-size: 25rpx; color: #0052d9; font-weight: 600; padding-right: 12rpx; }
