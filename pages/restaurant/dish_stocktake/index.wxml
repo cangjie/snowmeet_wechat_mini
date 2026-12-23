@@ -122,18 +122,19 @@
       </view>
       <scroll-view scroll-y class="modal-body">
         <view wx:if="{{dishHistoryLoading}}" class="empty-tip">正在加载库存变化历史...</view>
-        <view wx:elif="{{dishHistoryEvents.length === 0}}" class="empty-tip">近30天暂无库存变化记录</view>
-        <view wx:for="{{dishHistoryEvents}}" wx:key="index" class="ev-row">
+        <view wx:elif="{{dishHistoryDays.length === 0}}" class="empty-tip">近30天暂无库存变化记录</view>
+        <view wx:for="{{dishHistoryDays}}" wx:key="date" class="ev-row">
           <view class="ev-top">
-            <text class="ev-badge {{item.badgeClass}}">{{item.badgeText}}</text>
-            <text class="ev-time">{{item.timeLabel}}</text>
+            <text class="ev-date">{{item.dateText}}</text>
+            <text class="ev-stock">{{item.stockText}}</text>
           </view>
-          <view class="ev-mid">
-            <text class="ev-change">{{item.changeText}}</text>
-            <text class="ev-stock">{{item.stockChangeText}}</text>
+          <view class="ev-change">{{item.changeText}}</view>
+          <view wx:for="{{item.notes}}" wx:for-item="note" wx:key="index" class="ev-note">
+            <text class="ev-badge {{note.badgeClass}}">{{note.badgeText}}</text>
+            <text class="ev-note-text">{{note.time}} {{note.text}}{{note.subText ? ' · ' + note.subText : ''}}</text>
           </view>
-          <view wx:if="{{item.subText}}" class="ev-sub">{{item.subText}}</view>
         </view>
+        <view wx:if="{{dishHistoryDays.length}}" class="ev-foot">每天从早上 9 点算到次日 9 点</view>
       </scroll-view>
     </view>
   </view>

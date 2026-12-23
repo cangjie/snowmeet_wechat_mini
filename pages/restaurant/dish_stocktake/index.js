@@ -41,7 +41,7 @@ Page({
     dishHistoryLoading: false,
     dishHistoryTitle: '',
     dishHistorySub: '',
-    dishHistoryEvents: [],
+    dishHistoryDays: [],
     sortVisible: false,
     sortLoading: false,
     sortMode: 'drag',
@@ -303,15 +303,16 @@ Page({
       dishHistoryLoading: true,
       dishHistoryTitle: item.dish_name,
       dishHistorySub: `${item.category_name || '未分类'}${item.unit_name ? ' · ' + item.unit_name : ''} · 当前理论 ${item.theoreticalText}`,
-      dishHistoryEvents: []
+      dishHistoryDays: []
     })
     try {
-      const d = await api.getDishHistory(item.dish_code, item.dish_tag || '', 30)
-      const events = ((d && d.events) || []).map(helper.formatHistoryEvent).filter(Boolean)
+      const d = await api.getDishHistory(item.dish_code, item.dish_tag || '', 31)
+      // 多取一天再截到 30 天：接口按零点截断，最早那个营业日会不完整
+      const days = helper.buildDailyHistory(d && d.events, helper.shiftDate(this.data.today, -30))
       const curText = d && d.tracked ? helper.formatQty(d.current_stock) : '未跟踪'
       this.setData({
         dishHistorySub: `${item.category_name || '未分类'}${item.unit_name ? ' · ' + item.unit_name : ''} · 当前理论 ${curText}`,
-        dishHistoryEvents: events
+        dishHistoryDays: days
       })
     } catch (_) {
     } finally {

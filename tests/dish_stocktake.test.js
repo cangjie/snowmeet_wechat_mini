@@ -50,17 +50,45 @@ test('buildSavePayload includes only entered lines and shiftDate handles month b
   assert.equal(helper.shiftDate('2026-12-31', 1), '2027-01-01')
 })
 
-test('formatHistoryEvent formats op_set, delta, stocktake and op_cancel', () => {
-  const e1 = helper.formatHistoryEvent({ event_type: 'op_set', event_time: '2026-12-14 17:04:09', set_qty: 25, stock_before: 3, stock_after: 25, operator_name: '收银员' })
-  assert.equal(e1.badgeText, '设置总数')
-  assert.equal(e1.changeText, '设为 25')
-  assert.equal(e1.stockChangeText, '原 3 → 理论 25')
+const delta = (start, deduct, ret, before, after) => ({ event_type: 'delta', event_time: start, deduct_qty: deduct, return_qty: ret, net_change: ret - deduct, stock_before: before, stock_after: after })
 
-  const e2 = helper.formatHistoryEvent({ event_type: 'delta', event_time: '2026-12-14 17:04:09', window_end: '2026-12-14 18:00:00', deduct_qty: 1, return_qty: 0, net_change: -1, stock_before: 25, stock_after: 24 })
-  assert.equal(e2.badgeText, '销售扣减')
-  assert.equal(e2.stockChangeText, '25 → 24')
+test('库存变化按日汇总：同一天合成一条，最近的在前', () => {
+  const days = helper.buildDailyHistory([
+    delta('2026-12-20 20:19:01', 2, 0, 6, 4),
+    delta('2026-12-18 19:19:01', 1, 0, 7, 6),
+    delta('2026-12-18 18:42:01', 2, 1, 8, 7)
+  ])
+  assert.deepEqual(days.map(d => [d.dateText, d.changeText, d.stockText]), [
+    ['12-20', '扣减 2', '6 → 4'],
+    ['12-18', '扣减 3，退库 1', '8 → 6']
+  ])
+})
 
-  const e3 = helper.formatHistoryEvent({ event_type: 'stocktake', event_time: '2026-12-14 20:00:00', actual_qty: 22, theoretical_qty: 24, diff_qty: -2, operator_name: '苍杰' })
-  assert.equal(e3.badgeText, '小程序盘点')
-  assert.equal(e3.stockChangeText, '差异 -2')
+test('营业日从 9 点到次日 9 点，半夜卖的算前一天；minDate 之前的不显示', () => {
+  const events = [delta('2027-01-01 09:00:00', 1, 0, 3, 2), delta('2027-01-01 00:30:00', 1, 0, 4, 3), delta('2026-12-31 22:00:00', 1, 0, 5, 4), delta('2026-12-31 08:59:59', 1, 0, 6, 5)]
+  assert.deepEqual(helper.buildDailyHistory(events).map(d => [d.date, d.stockText]), [['2027-01-01', '3 → 2'], ['2026-12-31', '5 → 3'], ['2026-12-30', '6 → 5']])
+  assert.deepEqual(helper.buildDailyHistory(events, '2026-12-31').map(d => d.date), ['2027-01-01', '2026-12-31'])
+})
+
+test('当天中途设置总数和盘点：销售仍合成一条，设置和盘点按时间列在下面', () => {
+  const [day] = helper.buildDailyHistory([
+    { event_type: 'stocktake', event_time: '2026-12-15 01:00:00', actual_qty: 22, theoretical_qty: 24, diff_qty: -2, operator_name: '苍杰' },
+    delta('2026-12-14 17:04:10', 1, 0, 25, 24),
+    { event_type: 'op_set', event_time: '2026-12-14 17:04:09', set_qty: 25, stock_before: 3, stock_after: 25, operator_name: '收银员' },
+    delta('2026-12-14 16:00:00', 2, 0, 5, 3)
+  ])
+  assert.deepEqual([day.changeText, day.stockText], ['扣减 3', '5 → 24'])
+  assert.deepEqual(day.notes.map(n => [n.badgeText, n.time, n.text, n.subText]), [
+    ['设置总数', '17:04', '原 3，设为 25', '收银员'],
+    ['小程序盘点', '12-15 01:00', '实盘 22，理论 24，差异 -2', '苍杰']
+  ])
+})
+
+test('只有首次设置、取消设置、只有盘点的日子', () => {
+  const set = helper.buildDailyHistory([{ event_type: 'op_set', event_time: '2026-12-13 20:56:00', set_qty: 11, stock_before: null, stock_after: 11 }])[0]
+  assert.deepEqual([set.changeText, set.stockText, set.notes[0].text], ['无销售', '理论 11', '设为 11'])
+  const cancel = helper.buildDailyHistory([{ event_type: 'op_cancel', event_time: '2026-12-13 20:56:00', stock_before: 4, stock_after: null }])[0]
+  assert.deepEqual([cancel.stockText, cancel.notes[0].text], ['未跟踪', '原 4，不再跟踪'])
+  assert.equal(helper.buildDailyHistory([{ event_type: 'stocktake', event_time: '2026-12-13 20:56:00', actual_qty: 4, theoretical_qty: 4, diff_qty: 0 }])[0].stockText, '')
+  assert.deepEqual(helper.buildDailyHistory(null), [])
 })

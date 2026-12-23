@@ -72,11 +72,13 @@
 .ev-badge-ret { background: #e6f7ed; color: #15803d; }
 .ev-badge-st { background: #f3e8ff; color: #7e22ce; }
 .ev-badge-cancel { background: #f2f3f5; color: #666; }
-.ev-time { font-size: 22rpx; color: #888; }
-.ev-mid { display: flex; justify-content: space-between; align-items: center; font-size: 25rpx; }
-.ev-change { color: #222; font-weight: 500; }
-.ev-stock { color: #0052d9; font-weight: 600; }
-.ev-sub { font-size: 22rpx; color: #888; margin-top: 6rpx; }
+.ev-date { font-size: 28rpx; color: #222; font-weight: 600; }
+.ev-change { font-size: 25rpx; color: #222; font-weight: 500; }
+.ev-stock { font-size: 25rpx; color: #0052d9; font-weight: 600; padding-right: 12rpx; }
+.ev-note { display: flex; align-items: flex-start; gap: 10rpx; margin-top: 10rpx; }
+.ev-note .ev-badge { flex-shrink: 0; }
+.ev-note-text { font-size: 22rpx; color: #666; line-height: 36rpx; }
+.ev-foot { padding: 18rpx 0; text-align: center; font-size: 22rpx; color: #999; }
 
 /* 调整排序全屏层 */
 .sort-overlay { position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: #f5f7fa; z-index: 200; display: flex; flex-direction: column; }

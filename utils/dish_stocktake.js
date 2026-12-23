@@ -99,58 +99,71 @@ function shiftDate(dateStr, deltaDays) {
   return `${y}-${m}-${d}`
 }
 
-function formatHistoryEvent(ev) {
-  if (!ev) return null
-  const type = ev.event_type || ''
-  const shortTime = String(ev.event_time || '').slice(5, 16)
-  if (type === 'op_set') {
-    const before = ev.stock_before !== null && ev.stock_before !== undefined ? `原 ${formatQty(ev.stock_before)} → ` : ''
-    return {
-      badgeText: '设置总数',
-      badgeClass: 'ev-badge-set',
-      timeLabel: shortTime,
-      changeText: `设为 ${formatQty(ev.set_qty)}`,
-      stockChangeText: `${before}理论 ${formatQty(ev.stock_after)}`,
-      subText: ev.operator_name ? `操作人：${ev.operator_name}` : ''
-    }
+// 营业日从早上 9 点算到次日 9 点（和美团沽清日报一致），半夜卖的算前一天
+function bizDateOf(dateTime) {
+  const s = String(dateTime || '')
+  const date = s.slice(0, 10)
+  return s.slice(11, 13) < '09' ? shiftDate(date, -1) : date
+}
+
+// 当天的设置总数、取消设置、盘点：逐条列出，说明库存为什么不是只按销售变化
+function formatDayNote(ev, bizDate) {
+  const t = String(ev.event_time || '')
+  const time = t.slice(0, 10) === bizDate ? t.slice(11, 16) : t.slice(5, 16)
+  const operator = ev.operator_name || ''
+  const hasBefore = ev.stock_before !== null && ev.stock_before !== undefined
+  if (ev.event_type === 'op_set') {
+    return { badgeText: '设置总数', badgeClass: 'ev-badge-set', time, text: `${hasBefore ? `原 ${formatQty(ev.stock_before)}，` : ''}设为 ${formatQty(ev.set_qty)}`, subText: operator }
   }
-  if (type === 'op_cancel') {
-    return {
-      badgeText: '取消设置',
-      badgeClass: 'ev-badge-cancel',
-      timeLabel: shortTime,
-      changeText: ev.title || '取消-按总数设置',
-      stockChangeText: ev.stock_before !== null && ev.stock_before !== undefined ? `原 ${formatQty(ev.stock_before)} → 未跟踪` : '未跟踪',
-      subText: ev.operator_name ? `操作人：${ev.operator_name}` : ''
-    }
+  if (ev.event_type === 'op_cancel') {
+    return { badgeText: '取消设置', badgeClass: 'ev-badge-cancel', time, text: `${hasBefore ? `原 ${formatQty(ev.stock_before)}，` : ''}不再跟踪`, subText: operator }
   }
-  if (type === 'stocktake') {
-    const diff = ev.diff_qty !== null && ev.diff_qty !== undefined
-      ? (Number(ev.diff_qty) > 0 ? '+' + formatQty(ev.diff_qty) : formatQty(ev.diff_qty))
-      : '--'
-    return {
-      badgeText: '小程序盘点',
-      badgeClass: 'ev-badge-st',
-      timeLabel: shortTime,
-      changeText: `实盘 ${formatQty(ev.actual_qty)}（理论 ${formatQty(ev.theoretical_qty)}）`,
-      stockChangeText: `差异 ${diff}`,
-      subText: [ev.operator_name ? `盘点人：${ev.operator_name}` : '', ev.note ? `备注：${ev.note}` : ''].filter(Boolean).join(' · ')
-    }
-  }
-  const endShort = ev.window_end ? String(ev.window_end).slice(11, 16) : ''
-  const parts = []
-  if (Number(ev.deduct_qty || 0) > 0) parts.push(`扣减 ${formatQty(ev.deduct_qty)}`)
-  if (Number(ev.return_qty || 0) > 0) parts.push(`退库 ${formatQty(ev.return_qty)}`)
-  const beforeStr = ev.stock_before !== null && ev.stock_before !== undefined ? formatQty(ev.stock_before) : '--'
-  const afterStr = ev.stock_after !== null && ev.stock_after !== undefined ? formatQty(ev.stock_after) : '--'
+  const diff = ev.diff_qty !== null && ev.diff_qty !== undefined
+    ? (Number(ev.diff_qty) > 0 ? '+' : '') + formatQty(ev.diff_qty)
+    : '--'
   return {
-    badgeText: Number(ev.net_change || 0) >= 0 ? '退库' : '销售扣减',
-    badgeClass: Number(ev.net_change || 0) >= 0 ? 'ev-badge-ret' : 'ev-badge-deduct',
-    timeLabel: endShort ? `${shortTime} ~ ${endShort}` : shortTime,
-    changeText: parts.join('，') || '无变化',
-    stockChangeText: `${beforeStr} → ${afterStr}`,
-    subText: ''
+    badgeText: '小程序盘点',
+    badgeClass: 'ev-badge-st',
+    time,
+    text: `实盘 ${formatQty(ev.actual_qty)}，理论 ${formatQty(ev.theoretical_qty)}，差异 ${diff}`,
+    subText: [operator, ev.note ? `备注：${ev.note}` : ''].filter(Boolean).join(' · ')
   }
 }
 
-module.exports = { formatQty, calcDiff, filterItems, summarizeItems, buildSavePayload, shiftDate, formatHistoryEvent }
+// 库存变化按营业日汇总，每天一条，最近的在前。events 是接口返回的明细（最近的在前）；minDate 之前的不要
+function buildDailyHistory(events, minDate) {
+  const days = []
+  const byDate = {}
+  for (const ev of (events || []).slice().reverse()) {
+    if (!ev || !ev.event_time) continue
+    const date = bizDateOf(ev.event_time)
+    if (minDate && date < minDate) continue
+    let day = byDate[date]
+    if (!day) {
+      day = byDate[date] = { date, deduct: 0, ret: 0, before: undefined, after: undefined, notes: [] }
+      days.push(day)
+    }
+    if (ev.event_type === 'delta') {
+      day.deduct += Number(ev.deduct_qty || 0)
+      day.ret += Number(ev.return_qty || 0)
+    } else {
+      day.notes.push(formatDayNote(ev, date))
+    }
+    // 盘点只记录差异，不改理论库存
+    if (ev.event_type !== 'stocktake') {
+      if (day.before === undefined) day.before = ev.stock_before === undefined ? null : ev.stock_before
+      day.after = ev.stock_after === undefined ? null : ev.stock_after
+    }
+  }
+  return days.reverse().map(day => {
+    const parts = []
+    if (day.deduct > 0) parts.push(`扣减 ${formatQty(day.deduct)}`)
+    if (day.ret > 0) parts.push(`退库 ${formatQty(day.ret)}`)
+    let stockText = ''
+    if (day.after === null) stockText = '未跟踪'
+    else if (day.after !== undefined) stockText = day.before === null ? `理论 ${formatQty(day.after)}` : `${formatQty(day.before)} → ${formatQty(day.after)}`
+    return { date: day.date, dateText: day.date.slice(5), changeText: parts.join('，') || '无销售', stockText, notes: day.notes }
+  })
+}
+
+module.exports = { formatQty, calcDiff, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory }
