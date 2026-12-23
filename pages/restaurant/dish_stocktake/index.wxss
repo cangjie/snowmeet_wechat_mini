@@ -86,7 +86,8 @@
 .ev-order:last-child { border-bottom: none; }
 .ev-order-main { display: flex; justify-content: space-between; font-size: 24rpx; color: #333; }
 .ev-order-qty { font-weight: 600; }
-.ev-order-code { font-size: 21rpx; color: #999; }
+.ev-order--hover { opacity: 0.6; }
+.ev-order-code { font-size: 21rpx; color: #0052d9; }
 .ev-order-rest { padding: 14rpx 0; font-size: 22rpx; color: #888; }
 .ev-foot { padding: 18rpx 0; text-align: center; font-size: 22rpx; color: #999; }
 

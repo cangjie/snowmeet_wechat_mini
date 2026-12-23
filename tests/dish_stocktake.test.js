@@ -166,3 +166,31 @@ test('列表显示上一日扣减，没有退库时不写退库，旧后端不�
   assert.equal(helper.prevDayText('2026-12-22', { prev_deduct_qty: 0, prev_return_qty: 0 }), '上一日（12-22）扣减 0')
   assert.equal(helper.prevDayText(undefined, {}), '')
 })
+
+test('点订单进入订单详情，返回时不重新加载，未保存的实盘数还在', async () => {
+  const urls = []
+  let page
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { staff: { title_level: 100 }, requestPrefix: '' } })
+  global.wx = { navigateTo: o => { urls.push(o.url); if (urls.length === 2) o.fail() } }
+  global.Page = p => { page = p }
+  require('../pages/restaurant/dish_stocktake/index.js')
+  let loads = 0
+  Object.assign(page, { setData() {}, loadSnapshot: async () => { loads++ } })
+  const [day] = helper.buildDailyHistory([delta('2026-12-18 18:50:00', 2, 0, 8, 6)], '', [Object.assign(orderLine('A', '2026-12-18 18:46:00', 2), { order_id: 74784 })])
+  const tap = id => page.onOpenOrder({ currentTarget: { dataset: { id } } })
+
+  await page.onShow()
+  assert.equal(loads, 1)
+  tap(day.orders[0].id)
+  tap(day.orders[0].id) // 连点只打开一次
+  assert.deepEqual(urls, ['/pages/restaurant/order_detail/index?id=74784'])
+  await page.onShow()
+  assert.equal(loads, 1)
+  await page.onShow() // 之后切回来照常刷新
+  assert.equal(loads, 2)
+  tap(0)
+  assert.equal(urls.length, 1)
+  tap(5) // 打开失败
+  await page.onShow()
+  assert.equal(loads, 3)
+})

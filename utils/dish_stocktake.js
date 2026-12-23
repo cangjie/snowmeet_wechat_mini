@@ -229,7 +229,7 @@ function groupOrders(seg) {
   for (const { line, time, field, qty } of seg.lines) {
     let order = byNo[line.meituan_order_no]
     if (!order) {
-      order = byNo[line.meituan_order_no] = { key: line.meituan_order_no, code: line.order_code || '', table: line.table_name || '', time, deduct: 0, ret: 0 }
+      order = byNo[line.meituan_order_no] = { key: line.meituan_order_no, id: Number(line.order_id) || 0, code: line.order_code || '', table: line.table_name || '', time, deduct: 0, ret: 0 }
       ;(line.unlinked ? seg.loose : seg.orders).push(order)
     }
     if (time < order.time) order.time = time
@@ -292,6 +292,7 @@ function segRow(day, i) {
     notes: seg.notes,
     orders: seg.orders.slice().sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0)).map(o => ({
       key: o.key,
+      id: o.id,
       code: o.code,
       table: o.table,
       timeText: clockOf(o.time, day.date),

@@ -61,6 +61,11 @@ Page({
   },
 
   async onShow() {
+    // 从订单详情返回时不重新加载，免得冲掉还没保存的实盘数
+    if (this._viewingOrder) {
+      this._viewingOrder = false
+      return
+    }
     await app.loginPromiseNew
     this.setData({ staff: app.globalData.staff })
     if (app.globalData.staff && app.globalData.staff.title_level >= 100) {
@@ -325,6 +330,16 @@ Page({
     const i = Number(e.currentTarget.dataset.index)
     const day = this.data.dishHistoryDays[i]
     if (day) this.setData({ [`dishHistoryDays[${i}].open`]: !day.open })
+  },
+
+  onOpenOrder(e) {
+    const id = Number(e.currentTarget.dataset.id)
+    if (!(id > 0) || this._viewingOrder) return
+    this._viewingOrder = true
+    wx.navigateTo({
+      url: '/pages/restaurant/order_detail/index?id=' + id,
+      fail: () => { this._viewingOrder = false }
+    })
   },
 
   onCloseDishHistory() {

@@ -137,12 +137,12 @@
             <text wx:if="{{item.orders.length}}" class="ev-toggle" data-index="{{dayIndex}}" bindtap="onToggleDayOrders">{{item.open ? '收起订单' : '订单 ' + item.orders.length + ' 单'}} {{item.open ? '▴' : '▾'}}</text>
           </view>
           <view wx:if="{{item.open}}" class="ev-orders">
-            <view wx:for="{{item.orders}}" wx:for-item="order" wx:key="key" class="ev-order">
+            <view wx:for="{{item.orders}}" wx:for-item="order" wx:key="key" class="ev-order" hover-class="ev-order--hover" data-id="{{order.id}}" bindtap="onOpenOrder">
               <view class="ev-order-main">
                 <text>{{order.timeText}}  {{order.table}}</text>
                 <text class="ev-order-qty">{{order.qtyText}}</text>
               </view>
-              <text class="ev-order-code">{{order.code}}</text>
+              <text class="ev-order-code">{{order.code}} ›</text>
             </view>
             <view wx:if="{{item.restText}}" class="ev-order-rest">其余{{item.restText}}</view>
           </view>
