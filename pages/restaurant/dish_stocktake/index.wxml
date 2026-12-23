@@ -75,6 +75,7 @@
       <block wx:else>
         {{item.plan_type ? item.plan_type + ' (' + item.anchorTimeShort + ')' : '未设置按总数沽清'}}
       </block>
+      <view wx:if="{{item.prevDayText}}" class="item-prev">{{item.prevDayText}}</view>
     </view>
 
     <view class="item-input-row">
@@ -123,12 +124,26 @@
       <scroll-view scroll-y class="modal-body">
         <view wx:if="{{dishHistoryLoading}}" class="empty-tip">正在加载库存变化历史...</view>
         <view wx:elif="{{dishHistoryDays.length === 0}}" class="empty-tip">近30天暂无库存变化记录</view>
-        <view wx:for="{{dishHistoryDays}}" wx:key="date" class="ev-row">
+        <view wx:for="{{dishHistoryDays}}" wx:for-index="dayIndex" wx:key="date" class="ev-row">
           <view class="ev-top">
             <text class="ev-date">{{item.dateText}}</text>
             <text class="ev-stock">{{item.stockText}}</text>
           </view>
-          <view class="ev-change">{{item.changeText}}</view>
+          <view class="ev-top">
+            <text class="ev-change">{{item.changeText}}</text>
+            <text wx:if="{{item.orders.length}}" class="ev-toggle" data-index="{{dayIndex}}" bindtap="onToggleDayOrders">{{item.open ? '收起订单' : '订单 ' + item.orders.length + ' 单'}} {{item.open ? '▴' : '▾'}}</text>
+          </view>
+          <view wx:if="{{item.open}}" class="ev-orders">
+            <view wx:for="{{item.orders}}" wx:for-item="order" wx:key="key" class="ev-order">
+              <view class="ev-order-main">
+                <text>{{order.timeText}}  {{order.table}}</text>
+                <text class="ev-order-qty">{{order.qtyText}}</text>
+              </view>
+              <text class="ev-order-code">{{order.code}}</text>
+            </view>
+            <view wx:if="{{item.restText}}" class="ev-order-rest">其余{{item.restText}}</view>
+          </view>
+          <view wx:if="{{!item.orders.length && item.restText}}" class="ev-order-rest">{{item.restText}}</view>
           <view wx:for="{{item.notes}}" wx:for-item="note" wx:key="index" class="ev-note">
             <text class="ev-badge {{note.badgeClass}}">{{note.badgeText}}</text>
             <text class="ev-note-text">{{note.time}} {{note.text}}{{note.subText ? ' · ' + note.subText : ''}}</text>

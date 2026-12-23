@@ -102,6 +102,7 @@ Page({
           anchorTimeShort: it.anchor_time ? String(it.anchor_time).slice(5, 16) : '',
           deductText: helper.formatQty(it.deduct_qty),
           returnText: helper.formatQty(it.return_qty),
+          prevDayText: helper.prevDayText(d.prev_date, it),
           actualStr,
           actualNum: diff.actualNum,
           diffNum: diff.diffNum,
@@ -308,7 +309,7 @@ Page({
     try {
       const d = await api.getDishHistory(item.dish_code, item.dish_tag || '', 31)
       // 多取一天再截到 30 天：接口按零点截断，最早那个营业日会不完整
-      const days = helper.buildDailyHistory(d && d.events, helper.shiftDate(this.data.today, -30))
+      const days = helper.buildDailyHistory(d && d.events, helper.shiftDate(this.data.today, -30), d && d.order_lines)
       const curText = d && d.tracked ? helper.formatQty(d.current_stock) : '未跟踪'
       this.setData({
         dishHistorySub: `${item.category_name || '未分类'}${item.unit_name ? ' · ' + item.unit_name : ''} · 当前理论 ${curText}`,
@@ -318,6 +319,12 @@ Page({
     } finally {
       this.setData({ dishHistoryLoading: false })
     }
+  },
+
+  onToggleDayOrders(e) {
+    const i = Number(e.currentTarget.dataset.index)
+    const day = this.data.dishHistoryDays[i]
+    if (day) this.setData({ [`dishHistoryDays[${i}].open`]: !day.open })
   },
 
   onCloseDishHistory() {

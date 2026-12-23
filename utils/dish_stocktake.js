@@ -130,8 +130,44 @@ function formatDayNote(ev, bizDate) {
   }
 }
 
-// 库存变化按营业日汇总，每天一条，最近的在前。events 是接口返回的明细（最近的在前）；minDate 之前的不要
-function buildDailyHistory(events, minDate) {
+// 某个营业日里每张关联订单点了几份、退了几份，按时间排
+function buildDayOrders(orderLines, date) {
+  const orders = []
+  const byNo = {}
+  const add = (line, time, field) => {
+    if (!time || bizDateOf(time) !== date) return
+    let o = byNo[line.meituan_order_no]
+    if (!o) {
+      o = byNo[line.meituan_order_no] = { key: line.meituan_order_no, code: line.order_code || '', table: line.table_name || '', time, deduct: 0, ret: 0 }
+      orders.push(o)
+    }
+    if (time < o.time) o.time = time
+    o[field] += Number(line.qty || 0)
+  }
+  for (const line of orderLines || []) {
+    add(line, line.item_time, 'deduct')
+    add(line, line.return_time, 'ret')
+  }
+  return orders.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0))
+}
+
+function changeTextOf(deduct, ret) {
+  const parts = []
+  if (deduct > 0) parts.push(`扣减 ${formatQty(deduct)}`)
+  if (ret > 0) parts.push(`退库 ${formatQty(ret)}`)
+  return parts.join('，')
+}
+
+// 列表上的「上一日」扣减；旧后端没有这个数据时不显示
+function prevDayText(prevDate, item) {
+  if (!prevDate || item.prev_deduct_qty === undefined || item.prev_deduct_qty === null) return ''
+  const ret = Number(item.prev_return_qty || 0)
+  return `上一日（${String(prevDate).slice(5)}）扣减 ${formatQty(item.prev_deduct_qty)}${ret > 0 ? `，退库 ${formatQty(ret)}` : ''}`
+}
+
+// 库存变化按营业日汇总，每天一条，最近的在前。events 是接口返回的明细（最近的在前）；minDate 之前的不要。
+// orderLines 是小程序订单关联的菜品明细，归到每天的 orders 里；没关联订单的份数写在 restText
+function buildDailyHistory(events, minDate, orderLines) {
   const days = []
   const byDate = {}
   for (const ev of (events || []).slice().reverse()) {
@@ -156,14 +192,17 @@ function buildDailyHistory(events, minDate) {
     }
   }
   return days.reverse().map(day => {
-    const parts = []
-    if (day.deduct > 0) parts.push(`扣减 ${formatQty(day.deduct)}`)
-    if (day.ret > 0) parts.push(`退库 ${formatQty(day.ret)}`)
+    const orders = buildDayOrders(orderLines, day.date)
+    const rest = field => Math.max(0, Number((day[field] - orders.reduce((sum, o) => sum + o[field], 0)).toFixed(3)))
+    const restChange = changeTextOf(rest('deduct'), rest('ret'))
     let stockText = ''
     if (day.after === null) stockText = '未跟踪'
     else if (day.after !== undefined) stockText = day.before === null ? `理论 ${formatQty(day.after)}` : `${formatQty(day.before)} → ${formatQty(day.after)}`
-    return { date: day.date, dateText: day.date.slice(5), changeText: parts.join('，') || '无销售', stockText, notes: day.notes }
+    return { date: day.date, dateText: day.date.slice(5), changeText: changeTextOf(day.deduct, day.ret) || '无扣减', stockText, notes: day.notes,
+      orders: orders.map(o => ({ key: o.key, code: o.code, table: o.table, timeText: o.time.slice(0, 10) === day.date ? o.time.slice(11, 16) : `次日 ${o.time.slice(11, 16)}`, qtyText: [o.deduct > 0 ? `点 ${formatQty(o.deduct)}` : '', o.ret > 0 ? `退 ${formatQty(o.ret)}` : ''].filter(Boolean).join('，') })),
+      restText: restChange ? `${restChange}，没有关联的小程序订单` : ''
+    }
   })
 }
 
-module.exports = { formatQty, calcDiff, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory }
+module.exports = { formatQty, calcDiff, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, prevDayText }

@@ -86,9 +86,39 @@ test('当天中途设置总数和盘点：销售仍合成一条，设置和盘�
 
 test('只有首次设置、取消设置、只有盘点的日子', () => {
   const set = helper.buildDailyHistory([{ event_type: 'op_set', event_time: '2026-12-13 20:56:00', set_qty: 11, stock_before: null, stock_after: 11 }])[0]
-  assert.deepEqual([set.changeText, set.stockText, set.notes[0].text], ['无销售', '理论 11', '设为 11'])
+  assert.deepEqual([set.changeText, set.stockText, set.notes[0].text], ['无扣减', '理论 11', '设为 11'])
   const cancel = helper.buildDailyHistory([{ event_type: 'op_cancel', event_time: '2026-12-13 20:56:00', stock_before: 4, stock_after: null }])[0]
   assert.deepEqual([cancel.stockText, cancel.notes[0].text], ['未跟踪', '原 4，不再跟踪'])
   assert.equal(helper.buildDailyHistory([{ event_type: 'stocktake', event_time: '2026-12-13 20:56:00', actual_qty: 4, theoretical_qty: 4, diff_qty: 0 }])[0].stockText, '')
   assert.deepEqual(helper.buildDailyHistory(null), [])
+})
+
+test('每天下面按订单统计：同一单合并，退菜算在退的那天，没关联订单的份数单独说明', () => {
+  const line = (no, item, qty, ret) => ({ meituan_order_no: no, order_code: 'QJ_' + no, table_name: '厅7', qty, item_time: item, return_time: ret || null })
+  const days = helper.buildDailyHistory([
+    delta('2026-12-21 10:00:00', 0, 1, 2, 3),
+    delta('2026-12-20 19:00:00', 7, 0, 9, 2)
+  ], '', [
+    line('B', '2026-12-21 00:30:00', 1),
+    line('A', '2026-12-20 20:20:35', 2),
+    line('A', '2026-12-20 19:01:00', 1),
+    line('C', '2026-12-20 21:00:00', 1, '2026-12-21 10:01:00')
+  ])
+  assert.deepEqual(days[1].orders.map(o => [o.code, o.timeText, o.qtyText]), [
+    ['QJ_A', '19:01', '点 3'], ['QJ_C', '21:00', '点 1'], ['QJ_B', '次日 00:30', '点 1']
+  ])
+  assert.equal(days[1].restText, '扣减 2，没有关联的小程序订单')
+  assert.deepEqual([days[0].orders[0].qtyText, days[0].restText], ['退 1', ''])
+})
+
+test('没有订单数据（旧后端）时不影响按日汇总', () => {
+  const [day] = helper.buildDailyHistory([delta('2026-12-20 19:00:00', 2, 0, 6, 4)])
+  assert.deepEqual([day.orders, day.changeText], [[], '扣减 2'])
+})
+
+test('列表显示上一日扣减，没有退库时不写退库，旧后端不显示', () => {
+  assert.equal(helper.prevDayText('2026-12-22', { prev_deduct_qty: 10, prev_return_qty: 0 }), '上一日（12-22）扣减 10')
+  assert.equal(helper.prevDayText('2026-12-22', { prev_deduct_qty: 3, prev_return_qty: 1 }), '上一日（12-22）扣减 3，退库 1')
+  assert.equal(helper.prevDayText('2026-12-22', { prev_deduct_qty: 0, prev_return_qty: 0 }), '上一日（12-22）扣减 0')
+  assert.equal(helper.prevDayText(undefined, {}), '')
 })
