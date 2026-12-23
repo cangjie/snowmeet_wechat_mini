@@ -147,11 +147,12 @@ function prevDayText(prevDate, item) {
 
 // 库存变化按营业日汇总，最近的在前。events 是接口返回的明细（最近的在前）；minDate 之前的不要。
 // 设置总数、取消设置单独成条，并把当天分成前后几段，每段的扣减和订单分开算，库存数字才能前后接上。
-// orderLines 是小程序订单关联的菜品明细，归到对应那段的 orders 里；没关联订单的份数写在 restText
-function buildDailyHistory(events, minDate, orderLines) {
+// orderLines 是小程序订单关联的菜品明细，归到对应那段的 orders 里；没关联订单的写在 restText。
+// unlinkedLines 是没关联小程序订单的美团单明细，只用来在 restText 里写明桌号；拿不到时只写份数
+function buildDailyHistory(events, minDate, orderLines, unlinkedLines) {
   const days = {}
   const dayOf = date => days[date] || (days[date] = { date, ops: [], segs: {} })
-  const segOf = (day, index) => day.segs[index] || (day.segs[index] = { deduct: 0, ret: 0, notes: [], lines: [], orders: [] })
+  const segOf = (day, index) => day.segs[index] || (day.segs[index] = { deduct: 0, ret: 0, notes: [], lines: [], orders: [], loose: [] })
 
   for (const ev of (events || []).slice().reverse()) {
     if (!ev || !ev.event_time) continue
@@ -178,7 +179,8 @@ function buildDailyHistory(events, minDate, orderLines) {
     const day = time && days[bizDateOf(time)]
     if (day) segOf(day, day.ops.filter(op => op.event_time <= time).length).lines.push({ line, time, field, qty: Number(line.qty || 0) })
   }
-  for (const line of orderLines || []) {
+  const unlinked = (unlinkedLines || []).map(line => Object.assign({}, line, { unlinked: true }))
+  for (const line of (orderLines || []).concat(unlinked)) {
     place(line, line.item_time, 'deduct')
     place(line, line.return_time, 'ret')
   }
@@ -192,7 +194,7 @@ function buildDailyHistory(events, minDate, orderLines) {
     for (let i = 0; i <= day.ops.length; i++) {
       if (i > 0) rows.push(opRow(day, i))
       const seg = day.segs[i]
-      if (seg && (seg.hasDelta || seg.orders.length || seg.notes.length)) rows.push(segRow(day, i))
+      if (seg && (seg.hasDelta || seg.orders.length || seg.loose.length || seg.notes.length)) rows.push(segRow(day, i))
     }
   }
   return rows.reverse()
@@ -228,11 +230,27 @@ function groupOrders(seg) {
     let order = byNo[line.meituan_order_no]
     if (!order) {
       order = byNo[line.meituan_order_no] = { key: line.meituan_order_no, code: line.order_code || '', table: line.table_name || '', time, deduct: 0, ret: 0 }
-      seg.orders.push(order)
+      ;(line.unlinked ? seg.loose : seg.orders).push(order)
     }
     if (time < order.time) order.time = time
     order[field] += qty
   }
+}
+
+// 没关联小程序订单的部分：按桌写明；对不上桌的只写份数
+function restTextOf(seg, rest) {
+  const tables = {}
+  for (const o of seg.loose) {
+    const t = tables[o.table || '未知桌台'] || (tables[o.table || '未知桌台'] = { deduct: 0, ret: 0 })
+    t.deduct += o.deduct
+    t.ret += o.ret
+  }
+  const tableText = Object.keys(tables).map(name => `${name} ${changeTextOf(tables[name].deduct, tables[name].ret)}`).join('；')
+  const restChange = changeTextOf(rest('deduct'), rest('ret'))
+  return [
+    tableText ? `${tableText}，没有关联的小程序订单` : '',
+    restChange ? (tableText ? `另有${restChange}，没查到是哪桌` : `${restChange}，没有关联的小程序订单`) : ''
+  ].filter(Boolean).join('。')
 }
 
 function opRow(day, i) {
@@ -254,15 +272,14 @@ function opRow(day, i) {
 
 function segRow(day, i) {
   const seg = day.segs[i]
-  const sum = field => seg.orders.reduce((total, o) => total + o[field], 0)
+  const sum = field => seg.orders.concat(seg.loose).reduce((total, o) => total + o[field], 0)
   const rest = field => Math.max(0, Number((seg[field] - sum(field)).toFixed(3)))
-  const restChange = changeTextOf(rest('deduct'), rest('ret'))
   // 当天设过总数时标明是哪一段
   let suffix = ''
   if (i > 0) suffix = ` ${clockOf(day.ops[i - 1].event_time, day.date)} 后`
   else if (day.ops.length) suffix = ` ${clockOf(day.ops[0].event_time, day.date)} 前`
   let changeText = changeTextOf(seg.deduct, seg.ret) || '无扣减'
-  if (!seg.hasDelta && seg.orders.length && day.ops.length) {
+  if (!seg.hasDelta && (seg.orders.length || seg.loose.length) && day.ops.length) {
     const tracked = i > 0 ? day.ops[i - 1].event_type === 'op_set' : day.ops[0].stock_before !== null && day.ops[0].stock_before !== undefined
     if (!tracked) changeText = `卖出 ${formatQty(sum('deduct') - sum('ret'))}，还没设总数，不计扣减`
   }
@@ -280,7 +297,7 @@ function segRow(day, i) {
       timeText: clockOf(o.time, day.date),
       qtyText: [o.deduct > 0 ? `点 ${formatQty(o.deduct)}` : '', o.ret > 0 ? `退 ${formatQty(o.ret)}` : ''].filter(Boolean).join('，')
     })),
-    restText: restChange ? `${restChange}，没有关联的小程序订单` : ''
+    restText: restTextOf(seg, rest)
   }
 }
 

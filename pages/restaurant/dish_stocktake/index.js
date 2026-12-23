@@ -309,7 +309,7 @@ Page({
     try {
       const d = await api.getDishHistory(item.dish_code, item.dish_tag || '', 31)
       // 多取一天再截到 30 天：接口按零点截断，最早那个营业日会不完整
-      const days = helper.buildDailyHistory(d && d.events, helper.shiftDate(this.data.today, -30), d && d.order_lines)
+      const days = helper.buildDailyHistory(d && d.events, helper.shiftDate(this.data.today, -30), d && d.order_lines, d && d.unlinked_lines)
       const curText = d && d.tracked ? helper.formatQty(d.current_stock) : '未跟踪'
       this.setData({
         dishHistorySub: `${item.category_name || '未分类'}${item.unit_name ? ' · ' + item.unit_name : ''} · 当前理论 ${curText}`,

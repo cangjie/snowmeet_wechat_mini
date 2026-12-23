@@ -24,7 +24,7 @@
       </view>
     </view>
 
-    <view wx:if="{{lastSyncAt}}" class="sync-tip">美团最近同步：{{lastSyncAt}}</view>
+    <view wx:if="{{lastSyncAt}}" class="sync-tip">美团最近查询：{{lastSyncAt}}</view>
     <view wx:if="{{refreshWarning}}" class="warn-tip">{{refreshWarning}}</view>
 
     <scroll-view wx:if="{{dayStocktakes.length > 0}}" scroll-x class="st-tabs">

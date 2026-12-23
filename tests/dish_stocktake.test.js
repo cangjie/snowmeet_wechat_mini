@@ -113,6 +113,22 @@ test('点单几秒后才设总数、扣减记在设总数之后的，订单也�
   assert.deepEqual(text(helper.buildDailyHistory([delta('2026-12-15 21:00:00', 6, 0, 24, 18), set, delta('2026-12-15 20:15:00', 6, 0, 6, 0)], '', [late])).map(r => r[2]), ['', '', '点 6'])
 })
 
+test('没关联小程序订单的扣减写明桌号，对不上桌的只写份数', () => {
+  const linked = orderLine('A', '2026-12-23 18:00:00', 2)
+  const loose = (no, table, time, qty, ret) => Object.assign(orderLine(no, time, qty, ret), { order_code: '', table_name: table })
+  const run = (deduct, ret, lines, unlinked) => {
+    const [row] = helper.buildDailyHistory([delta('2026-12-23 18:10:00', deduct, ret, 20, 20 - deduct + ret)], '', lines, unlinked)
+    return [row.orders.length, row.restText]
+  }
+  assert.deepEqual(run(1, 0, [], [loose('B', '厅6', '2026-12-23 18:13:46', 1)]), [0, '厅6 扣减 1，没有关联的小程序订单'])
+  assert.deepEqual(run(8, 1, [linked], [
+    loose('B', '厅6', '2026-12-23 18:13:46', 1), loose('B', '厅6', '2026-12-23 18:20:00', 1), loose('C', '卡2', '2026-12-23 19:00:00', 3, '2026-12-23 19:05:00')
+  ]), [1, '厅6 扣减 2；卡2 扣减 3，退库 3，没有关联的小程序订单。另有扣减 1，没查到是哪桌'])
+  assert.deepEqual(run(2, 0, [linked], []), [1, ''])
+  // 采集机连不上或旧后端
+  assert.deepEqual(run(3, 0, [linked], null), [1, '扣减 1，没有关联的小程序订单'])
+})
+
 test('取消设置单独成条；只有盘点的日子；空数据', () => {
   const cancel = helper.buildDailyHistory([{ event_type: 'op_cancel', event_time: '2026-12-13 20:56:00', stock_before: 4, stock_after: null }])
   assert.deepEqual(cancel.map(r => [r.badgeText, r.changeText, r.stockText]), [['取消设置', '不再跟踪库存', '未跟踪']])
