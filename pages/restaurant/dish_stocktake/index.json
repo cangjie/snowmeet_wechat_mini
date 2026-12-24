@@ -1,4 +1,7 @@
 {
   "navigationBarTitleText": "沽清库存盘点",
-  "enablePullDownRefresh": true
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "date-range-picker": "/components/date-range-picker/index"
+  }
 }

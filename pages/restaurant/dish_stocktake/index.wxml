@@ -1,29 +1,17 @@
 <view wx:if="{{staff && staff.title_level >= 100}}" class="page">
   <view class="top-card">
     <view class="date-row">
-      <view class="date-btn" bindtap="onPrevDate">前一天</view>
-      <picker mode="date" value="{{date}}" end="{{today}}" bindchange="onDateChange">
-        <view class="date-center">{{date}}{{isToday ? ' (今天)' : ''}}</view>
-      </picker>
-      <view class="date-btn {{date >= today ? 'disabled' : ''}}" bindtap="onNextDate">后一天</view>
-      <view wx:if="{{!isToday}}" class="today-btn" bindtap="onBackToday">回今天</view>
-      <view class="date-btn" bindtap="onOpenSort">调整排序</view>
+      <text class="date-label">日期</text>
+      <date-range-picker wx:if="{{startDate}}" class="date-picker" startDate="{{startDate}}" endDate="{{endDate}}" bind:change="onDateRangeChange" />
     </view>
 
-    <view class="time-row">
-      <view class="time-info">
-        <text class="time-label">基准时刻：</text>
-        <picker mode="time" value="{{timePickerValue}}" bindchange="onTimeChange">
-          <text class="time-val">{{asOfTimeShort}} ▾</text>
-        </picker>
-        <text wx:if="{{isRealtime}}" class="tag-rt">实时</text>
-      </view>
-      <view class="top-actions">
-        <view wx:if="{{isToday}}" class="act-btn act-refresh" bindtap="onRefreshRealtime">{{refreshing ? '同步中...' : '刷新实时'}}</view>
-        <view class="act-btn act-history" bindtap="onOpenHistory">历史盘点</view>
-      </view>
+    <view class="top-actions">
+      <view wx:if="{{endDate === today}}" class="act-btn act-refresh" bindtap="onRefreshRealtime">{{refreshing ? '同步中...' : '刷新实时'}}</view>
+      <view class="act-btn act-history" bindtap="onOpenHistory">历史盘点</view>
+      <view class="act-btn act-history" bindtap="onOpenSort">调整排序</view>
     </view>
 
+    <view wx:if="{{periodText}}" class="sync-tip">统计时间：{{periodText}}{{isRealtime ? '（到现在）' : ''}}</view>
     <view wx:if="{{lastSyncAt}}" class="sync-tip">美团最近查询：{{lastSyncAt}}</view>
     <view wx:if="{{refreshWarning}}" class="warn-tip">{{refreshWarning}}</view>
 
@@ -47,7 +35,7 @@
     <view class="summary-bar">
       <text>品项 {{summary.totalCount}}</text>
       <text>已设总数 {{summary.trackedCount}}</text>
-      <text>理论合计 {{summary.theoreticalSumText}}</text>
+      <text>结余合计 {{summary.theoreticalSumText}}</text>
       <text>已盘 {{summary.enteredCount}}</text>
       <text class="{{summary.diffCount > 0 ? 'text-warn' : ''}}">差异 {{summary.diffCount}}</text>
     </view>
@@ -56,35 +44,25 @@
   <view wx:if="{{loading}}" class="empty-tip">正在加载库存数据...</view>
   <view wx:elif="{{visibleItems.length === 0}}" class="empty-tip">当前筛选条件下暂无菜品记录</view>
 
-  <view wx:for="{{visibleItems}}" wx:key="key" class="item-card">
-    <view class="item-head" data-key="{{item.key}}" bindtap="onOpenDishHistory">
-      <view class="item-title">
-        <text class="item-name">{{item.dish_name}}</text>
-        <text class="item-cat">{{item.category_name || '未分类'}}{{item.unit_name ? ' · ' + item.unit_name : ''}} <text class="hist-link">变化历史 ›</text></text>
+  <view wx:else class="table-card">
+    <view class="tr tr--head">
+      <text class="td td-name">商品名</text>
+      <text class="td td-num">入库</text>
+      <text class="td td-num">出库</text>
+      <text class="td td-num">退库</text>
+      <text class="td td-num">结余</text>
+      <text class="td td-actual">实际</text>
+    </view>
+    <view wx:for="{{visibleItems}}" wx:key="key" class="tr">
+      <text class="td td-name td-link" data-key="{{item.key}}" bindtap="onOpenDishHistory">{{item.dish_name}}</text>
+      <text class="td td-num">{{item.inText}}</text>
+      <text class="td td-num">{{item.outText}}</text>
+      <text class="td td-num">{{item.retText}}</text>
+      <text class="td td-num td-balance">{{item.theoreticalText}}</text>
+      <view class="td td-actual">
+        <input class="qty-input {{item.diffNum ? 'qty-input--diff' : ''}}" type="number" maxlength="3" value="{{item.actualStr}}" data-key="{{item.key}}" bindinput="onActualInput" />
       </view>
-      <view class="item-theo">
-        <text class="theo-label">理论</text>
-        <text class="theo-num">{{item.theoreticalText}}</text>
-      </view>
     </view>
-
-    <view class="item-formula" data-key="{{item.key}}" bindtap="onOpenDishHistory">
-      <block wx:if="{{item.tracked}}">
-        设 {{item.anchorQtyText}} ({{item.anchorTimeShort}}) − 扣 {{item.deductText}} + 退 {{item.returnText}}
-      </block>
-      <block wx:else>
-        {{item.plan_type ? item.plan_type + ' (' + item.anchorTimeShort + ')' : '未设置按总数沽清'}}
-      </block>
-      <view wx:if="{{item.prevDayText}}" class="item-prev">{{item.prevDayText}}</view>
-    </view>
-
-    <view class="item-input-row">
-      <text class="in-label">实盘：</text>
-      <input class="qty-input" type="digit" placeholder="输入实盘数" value="{{item.actualStr}}" data-key="{{item.key}}" bindinput="onActualInput" />
-      <view wx:if="{{item.tracked}}" class="same-btn" data-key="{{item.key}}" bindtap="onFillSame">同理论</view>
-      <text class="diff-badge {{item.diffClass}}">{{item.diffText}}</text>
-    </view>
-    <input class="note-input" placeholder="单品备注（选填）" value="{{item.note}}" data-key="{{item.key}}" bindinput="onNoteInput" />
   </view>
 
   <view class="bottom-spacer"></view>
@@ -124,27 +102,40 @@
       <scroll-view scroll-y class="modal-body">
         <view wx:if="{{dishHistoryLoading}}" class="empty-tip">正在加载库存变化历史...</view>
         <view wx:elif="{{dishHistoryDays.length === 0}}" class="empty-tip">近30天暂无库存变化记录</view>
+        <view wx:if="{{dishHistoryDays.length}}" class="tr tr--head">
+          <text class="td td-name">日期</text>
+          <text class="td ev-num">入库</text>
+          <text class="td ev-num">出库</text>
+          <text class="td ev-num">退库</text>
+          <text class="td ev-num">结余</text>
+        </view>
         <view wx:for="{{dishHistoryDays}}" wx:for-index="dayIndex" wx:key="key" class="ev-row">
-          <view class="ev-top">
-            <view class="ev-head">
-              <text class="ev-date">{{item.dateText}}</text>
-              <text wx:if="{{item.isOp}}" class="ev-badge {{item.badgeClass}}">{{item.badgeText}}</text>
+          <view class="ev-cells">
+            <view class="td td-name">
+              <view class="ev-head">
+                <text class="ev-date">{{item.dateText}}</text>
+                <text wx:if="{{item.isOp}}" class="ev-badge {{item.badgeClass}}">{{item.badgeText}}</text>
+              </view>
+              <view wx:if="{{item.subText}}" class="ev-sub">{{item.subText}}</view>
+              <view wx:if="{{item.orders.length}}" class="ev-toggle" data-index="{{dayIndex}}" bindtap="onToggleDayOrders">{{item.open ? '收起订单' : '订单 ' + item.orders.length + ' 单'}} {{item.open ? '▴' : '▾'}}</view>
             </view>
-            <text class="ev-stock">{{item.stockText}}</text>
-          </view>
-          <view class="ev-top">
-            <text class="ev-change">{{item.changeText}}</text>
-            <text wx:if="{{item.orders.length}}" class="ev-toggle" data-index="{{dayIndex}}" bindtap="onToggleDayOrders">{{item.open ? '收起订单' : '订单 ' + item.orders.length + ' 单'}} {{item.open ? '▴' : '▾'}}</text>
+            <text class="td ev-num">{{item.inText}}</text>
+            <text class="td ev-num">{{item.outText}}</text>
+            <text class="td ev-num">{{item.retText}}</text>
+            <text class="td ev-num td-balance">{{item.balanceText}}</text>
           </view>
           <view wx:if="{{item.open}}" class="ev-orders">
-            <view wx:for="{{item.orders}}" wx:for-item="order" wx:key="key" class="ev-order" hover-class="ev-order--hover" data-id="{{order.id}}" bindtap="onOpenOrder">
-              <view class="ev-order-main">
-                <text>{{order.timeText}}  {{order.table}}</text>
-                <text class="ev-order-qty">{{order.qtyText}}</text>
+            <view wx:for="{{item.rows}}" wx:for-item="row" wx:key="key" class="ev-order" hover-class="{{row.id ? 'ev-order--hover' : 'none'}}" data-id="{{row.id}}" bindtap="onOpenOrder">
+              <view class="td ev-order-name">
+                <view>{{row.name}}</view>
+                <view wx:if="{{row.code}}" class="ev-order-code">{{row.code}} ›</view>
+                <view wx:else class="ev-order-sub">{{row.sub}}</view>
               </view>
-              <text class="ev-order-code">{{order.code}} ›</text>
+              <text class="td ev-num">0</text>
+              <text class="td ev-num">{{row.outText}}</text>
+              <text class="td ev-num">{{row.retText}}</text>
+              <text class="td ev-num">{{row.balanceText}}</text>
             </view>
-            <view wx:if="{{item.restText}}" class="ev-order-rest">其余{{item.restText}}</view>
           </view>
           <view wx:if="{{!item.orders.length && item.restText}}" class="ev-order-rest">{{item.restText}}</view>
           <view wx:for="{{item.notes}}" wx:for-item="note" wx:key="index" class="ev-note">
@@ -161,15 +152,28 @@
   <view wx:if="{{sortVisible}}" class="sort-overlay">
     <view class="sort-header">
       <text class="sort-title">调整盘点排序</text>
-      <text class="sort-sub">全店通用，所有日期共用此顺序（共 {{sortItems.length}} 项）</text>
+      <text class="sort-sub">全店通用，所有日期共用此顺序（{{sortCategory}} {{sortRows.length}} 项）</text>
       <view class="sort-tabs">
-        <view class="sort-tab {{sortMode === 'drag' ? 'active' : ''}}" data-mode="drag" bindtap="onSwitchSortMode">拖动 / 改序号</view>
+        <view class="sort-tab {{sortMode === 'drag' ? 'active' : ''}}" data-mode="drag" bindtap="onSwitchSortMode">拖动 / 填序号</view>
         <view class="sort-tab {{sortMode === 'pick' ? 'active' : ''}}" data-mode="pick" bindtap="onSwitchSortMode">点选连排</view>
+      </view>
+      <view class="cat-pills sort-cats">
+        <view wx:for="{{catOptions}}" wx:key="value" class="cat-pill {{sortCategory === item.value ? 'active' : ''}}" data-val="{{item.value}}" bindtap="onSelectSortCategory">{{item.label}}</view>
       </view>
     </view>
 
+    <view wx:if="{{sortMode === 'drag'}}" class="sort-pick-bar">
+      <view class="sort-search-box">
+        <input class="sort-search" placeholder="搜索菜品名称/编码" value="{{sortKeyword}}" bindinput="onSortKeywordInput" />
+        <view wx:if="{{sortKeyword}}" class="sort-search-clear" bindtap="onClearSortKeyword">✕</view>
+      </view>
+      <view class="sort-mini-btn {{sortNumCount ? 'sort-mini-btn--primary' : ''}}" bindtap="onApplyNumbers">按序号排序{{sortNumCount ? '（' + sortNumCount + '）' : ''}}</view>
+    </view>
     <view wx:if="{{sortMode === 'pick'}}" class="sort-pick-bar">
-      <input class="sort-search" placeholder="搜索菜品名称/编码" value="{{sortKeyword}}" bindinput="onSortKeywordInput" />
+      <view class="sort-search-box">
+        <input class="sort-search" placeholder="搜索菜品名称/编码" value="{{sortKeyword}}" bindinput="onSortKeywordInput" />
+        <view wx:if="{{sortKeyword}}" class="sort-search-clear" bindtap="onClearSortKeyword">✕</view>
+      </view>
       <text class="sort-pick-count">已选 {{pickedKeys.length}} / {{sortItems.length}}</text>
       <view class="sort-mini-btn" bindtap="onClearPicked">清空</view>
       <view class="sort-mini-btn sort-mini-btn--primary" bindtap="onApplyPicked">应用顺序</view>
@@ -178,18 +182,16 @@
     <scroll-view scroll-y="{{dragIndex === -1}}" class="sort-list">
       <view wx:if="{{sortLoading}}" class="empty-tip">正在加载全店菜品...</view>
       <block wx:elif="{{sortMode === 'drag'}}">
-        <view wx:for="{{sortItems}}" wx:key="key"
+        <view wx:for="{{sortRows}}" wx:key="key" wx:if="{{item.hit}}"
               class="sort-row {{dragIndex === index ? 'sort-row--dragging' : ''}}"
               style="{{dragIndex === index ? 'transform: translateY(' + dragOffset + 'px); z-index: 10;' : ''}}">
-          <view class="sort-idx" data-index="{{index}}" bindtap="onOpenMovePopup">
-            <text>{{index + 1}}</text>
-            <text wx:if="{{item.sort_order == null}}" class="sort-new-dot">新</text>
-          </view>
+          <input class="sort-idx {{item.num ? 'sort-idx--edited' : ''}}" type="number" maxlength="3" value="{{item.num}}" placeholder="{{index + 1}}" placeholder-class="sort-idx-ph" data-key="{{item.key}}" bindinput="onSortNumInput" bindconfirm="onApplyNumbers" />
           <view class="sort-info">
             <text class="sort-name">{{item.dish_name}}</text>
+            <text wx:if="{{item.sort_order == null}}" class="sort-new-dot">新</text>
             <text class="sort-cat">{{item.category_name || '未分类'}}</text>
           </view>
-          <view class="sort-ops">
+          <view wx:if="{{!sortKeyword}}" class="sort-ops">
             <view class="sort-step" data-index="{{index}}" data-dir="-1" bindtap="onStepMove">↑</view>
             <view class="sort-step" data-index="{{index}}" data-dir="1" bindtap="onStepMove">↓</view>
             <view class="sort-handle" data-index="{{index}}"
@@ -216,23 +218,6 @@
     <view class="sort-footer">
       <view class="sort-btn sort-btn--cancel {{sortSaving ? 'disabled' : ''}}" bindtap="onCloseSort">取消</view>
       <view class="sort-btn sort-btn--save {{sortSaving || sortLoading ? 'disabled' : ''}}" bindtap="onSaveSort">{{sortSaving ? '保存中...' : '保存排序'}}</view>
-    </view>
-
-    <!-- 改序号直达弹窗 -->
-    <view wx:if="{{movePopup.show}}" class="modal-mask" bindtap="onCloseMovePopup">
-      <view class="move-card" catchtap="noop">
-        <view class="move-title">移动到第几位（1 ~ {{sortItems.length}}）</view>
-        <view class="move-name">{{movePopup.name}}</view>
-        <input class="move-input" type="number" value="{{movePopup.targetInput}}" bindinput="onMoveInput" focus="{{movePopup.show}}" />
-        <view class="move-quick">
-          <view class="sort-mini-btn" bindtap="onMoveTop">置顶</view>
-          <view class="sort-mini-btn" bindtap="onMoveBottom">置底</view>
-        </view>
-        <view class="sort-footer" style="padding: 16rpx 0 0; border: none;">
-          <view class="sort-btn sort-btn--cancel" bindtap="onCloseMovePopup">取消</view>
-          <view class="sort-btn sort-btn--save" bindtap="onConfirmMove">确定</view>
-        </view>
-      </view>
     </view>
   </view>
 </view>

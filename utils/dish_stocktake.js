@@ -138,11 +138,62 @@ function formatStocktakeNote(ev, bizDate) {
   }
 }
 
-// 列表上的「上一日」扣减；旧后端没有这个数据时不显示
-function prevDayText(prevDate, item) {
-  if (!prevDate || item.prev_deduct_qty === undefined || item.prev_deduct_qty === null) return ''
-  const ret = Number(item.prev_return_qty || 0)
-  return `上一日（${String(prevDate).slice(5)}）扣减 ${formatQty(item.prev_deduct_qty)}${ret > 0 ? `，退库 ${formatQty(ret)}` : ''}`
+// 现在属于哪个营业日：早上 9 点前算前一天
+function currentBizDate(now) {
+  const d = new Date((now || new Date()).getTime() - 9 * 3600 * 1000)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// 旧后端没有按时间段统计时返回空
+function periodText(start, end) {
+  return start && end ? `${String(start).slice(5, 16)} ~ ${String(end).slice(5, 16)}` : ''
+}
+
+// 只留数字（自然数，0 也算），去掉前面多余的 0
+function naturalNumber(value) {
+  return String(value === null || value === undefined ? '' : value).replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+}
+
+// 逐条算入库、出库、退库、结余：总数调高算入库、调低算出库，退菜单独算退库，和盘点表一致；没设总数时的扣减不算；
+// 取消后再设总数，和取消前的库存比
+function stockFlow() {
+  let stock = 0
+  let tracked = false
+  return ev => {
+    let inQty = 0
+    let outQty = 0
+    let retQty = 0
+    if (ev.event_type === 'op_set') {
+      const known = ev.stock_before !== null && ev.stock_before !== undefined
+      const change = Number(ev.set_qty) - (known ? Number(ev.stock_before) : stock)
+      inQty = Math.max(change, 0)
+      outQty = Math.max(-change, 0)
+      stock = Number(ev.set_qty)
+      tracked = true
+    } else if (ev.event_type === 'op_cancel') {
+      if (ev.stock_before !== null && ev.stock_before !== undefined) stock = Number(ev.stock_before)
+      tracked = false
+    } else if (ev.event_type !== 'stocktake') {
+      tracked = ev.stock_after !== null && ev.stock_after !== undefined
+      if (tracked) {
+        retQty = Number(ev.return_qty || 0)
+        outQty = Number(ev.deduct_qty || 0)
+        stock = Number(ev.stock_after)
+      }
+    }
+    return { inQty, outQty, retQty, balance: tracked ? stock : null }
+  }
+}
+
+// 没设总数时几列都显示「--」
+function flowTexts(inQty, outQty, retQty, balance) {
+  const tracked = balance !== null && balance !== undefined
+  return {
+    inText: tracked ? formatQty(inQty || 0) : '--',
+    outText: tracked ? formatQty(outQty || 0) : '--',
+    retText: tracked ? formatQty(retQty || 0) : '--',
+    balanceText: formatQty(balance)
+  }
 }
 
 // 库存变化按营业日汇总，最近的在前。events 是接口返回的明细（最近的在前）；minDate 之前的不要。
@@ -154,23 +205,30 @@ function buildDailyHistory(events, minDate, orderLines, unlinkedLines) {
   const dayOf = date => days[date] || (days[date] = { date, ops: [], segs: {} })
   const segOf = (day, index) => day.segs[index] || (day.segs[index] = { deduct: 0, ret: 0, notes: [], lines: [], orders: [], loose: [] })
 
+  const flowOf = stockFlow()
   for (const ev of (events || []).slice().reverse()) {
     if (!ev || !ev.event_time) continue
+    const flow = flowOf(ev)
     const date = bizDateOf(ev.event_time)
     if (minDate && date < minDate) continue
     const day = dayOf(date)
     if (ev.event_type === 'op_set' || ev.event_type === 'op_cancel') {
-      day.ops.push(ev)
+      day.ops.push(Object.assign({}, ev, flow))
       continue
     }
     const seg = segOf(day, day.ops.length)
     if (ev.event_type === 'stocktake') {
       seg.notes.push(formatStocktakeNote(ev, date))
+      if (seg.balance === undefined) seg.balance = flow.balance
       continue
     }
     seg.hasDelta = true
     seg.deduct += Number(ev.deduct_qty || 0)
     seg.ret += Number(ev.return_qty || 0)
+    seg.inQty = (seg.inQty || 0) + flow.inQty
+    seg.outQty = (seg.outQty || 0) + flow.outQty
+    seg.retQty = (seg.retQty || 0) + flow.retQty
+    seg.balance = flow.balance
     if (seg.before === undefined) seg.before = ev.stock_before === undefined ? null : ev.stock_before
     seg.after = ev.stock_after === undefined ? null : ev.stock_after
   }
@@ -237,14 +295,45 @@ function groupOrders(seg) {
   }
 }
 
-// 没关联小程序订单的部分：按桌写明；对不上桌的只写份数
-function restTextOf(seg, rest) {
+// 没关联小程序订单的点单按桌合计
+function looseTables(seg) {
   const tables = {}
   for (const o of seg.loose) {
     const t = tables[o.table || '未知桌台'] || (tables[o.table || '未知桌台'] = { deduct: 0, ret: 0 })
     t.deduct += o.deduct
     t.ret += o.ret
   }
+  return tables
+}
+
+// 展开后逐单一行，按时间排，没关联小程序订单的也在内，查不到是哪单的合成最后一行「其余」。
+// 结余从这一段开头的库存逐单往下算，最后一行等于这一段的结余；订单加起来比美团扣减还多、对不上时不写
+function detailRowsOf(seg, rest, balance, date) {
+  const rows = seg.orders.concat(seg.loose).sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0)).map(o => ({
+    key: o.key,
+    id: o.id,
+    name: `${clockOf(o.time, date)} ${o.table || (o.id ? '' : '未知桌台')}`.trim(),
+    code: o.code,
+    sub: o.code ? '' : '没有关联的小程序订单',
+    deduct: o.deduct,
+    ret: o.ret
+  }))
+  const sum = field => rows.reduce((total, r) => total + r[field], 0)
+  const matched = sum('deduct') <= (seg.deduct || 0) && sum('ret') <= (seg.ret || 0)
+  if (rest('deduct') > 0 || rest('ret') > 0) {
+    rows.push({ key: 'rest', id: 0, name: '其余', code: '', sub: seg.loose.length ? '没查到是哪桌' : '没有关联的小程序订单', deduct: rest('deduct'), ret: rest('ret') })
+  }
+  const known = matched && balance !== null && balance !== undefined
+  let stock = known ? Number(balance) + seg.deduct - seg.ret : null
+  return rows.map(r => {
+    if (known) stock += r.ret - r.deduct
+    return Object.assign(r, { outText: formatQty(r.deduct), retText: formatQty(r.ret), balanceText: formatQty(stock) })
+  })
+}
+
+// 没有小程序订单可展开时，用一句话写明：按桌写；对不上桌的只写份数
+function restTextOf(seg, rest) {
+  const tables = looseTables(seg)
   const tableText = Object.keys(tables).map(name => `${name} ${changeTextOf(tables[name].deduct, tables[name].ret)}`).join('；')
   const restChange = changeTextOf(rest('deduct'), rest('ret'))
   return [
@@ -256,7 +345,8 @@ function restTextOf(seg, rest) {
 function opRow(day, i) {
   const op = day.ops[i - 1]
   const isSet = op.event_type === 'op_set'
-  return {
+  return Object.assign(flowTexts(op.inQty, op.outQty, op.retQty, op.balance), {
+    subText: [isSet ? '' : '不再跟踪库存', op.operator_name || ''].filter(Boolean).join(' · '),
     key: `${day.date}_op${i}`,
     isOp: true,
     badgeText: isSet ? '设置总数' : '取消设置',
@@ -267,7 +357,7 @@ function opRow(day, i) {
     orders: [],
     notes: [],
     restText: ''
-  }
+  })
 }
 
 function segRow(day, i) {
@@ -279,11 +369,16 @@ function segRow(day, i) {
   if (i > 0) suffix = ` ${clockOf(day.ops[i - 1].event_time, day.date)} 后`
   else if (day.ops.length) suffix = ` ${clockOf(day.ops[0].event_time, day.date)} 前`
   let changeText = changeTextOf(seg.deduct, seg.ret) || '无扣减'
+  let subText = ''
   if (!seg.hasDelta && (seg.orders.length || seg.loose.length) && day.ops.length) {
     const tracked = i > 0 ? day.ops[i - 1].event_type === 'op_set' : day.ops[0].stock_before !== null && day.ops[0].stock_before !== undefined
-    if (!tracked) changeText = `卖出 ${formatQty(sum('deduct') - sum('ret'))}，还没设总数，不计扣减`
+    if (!tracked) changeText = subText = `卖出 ${formatQty(sum('deduct') - sum('ret'))}，还没设总数，不计扣减`
   }
-  return {
+  // 这一段没有扣减记录时，结余取前面那次设总数之后（或后面那次设总数之前）的库存
+  let balance = seg.balance
+  if (balance === undefined && day.ops.length) balance = i > 0 ? day.ops[i - 1].stock_after : day.ops[0].stock_before
+  return Object.assign(flowTexts(seg.inQty, seg.outQty, seg.retQty, balance), {
+    subText,
     key: `${day.date}_${i}`,
     isOp: false,
     dateText: day.date.slice(5) + suffix,
@@ -298,8 +393,41 @@ function segRow(day, i) {
       timeText: clockOf(o.time, day.date),
       qtyText: [o.deduct > 0 ? `点 ${formatQty(o.deduct)}` : '', o.ret > 0 ? `退 ${formatQty(o.ret)}` : ''].filter(Boolean).join('，')
     })),
+    rows: detailRowsOf(seg, rest, balance, day.date),
     restText: restTextOf(seg, rest)
-  }
+  })
 }
 
-module.exports = { formatQty, calcDiff, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, prevDayText }
+// 排序弹层：按分类取出各行；num 是店员填的新序号，没填时显示当前第几位；hit 是符不符合搜索，不符合的只是不显示，仍占位置
+function sortRowsOf(items, category, nums, keyword) {
+  const kw = String(keyword || '').trim().toLowerCase()
+  return (items || [])
+    .filter(it => !category || category === '全部' || it.category_name === category)
+    .map(it => Object.assign({}, it, {
+      num: (nums && nums[it.key]) || '',
+      hit: !kw || (it.dish_name || '').toLowerCase().includes(kw) || (it.dish_code || '').toLowerCase().includes(kw)
+    }))
+}
+
+// 只重排 rows 里的菜，它们仍占原来那些位置，别的分类不动
+function mergeSortRows(items, rows) {
+  const keys = new Set(rows.map(r => r.key))
+  const byKey = {}
+  items.forEach(it => { byKey[it.key] = it })
+  let i = 0
+  return items.map(it => (keys.has(it.key) ? byKey[rows[i++].key] : it))
+}
+
+// 填了序号的菜放到那一位，没填的按原顺序补空位；序号相同的挨着放，超过总数的放最后
+function sortByNumbers(rows) {
+  const numbered = rows.filter(r => Number(r.num) > 0).sort((a, b) => Number(a.num) - Number(b.num))
+  const result = rows.filter(r => !(Number(r.num) > 0))
+  let last = -1
+  for (const r of numbered) {
+    last = Math.min(Math.max(Number(r.num) - 1, last + 1), result.length)
+    result.splice(last, 0, r)
+  }
+  return result
+}
+
+module.exports = { formatQty, calcDiff, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, mergeSortRows, sortByNumbers }

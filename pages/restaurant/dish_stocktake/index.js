@@ -7,19 +7,16 @@ Page({
   data: {
     staff: null,
     today: '',
-    date: '',
-    time: '',
-    timePickerValue: '09:00',
+    startDate: '',
+    endDate: '',
     asOfTime: '',
-    asOfTimeShort: '--',
-    isToday: true,
+    periodText: '',
     isRealtime: true,
-    categories: '饮料,酒水',
+    categories: '全部',
     catOptions: [
-      { label: '饮料+酒水', value: '饮料,酒水' },
+      { label: '全部', value: '全部' },
       { label: '饮料', value: '饮料' },
-      { label: '酒水', value: '酒水' },
-      { label: '全部', value: 'all' }
+      { label: '酒水', value: '酒水' }
     ],
     selectedStocktakeId: '',
     dayStocktakes: [],
@@ -52,12 +49,15 @@ Page({
     dragIndex: -1,
     dragOffset: 0,
     sortSaving: false,
-    movePopup: { show: false, fromIndex: -1, name: '', targetInput: '' }
+    sortCategory: '全部',
+    sortRows: [],
+    sortNums: {},
+    sortNumCount: 0
   },
 
   onLoad() {
-    const today = util.formatDate(new Date())
-    this.setData({ today, date: today })
+    const today = helper.currentBizDate()
+    this.setData({ today, startDate: today, endDate: today })
   },
 
   async onShow() {
@@ -78,22 +78,22 @@ Page({
   },
 
   async loadSnapshot(refresh) {
-    if (this.data.loading) return
+    // 加载中又换了条件时，只认最后一次的结果
+    const seq = this._loadSeq = (this._loadSeq || 0) + 1
     this.setData({ loading: !refresh, refreshing: !!refresh })
     try {
       const d = await api.getSnapshot({
-        date: this.data.date,
-        time: this.data.time || undefined,
+        startDate: this.data.startDate,
+        date: this.data.endDate,
         categories: this.data.categories,
         stocktakeId: this.data.selectedStocktakeId || undefined,
         refresh: refresh ? 'true' : undefined
       })
-      if (!d) return
+      if (!d || seq !== this._loadSeq) return
       const asOf = String(d.as_of_time || '')
-      const shortTime = asOf.length >= 16 ? asOf.slice(5, 16) : asOf
-      const hm = asOf.length >= 16 ? asOf.slice(11, 16) : '09:00'
+      const oneDay = this.data.startDate === this.data.endDate
       const dayStocktakes = (d.day_stocktakes || []).map(s => Object.assign({}, s, {
-        as_of_time_short: String(s.as_of_time || '').slice(11, 16)
+        as_of_time_short: String(s.as_of_time || '').slice(oneDay ? 11 : 5, 16)
       }))
 
       const allItems = (d.items || []).map(it => {
@@ -103,11 +103,9 @@ Page({
         return Object.assign({}, it, {
           key,
           theoreticalText: helper.formatQty(it.theoretical_qty),
-          anchorQtyText: helper.formatQty(it.anchor_qty),
-          anchorTimeShort: it.anchor_time ? String(it.anchor_time).slice(5, 16) : '',
-          deductText: helper.formatQty(it.deduct_qty),
-          returnText: helper.formatQty(it.return_qty),
-          prevDayText: helper.prevDayText(d.prev_date, it),
+          inText: helper.formatQty(it.in_qty),
+          outText: helper.formatQty(it.out_qty),
+          retText: helper.formatQty(it.period_return_qty),
           actualStr,
           actualNum: diff.actualNum,
           diffNum: diff.diffNum,
@@ -119,9 +117,7 @@ Page({
 
       this.setData({
         asOfTime: asOf,
-        asOfTimeShort: shortTime,
-        timePickerValue: hm,
-        isToday: !!d.is_today,
+        periodText: helper.periodText(d.period_start, asOf),
         isRealtime: !!d.is_realtime,
         lastSyncAt: d.last_sync_at || '',
         refreshWarning: d.refresh_warning || '',
@@ -132,9 +128,9 @@ Page({
       })
       this.applyFilter()
     } catch (_) {
-      wx.showToast({ title: '网络异常，请重试', icon: 'none' })
+      if (seq === this._loadSeq) wx.showToast({ title: '网络异常，请重试', icon: 'none' })
     } finally {
-      this.setData({ loading: false, refreshing: false })
+      if (seq === this._loadSeq) this.setData({ loading: false, refreshing: false })
     }
   },
 
@@ -148,41 +144,23 @@ Page({
     this.setData({ visibleItems, summary })
   },
 
-  onPrevDate() {
-    this.setData({ date: helper.shiftDate(this.data.date, -1), time: '', selectedStocktakeId: '' })
-    this.loadSnapshot(false)
-  },
-
-  onNextDate() {
-    if (this.data.date >= this.data.today) return
-    this.setData({ date: helper.shiftDate(this.data.date, 1), time: '', selectedStocktakeId: '' })
-    this.loadSnapshot(false)
-  },
-
-  onBackToday() {
-    this.setData({ date: this.data.today, time: '', selectedStocktakeId: '' })
-    this.loadSnapshot(false)
-  },
-
-  onDateChange(e) {
-    this.setData({ date: e.detail.value, time: '', selectedStocktakeId: '' })
-    this.loadSnapshot(false)
-  },
-
-  onTimeChange(e) {
-    this.setData({ time: e.detail.value + ':00', selectedStocktakeId: '' })
+  onDateRangeChange(e) {
+    // 早上 9 点前还算前一个营业日，选到还没开始的那天时按当前营业日查
+    const today = helper.currentBizDate()
+    const cap = date => (date > today ? today : date)
+    this.setData({ today, startDate: cap(e.detail.startDate), endDate: cap(e.detail.endDate), selectedStocktakeId: '' })
     this.loadSnapshot(false)
   },
 
   onRefreshRealtime() {
     if (this.data.refreshing) return
-    this.setData({ time: '', selectedStocktakeId: '' })
+    this.setData({ selectedStocktakeId: '' })
     this.loadSnapshot(true)
   },
 
   onSelectStocktake(e) {
     const id = e.currentTarget.dataset.id
-    this.setData({ selectedStocktakeId: id || '', time: '' })
+    this.setData({ selectedStocktakeId: id || '' })
     this.loadSnapshot(false)
   },
 
@@ -206,44 +184,21 @@ Page({
     this.applyFilter()
   },
 
-  updateRow(key, patchFn) {
-    const allItems = this.data.allItems.map(it => (it.key === key ? patchFn(Object.assign({}, it)) : it))
-    this.setData({ allItems })
-    this.applyFilter()
-  },
-
+  // 只更新这一行，菜多时逐字输入才不卡；也不重新筛选，免得正在填的行跳走
   onActualInput(e) {
     const key = e.currentTarget.dataset.key
-    const val = e.detail.value
-    this.updateRow(key, it => {
-      const diff = helper.calcDiff(val, it.theoretical_qty)
-      it.actualStr = val
-      it.actualNum = diff.actualNum
-      it.diffNum = diff.diffNum
-      it.diffText = diff.diffText
-      it.diffClass = diff.diffClass
-      return it
-    })
-  },
-
-  onFillSame(e) {
-    const key = e.currentTarget.dataset.key
-    this.updateRow(key, it => {
-      const val = it.theoreticalText === '--' ? '' : it.theoreticalText
-      const diff = helper.calcDiff(val, it.theoretical_qty)
-      it.actualStr = val
-      it.actualNum = diff.actualNum
-      it.diffNum = diff.diffNum
-      it.diffText = diff.diffText
-      it.diffClass = diff.diffClass
-      return it
-    })
-  },
-
-  onNoteInput(e) {
-    const key = e.currentTarget.dataset.key
-    const val = e.detail.value
-    this.updateRow(key, it => { it.note = val; return it })
+    const val = helper.naturalNumber(e.detail.value)
+    const i = this.data.allItems.findIndex(it => it.key === key)
+    if (i < 0) return val
+    const patch = Object.assign({ actualStr: val }, helper.calcDiff(val, this.data.allItems[i].theoretical_qty))
+    const row = Object.assign({}, this.data.allItems[i], patch)
+    const allItems = this.data.allItems.slice()
+    allItems[i] = row
+    const data = { [`allItems[${i}]`]: row, summary: helper.summarizeItems(allItems) }
+    const v = this.data.visibleItems.findIndex(it => it.key === key)
+    if (v >= 0) data[`visibleItems[${v}]`] = row
+    this.setData(data)
+    return val
   },
 
   onRemarkInput(e) {
@@ -253,7 +208,7 @@ Page({
   async onSave() {
     if (this.data.saving) return
     const payload = helper.buildSavePayload({
-      date: this.data.date,
+      date: this.data.endDate,
       asOfTime: this.data.asOfTime,
       categories: this.data.categories,
       remark: this.data.remark,
@@ -282,6 +237,7 @@ Page({
       const start = helper.shiftDate(this.data.today, -30)
       const raw = await api.getHistory(start, this.data.today)
       const list = (Array.isArray(raw) ? raw : []).map(h => Object.assign({}, h, {
+        categories: h.categories === 'all' ? '全部' : h.categories,
         as_of_time_short: String(h.as_of_time || '').slice(11, 16)
       }))
       this.setData({ historyList: list })
@@ -296,7 +252,7 @@ Page({
   onPickHistory(e) {
     const date = e.currentTarget.dataset.date
     const id = e.currentTarget.dataset.id
-    this.setData({ historyVisible: false, date, selectedStocktakeId: id, time: '' })
+    this.setData({ historyVisible: false, startDate: date, endDate: date, selectedStocktakeId: id })
     this.loadSnapshot(false)
   },
 
@@ -308,7 +264,7 @@ Page({
       dishHistoryVisible: true,
       dishHistoryLoading: true,
       dishHistoryTitle: item.dish_name,
-      dishHistorySub: `${item.category_name || '未分类'}${item.unit_name ? ' · ' + item.unit_name : ''} · 当前理论 ${item.theoreticalText}`,
+      dishHistorySub: `${item.category_name || '未分类'}${item.unit_name ? ' · ' + item.unit_name : ''} · 当前结余 ${item.theoreticalText}`,
       dishHistoryDays: []
     })
     try {
@@ -317,7 +273,7 @@ Page({
       const days = helper.buildDailyHistory(d && d.events, helper.shiftDate(this.data.today, -30), d && d.order_lines, d && d.unlinked_lines)
       const curText = d && d.tracked ? helper.formatQty(d.current_stock) : '未跟踪'
       this.setData({
-        dishHistorySub: `${item.category_name || '未分类'}${item.unit_name ? ' · ' + item.unit_name : ''} · 当前理论 ${curText}`,
+        dishHistorySub: `${item.category_name || '未分类'}${item.unit_name ? ' · ' + item.unit_name : ''} · 当前结余 ${curText}`,
         dishHistoryDays: days
       })
     } catch (_) {
@@ -354,6 +310,10 @@ Page({
       sortLoading: true,
       sortMode: 'drag',
       sortItems: [],
+      sortRows: [],
+      sortCategory: '全部',
+      sortNums: {},
+      sortNumCount: 0,
       sortKeyword: '',
       pickedKeys: [],
       pickVisibleItems: [],
@@ -379,6 +339,7 @@ Page({
         sort_order: it.sort_order
       }))
       this.setData({ sortItems, sortLoading: false })
+      this._refreshSortRows()
       this._refreshPickVisible()
     } catch (_) {
       wx.showToast({ title: '加载全店菜品失败，请重试', icon: 'none' })
@@ -397,17 +358,63 @@ Page({
     if (mode === 'pick') this._refreshPickVisible()
   },
 
+  onSelectSortCategory(e) {
+    const val = e.currentTarget.dataset.val
+    if (val === this.data.sortCategory) return
+    // 序号是在当前分类里的第几位，换分类前先按它排好
+    this._applyNumbers()
+    this.setData({ sortCategory: val, dragIndex: -1, dragOffset: 0 })
+    this._refreshSortRows()
+    this._refreshPickVisible()
+  },
+
+  _refreshSortRows() {
+    this.setData({ sortRows: helper.sortRowsOf(this.data.sortItems, this.data.sortCategory, this.data.sortNums, this.data.sortKeyword) })
+  },
+
+  _commitSortRows(rows, extra) {
+    this.setData(Object.assign({ sortRows: rows, sortItems: helper.mergeSortRows(this.data.sortItems, rows) }, extra))
+  },
+
+  onSortNumInput(e) {
+    const key = e.currentTarget.dataset.key
+    const val = helper.naturalNumber(e.detail.value).replace(/^0$/, '')
+    const i = this.data.sortRows.findIndex(r => r.key === key)
+    if (i < 0) return val
+    const sortNums = Object.assign({}, this.data.sortNums, { [key]: val })
+    this.setData({ [`sortRows[${i}].num`]: val, sortNums, sortNumCount: Object.keys(sortNums).filter(k => sortNums[k]).length })
+    return val
+  },
+
+  _applyNumbers() {
+    if (!this.data.sortNumCount) return
+    const rows = helper.sortByNumbers(this.data.sortRows).map(r => Object.assign({}, r, { num: '' }))
+    this._commitSortRows(rows, { sortNums: {}, sortNumCount: 0 })
+  },
+
+  onApplyNumbers() {
+    if (this.data.sortNumCount) this._applyNumbers()
+  },
+
   onSortKeywordInput(e) {
-    this.setData({ sortKeyword: e.detail.value || '' })
+    this._setSortKeyword(e.detail.value || '')
+  },
+
+  onClearSortKeyword() {
+    this._setSortKeyword('')
+  },
+
+  _setSortKeyword(sortKeyword) {
+    this.setData({ sortKeyword, dragIndex: -1, dragOffset: 0 })
+    this._refreshSortRows()
     this._refreshPickVisible()
   },
 
   _refreshPickVisible() {
-    const kw = (this.data.sortKeyword || '').trim().toLowerCase()
     const pickedMap = {}
     ;(this.data.pickedKeys || []).forEach((k, idx) => { pickedMap[k] = idx + 1 })
-    const pickVisibleItems = (this.data.sortItems || [])
-      .filter(it => !kw || (it.dish_name || '').toLowerCase().includes(kw) || (it.dish_code || '').toLowerCase().includes(kw))
+    const pickVisibleItems = helper.sortRowsOf(this.data.sortItems, this.data.sortCategory, null, this.data.sortKeyword)
+      .filter(it => it.hit)
       .map(it => Object.assign({}, it, { pickOrder: pickedMap[it.key] || 0 }))
     this.setData({ pickVisibleItems })
   },
@@ -428,18 +435,26 @@ Page({
     this._refreshPickVisible()
   },
 
+  // 点选的排在最前。都在当前分类里时只在这个分类内排，跨分类点选的排到全店最前
+  _pickedOrder() {
+    const picked = this.data.pickedKeys || []
+    const items = this.data.sortItems
+    const inRows = picked.every(k => this.data.sortRows.some(r => r.key === k))
+    const scope = inRows ? this.data.sortRows : items
+    const byKey = {}
+    scope.forEach(it => { byKey[it.key] = it })
+    const chosen = picked.map(k => byKey[k]).filter(Boolean)
+    return helper.mergeSortRows(items, chosen.concat(scope.filter(it => !picked.includes(it.key))))
+  },
+
   onApplyPicked() {
     const picked = this.data.pickedKeys || []
     if (!picked.length) {
       wx.showToast({ title: '请先点选菜品', icon: 'none' })
       return
     }
-    const byKey = {}
-    ;(this.data.sortItems || []).forEach(it => { byKey[it.key] = it })
-    const pickedSet = new Set(picked)
-    const next = picked.map(k => byKey[k]).filter(Boolean)
-      .concat((this.data.sortItems || []).filter(it => !pickedSet.has(it.key)))
-    this.setData({ sortItems: next, sortMode: 'drag', dragIndex: -1, dragOffset: 0 })
+    this.setData({ sortItems: this._pickedOrder(), pickedKeys: [], sortMode: 'drag', dragIndex: -1, dragOffset: 0 })
+    this._refreshSortRows()
     wx.showToast({ title: '已按点选排好，可继续微调或保存', icon: 'none' })
   },
 
@@ -447,52 +462,13 @@ Page({
     const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
     const index = Number(ds.index)
     const dir = Number(ds.dir)
-    const items = (this.data.sortItems || []).slice()
+    const rows = this.data.sortRows.slice()
     const target = index + dir
-    if (target < 0 || target >= items.length) return
-    const tmp = items[index]
-    items[index] = items[target]
-    items[target] = tmp
-    this.setData({ sortItems: items })
-  },
-
-  onOpenMovePopup(e) {
-    const index = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.index)
-    const item = (this.data.sortItems || [])[index]
-    if (!item) return
-    this.setData({
-      movePopup: { show: true, fromIndex: index, name: item.dish_name, targetInput: String(index + 1) }
-    })
-  },
-
-  onCloseMovePopup() {
-    this.setData({ 'movePopup.show': false })
-  },
-
-  onMoveInput(e) {
-    this.setData({ 'movePopup.targetInput': e.detail.value || '' })
-  },
-
-  onMoveTop() { this._moveToIndex(0) },
-  onMoveBottom() { this._moveToIndex((this.data.sortItems || []).length - 1) },
-
-  onConfirmMove() {
-    const n = parseInt(this.data.movePopup.targetInput, 10)
-    const max = (this.data.sortItems || []).length
-    if (!Number.isInteger(n) || n < 1 || n > max) {
-      wx.showToast({ title: `请输入 1 ~ ${max}`, icon: 'none' })
-      return
-    }
-    this._moveToIndex(n - 1)
-  },
-
-  _moveToIndex(toIdx) {
-    const fromIdx = this.data.movePopup.fromIndex
-    const items = (this.data.sortItems || []).slice()
-    if (fromIdx < 0 || fromIdx >= items.length || toIdx < 0 || toIdx >= items.length) return
-    const [moved] = items.splice(fromIdx, 1)
-    items.splice(toIdx, 0, moved)
-    this.setData({ sortItems: items, 'movePopup.show': false })
+    if (target < 0 || target >= rows.length) return
+    const tmp = rows[index]
+    rows[index] = rows[target]
+    rows[target] = tmp
+    this._commitSortRows(rows)
   },
 
   onDragStart(e) {
@@ -509,7 +485,7 @@ Page({
     if (idx < 0 || !touch) return
     const ROW_H = 48
     let offset = touch.clientY - this._dragStartY
-    const items = (this.data.sortItems || []).slice()
+    const items = this.data.sortRows.slice()
     let cur = idx
     while (offset >= ROW_H / 2 && cur < items.length - 1) {
       const tmp = items[cur]
@@ -528,7 +504,7 @@ Page({
       offset += ROW_H
     }
     if (cur !== idx) {
-      this.setData({ sortItems: items, dragIndex: cur, dragOffset: offset })
+      this._commitSortRows(items, { dragIndex: cur, dragOffset: offset })
     } else {
       this.setData({ dragOffset: offset })
     }
@@ -542,15 +518,9 @@ Page({
 
   async onSaveSort() {
     if (this.data.sortSaving || this.data.sortLoading) return
-    let itemsToSave = (this.data.sortItems || []).slice()
-    if (this.data.sortMode === 'pick' && (this.data.pickedKeys || []).length > 0) {
-      const picked = this.data.pickedKeys
-      const byKey = {}
-      itemsToSave.forEach(it => { byKey[it.key] = it })
-      const pickedSet = new Set(picked)
-      itemsToSave = picked.map(k => byKey[k]).filter(Boolean)
-        .concat(itemsToSave.filter(it => !pickedSet.has(it.key)))
-    }
+    this._applyNumbers()
+    const picking = this.data.sortMode === 'pick' && (this.data.pickedKeys || []).length > 0
+    const itemsToSave = picking ? this._pickedOrder() : this.data.sortItems
     if (!itemsToSave.length) {
       this.setData({ sortVisible: false })
       return
