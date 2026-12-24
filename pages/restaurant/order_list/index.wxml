@@ -90,9 +90,9 @@
         <view class="order-row"><text class="row-label">{{item.isOnAccount && item.onAccountRemaining > 0 ? '消费时间' : '支付时间'}}</text><text class="row-value">{{item.paidTimeStr}}</text></view>
         <view wx:if="{{item.isOnAccount}}" class="order-row"><text class="row-label">挂账确认</text><text class="row-value">{{item.onAccountSummaryText}}</text></view>
         <view wx:if="{{item.isOnAccount && item.onAccountRemaining > 0}}" class="order-row"><text class="row-label">待冲抵</text><text class="row-value row-value--strong">{{item.onAccountRemainingStr}}</text></view>
-        <view class="order-row"><text class="row-label">支付金额</text><text class="row-value">{{item.paidAmountStr}}</text></view>
-        <view class="order-row"><text class="row-label">退款金额</text><text class="row-value">{{item.refundAmountStr}}</text></view>
-        <view class="order-row"><text class="row-label">结余金额</text><text class="row-value row-value--strong">{{item.surplusAmountStr}}</text></view>
+        <view class="order-row" data-id="{{item.id}}" catchtap="openPayments"><text class="row-label">支付金额</text><text class="row-value row-value--link">{{item.paidAmountStr}}</text></view>
+        <view class="order-row" data-id="{{item.id}}" catchtap="openPayments"><text class="row-label">退款金额</text><text class="row-value row-value--link">{{item.refundAmountStr}}</text></view>
+        <view class="order-row" data-id="{{item.id}}" catchtap="openPayments"><text class="row-label">结余金额</text><text class="row-value row-value--strong row-value--link">{{item.surplusAmountStr}}</text></view>
         <view class="order-row"><text class="row-label">收款人</text><text class="row-value">{{item.payeeNameStr}}</text></view>
         <view wx:if="{{item.refundHasPending}}" class="pending-note">退款金额含处理中</view>
         <view wx:if="{{item.meituanLinked}}" class="meituan-wrap">
@@ -117,4 +117,13 @@
     </view>
   </view>
   <view wx:if="{{!querying && total === 0}}" class="empty">暂无餐饮订单</view>
+  <van-popup show="{{paymentPopup.show}}" position="center" round bind:close="closePayments">
+    <view class="pay-modal">
+      <view class="pay-modal-title">支付明细</view>
+      <view class="pay-modal-sub">{{paymentPopup.code}} · 座位 {{paymentPopup.table}}</view>
+      <scroll-view scroll-y class="pay-modal-list"><payment-records pay-rows="{{paymentPopup.rows}}" show-refund-reason /></scroll-view>
+      <view class="pay-modal-sum"><text>支付 {{paymentPopup.paid}}</text><text>退款 {{paymentPopup.refunded}}</text><text class="row-value--strong">结余 {{paymentPopup.surplus}}</text></view>
+      <view class="pay-modal-close" bindtap="closePayments">关闭</view>
+    </view>
+  </van-popup>
 </view>

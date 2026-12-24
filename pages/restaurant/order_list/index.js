@@ -5,7 +5,7 @@ const restaurantOrder = require('../../../utils/restaurant_order.js')
 const emptyDishSummary = () => ({ show: false, loading: false, progress: '', failed: 0, error: false, result: null })
 
 Page({
-  data: { staff: null, orders: [], total: 0, page: 1, pageSize: 50, totalPages: 0, isTest: false, isEntertain: null, hasGift: null, hasVoucher: null, onAccountStatus: null, haveDiscount: null, querying: false, startDate: '', endDate: '', summary: { charge: '暂不可用', discount: '暂不可用', entertain: '暂不可用', earned: '暂不可用', refunded: '暂不可用', balance: '暂不可用', onAccountUnsettled: '¥0.00' }, meituanExpanded: {}, meituanLoading: {}, meituanDetails: {}, meituanErrors: {}, dishSummary: emptyDishSummary() },
+  data: { staff: null, orders: [], total: 0, page: 1, pageSize: 50, totalPages: 0, isTest: false, isEntertain: null, hasGift: null, hasVoucher: null, onAccountStatus: null, haveDiscount: null, querying: false, startDate: '', endDate: '', summary: { charge: '暂不可用', discount: '暂不可用', entertain: '暂不可用', earned: '暂不可用', refunded: '暂不可用', balance: '暂不可用', onAccountUnsettled: '¥0.00' }, meituanExpanded: {}, meituanLoading: {}, meituanDetails: {}, meituanErrors: {}, paymentPopup: { show: false }, dishSummary: emptyDishSummary() },
   onLoad() {
     const today = util.formatDate(new Date())
     this.setData({ startDate: today, endDate: today })
@@ -153,6 +153,13 @@ Page({
       this.setData({ ['meituanLoading.' + id]: false, ['meituanErrors.' + id]: '美团明细加载失败，点击重试' })
     }
   },
+  openPayments(e) {
+    const order = this.data.orders.find(o => o.id === Number(e.currentTarget.dataset.id))
+    if (!order) return
+    this.setData({ paymentPopup: { show: true, code: order.code || '#' + order.id, table: order.tableNoStr, rows: order.paymentTimeline,
+      paid: order.paidAmountStr, refunded: order.refundAmountStr, surplus: order.surplusAmountStr } })
+  },
+  closePayments() { this.setData({ 'paymentPopup.show': false }) },
   gotoDetail(e) {
     const id = Number(e.currentTarget.dataset.id)
     if (Number.isSafeInteger(id) && id > 0) wx.navigateTo({ url: '/pages/restaurant/order_detail/index?id=' + id })

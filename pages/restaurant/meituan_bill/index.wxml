@@ -15,8 +15,16 @@
   <view wx:if="{{!collapsed || fillable}}" class="mb-info">
     <view wx:if="{{!collapsed}}" class="mb-info-left">
       <view class="mb-meta">单号 {{bill.orderNo}}</view>
-      <view class="mb-meta">下单 {{bill.orderTimeStr}}</view>
-      <view wx:if="{{!bill.isUnpaid}}" class="mb-meta">结账 {{bill.checkoutTimeStr}}</view>
+      <view wx:if="{{bill.operations.length}}" class="mb-ops">
+        <view wx:for="{{bill.operations}}" wx:for-item="op" wx:key="idx" class="mb-op">
+          <text class="mb-op-time">{{op.timeStr}}</text>
+          <text class="mb-op-text">{{op.name}}<text wx:if="{{op.detail}}" class="mb-op-detail"> {{op.detail}}</text></text>
+        </view>
+      </view>
+      <block wx:else>
+        <view class="mb-meta">下单 {{bill.orderTimeStr}}</view>
+        <view wx:if="{{!bill.isUnpaid}}" class="mb-meta">结账 {{bill.checkoutTimeStr}}</view>
+      </block>
     </view>
     <view wx:if="{{fillable}}" class="mb-fill" catchtap="fillTap">填入应收 ¥{{bill.receivableInputStr}}</view>
   </view>

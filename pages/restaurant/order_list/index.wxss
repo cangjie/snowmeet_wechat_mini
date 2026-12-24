@@ -57,3 +57,12 @@
 .dish-amount { flex-shrink: 0; min-width: 160rpx; text-align: right; }
 .dish-spec { margin-left: 8rpx; font-size: 22rpx; color: #65738a; }
 .dish-gift { margin-left: 8rpx; padding: 0 8rpx; border-radius: 4rpx; font-size: 21rpx; background: #e6f7ee; color: #137333; }
+
+/* 金额可点，弹出支付明细 */
+.row-value--link { color: #006495; border-bottom: 1rpx dashed #7fb3cd; }
+.pay-modal { width: 690rpx; padding: 32rpx 24rpx 0; box-sizing: border-box; }
+.pay-modal-title { text-align: center; font-size: 32rpx; font-weight: 600; color: #15243b; }
+.pay-modal-sub { margin: 8rpx 0 16rpx; text-align: center; font-size: 24rpx; color: #65738a; word-break: break-all; }
+.pay-modal-list { max-height: 60vh; }
+.pay-modal-sum { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8rpx 24rpx; padding: 16rpx 0; font-size: 24rpx; color: #53627b; }
+.pay-modal-close { display: flex; align-items: center; justify-content: center; height: 92rpx; margin: 0 -24rpx; border-top: 1rpx solid #edf0f5; font-size: 30rpx; color: #006495; }

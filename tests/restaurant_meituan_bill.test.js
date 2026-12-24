@@ -61,3 +61,12 @@ test('分类按凉菜、炒菜、烧烤、酒水、饮料、咖啡、特调饮�
     ['凉菜', '炒菜', '烧烤', '酒水', '饮料', '咖啡', '特调饮品', '主食', '热卤', '未分类'])
   assert.deepEqual(b.dishes.map(d => d.idx), [8, 7, 6, 4, 3, 2, 1, 0, 5, 9])
 })
+
+test('操作日志按后端给的顺序显示；没有日志时退回下单、结账两行', () => {
+  const b = formatMeituanOrder({ orderNo: 'M1', status: 300, orderTime: '2026-12-24 18:24', checkoutTime: '2026-12-24 20:24', operations: [
+    { time: '2026-12-24 18:24:18', name: '顾客下单', detail: '' }, { time: '2026-12-24 20:23:39', name: '微信支付成功', detail: '¥240.00' }] })
+  assert.deepEqual(b.operations.map(o => [o.timeStr, o.name, o.detail]), [['12-24 18:24:18', '顾客下单', ''], ['12-24 20:23:39', '微信支付成功', '¥240.00']])
+  assert.deepEqual(formatMeituanOrder({ orderNo: 'M2' }).operations, [])
+  const wxml = fs.readFileSync(path.join(__dirname, '../pages/restaurant/meituan_bill/index.wxml'), 'utf8')
+  assert.match(wxml, /wx:if="{{bill\.operations\.length}}"[\s\S]*<block wx:else>[\s\S]*bill\.orderTimeStr[\s\S]*bill\.checkoutTimeStr/)
+})

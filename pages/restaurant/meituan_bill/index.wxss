@@ -12,6 +12,10 @@
 .mb-info { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
 .mb-info-left { flex: 1; min-width: 0; }
 .mb-meta { color: #6b5b45; font-size: 22rpx; }
+.mb-op { display: flex; align-items: flex-start; gap: 16rpx; color: #6b5b45; font-size: 22rpx; }
+.mb-op-time { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.mb-op-text { flex: 1; min-width: 0; color: #3c2f1d; word-break: break-all; }
+.mb-op-detail { color: #8c6d46; }
 .mb-fill { display: flex; align-items: center; flex-shrink: 0; height: 72rpx; margin-left: auto; padding: 0 20rpx; border-radius: 12rpx; background: #006495; color: #ffffff; font-size: 26rpx; font-weight: 600; }
 /* 美团应收：店员拿来和美团收银机比对，要一眼看到 */
 .mb-amounts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8rpx 20rpx; margin-top: 8rpx; }

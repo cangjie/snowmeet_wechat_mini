@@ -57,7 +57,7 @@ function display(order) {
     const date = payment.paid_date || payment.create_date ? new Date(payment.paid_date || payment.create_date) : null
     const validDate = date && !Number.isNaN(date.getTime())
     const isProxy = payment.is_proxy_pay === true || payment.is_proxy_pay === 1
-    return { id: payment.id, method: payment.pay_method || '--', dateStr: validDate ? util.formatDate(date) : '--',
+    return { id: payment.id, _time: validDate ? date.getTime() : null, method: payment.pay_method || '--', dateStr: validDate ? util.formatDate(date) : '--',
       timeStr: validDate ? util.formatTimeStr(date) : '--', amountStr: util.showAmount(Number(payment.amount) || 0),
       pay_method: payment.pay_method || '--', paid_dateDateStr: validDate ? util.formatDate(date) : '—',
       paid_dateTimeStr: validDate ? util.formatTimeStr(date) : '', _isProxy: isProxy,
@@ -73,13 +73,18 @@ function display(order) {
       const pending = Number(refund.state) !== 1 && !!(refund.refund_id || '').trim()
       const date = refund.create_date ? new Date(refund.create_date) : null
       const validDate = date && !Number.isNaN(date.getTime())
-      result.refundRecords.push({ id: refund.id, amountStr: util.showAmount(Number(refund.amount) || 0),
+      result.refundRecords.push({ id: refund.id, _time: validDate ? date.getTime() : null, amountStr: util.showAmount(Number(refund.amount) || 0),
         method: payment.pay_method || '--', pay_method: payment.pay_method || '--', dateStr: validDate ? util.formatDate(date) : '--',
         timeStr: validDate ? util.formatTimeStr(date) : '--',
         paid_dateDateStr: validDate ? util.formatDate(date) : '—', paid_dateTimeStr: validDate ? util.formatTimeStr(date) : '',
         statusText: Number(refund.state) === 1 ? '成功' : pending ? '处理中' : '未确认', reason: refund.reason || '', pending })
     }
   }
+  // 付款、退款合在一起按时间从早到晚；没有时间的放最后。两张表的 id 会重，前面加字母区分
+  result.paymentTimeline = [
+    ...result.paymentRecords.map(p => Object.assign({}, p, { id: 'p' + p.id })),
+    ...result.refundRecords.map(r => Object.assign({}, r, { id: 'r' + r.id, _isRefund: true }))
+  ].sort((a, b) => (a._time == null) - (b._time == null) || a._time - b._time)
   result.refundHasPending = result.refundRecords.some(r => r.pending)
   result.refundHasUnconfirmed = result.refundRecords.some(r => r.statusText !== '成功')
   result.hasRefund = refunded > 0 || result.refundHasPending
@@ -254,6 +259,8 @@ function formatMeituanOrder(item) {
     comment: item.comment || '',
     orderTimeStr: item.orderTime || '--',
     checkoutTimeStr: item.checkoutTime || '--',
+    // 操作日志：时间只留 月-日 时:分:秒；旧后端没有这个字段，卡片退回显示下单、结账两行
+    operations: (item.operations || []).map((op, idx) => ({ idx, timeStr: String(op.time || '').slice(5), name: op.name || '', detail: op.detail || '' })),
     currentVersion: item.currentVersion || 1,
     normalDishCount: item.normalDishCount != null ? item.normalDishCount : dishes.filter(d => !d.isReturned).length,
     returnedDishCount: item.returnedDishCount != null ? item.returnedDishCount : dishes.filter(d => d.isReturned).length,
