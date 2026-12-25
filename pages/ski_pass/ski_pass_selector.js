@@ -1,6 +1,7 @@
 // pages/ski_pass/ski_pass_selector.js
 // 雪票首页：按「时长 + 场次」分组，每组写最低价；点进去在详情页选装备和日期。
 // 价格人人可看，订票也对所有人开放（2026-11-06 起；之前只有店员能订）。
+// 富龙、云顶、太舞 2026-12-25 起也对所有人开放；显示哪些雪场由服务端 GetResorts 决定。
 const app = getApp()
 const skipassGroup = require('../../utils/skipass_group.js')
 const tabbar = require('../../utils/tabbar.js')
@@ -104,12 +105,9 @@ Page({
         if (res.statusCode == 200 && Array.isArray(res.data)) {
           // 南山已关店（2026-09-30），小程序里的南山雪票代码已删除；服务端 GetResorts 仍会返回南山，这里剔除。
           resortArr = res.data.filter(function (r) {
-            return r != '南山' && (!['富龙', '云顶', '太舞'].includes(r) || !!app.globalData.staff)
+            return r != '南山'
           })
         }
-        // 与「我的」页的管理员入口使用同一个 staff 状态。云顶、太舞当前仅在员工端测试。
-        if (app.globalData.staff && !resortArr.includes('云顶')) resortArr.push('云顶')
-        if (app.globalData.staff && !resortArr.includes('太舞')) resortArr.push('太舞')
         if (resortArr.length == 0) {
           resortArr = ['万龙']
         }

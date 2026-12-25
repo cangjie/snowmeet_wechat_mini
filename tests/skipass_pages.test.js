@@ -172,74 +172,42 @@ test('首页：点卡片进详情页，带分组键和雪场，保留 memberId�
   cleanup()
 })
 
-test('首页：店员可见云顶和太舞，南山被剔除', async () => {
-  const env = setup({ staff: { id: 28 }, resorts: ['万龙', '南山', '云顶'] })
+test('首页：顾客和店员都能看到服务端返回的全部雪场，南山被剔除', async () => {
+  for (const staff of [undefined, { id: 28 }]) {
+    const env = setup(Object.assign({ resorts: ['万龙', '南山', '富龙', '云顶', '太舞'] }, staff ? { staff } : {}))
+    const page = load(SELECTOR, env)
+    page.onLoad({})
+    await settle()
+    assert.deepEqual(page.data.resortArr, ['万龙', '富龙', '云顶', '太舞'])
+    assert.equal(page.data.showTabs, true)
+    assert.match(env.requests.find(x => x.includes('GetResorts')), /sessionKey=sk%2520x/)
+    page.onChange({ currentTarget: { dataset: { index: 1 } } })
+    assert.equal(page.data.resort, '富龙')
+    assert.ok(env.requests.some(x => x.includes('resort=' + encodeURIComponent('富龙'))))
+    cleanup()
+  }
+})
+
+test('首页：顾客从链接直接进入富龙、云顶、太舞', async () => {
+  for (const resort of ['富龙', '云顶', '太舞']) {
+    const env = setup({ resorts: ['万龙', '南山', '富龙', '云顶', '太舞'] })
+    const page = load(SELECTOR, env)
+    page.onLoad({ resort: encodeURIComponent(resort) })
+    await settle()
+    assert.equal(page.data.resort, resort)
+    assert.ok(env.requests.some(x => x.includes('resort=' + encodeURIComponent(resort))))
+    cleanup()
+  }
+})
+
+test('首页：服务端没有返回的雪场，旧链接回退到万龙', async () => {
+  const env = setup({ resorts: ['万龙', '南山'] })
   const page = load(SELECTOR, env)
-  page.onLoad({ resort: encodeURIComponent('万龙') })
+  page.onLoad({ resort: encodeURIComponent('富龙') })
   await settle()
-  assert.deepEqual(page.data.resortArr, ['万龙', '云顶', '太舞'])
-  assert.equal(page.data.showTabs, true)
-  cleanup()
-})
-
-test('首页：服务端向店员返回富龙时显示标签，顾客的旧链接回退到万龙', async () => {
-  const staff = setup({ staff: { id: 28 }, resorts: ['万龙', '南山', '富龙'] })
-  const staffPage = load(SELECTOR, staff)
-  staffPage.onLoad({})
-  await settle()
-  assert.deepEqual(staffPage.data.resortArr, ['万龙', '富龙', '云顶', '太舞'])
-  assert.match(staff.requests.find(x => x.includes('GetResorts')), /sessionKey=sk%2520x/)
-  staffPage.onChange({ currentTarget: { dataset: { index: 1 } } })
-  assert.equal(staffPage.data.resort, '富龙')
-  assert.equal(staffPage.data.activeTab, 1)
-  assert.ok(staff.requests.some(x => x.includes('resort=' + encodeURIComponent('富龙'))))
-  cleanup()
-
-  // 即使旧服务端误返回富龙，只要「我的」页没有管理员入口，也不能显示。
-  const customer = setup({ resorts: ['万龙', '南山', '富龙'] })
-  const customerPage = load(SELECTOR, customer)
-  customerPage.onLoad({ resort: encodeURIComponent('富龙') })
-  await settle()
-  assert.equal(customerPage.data.resort, '万龙')
-  assert.equal(customerPage.data.showTabs, false)
-  cleanup()
-})
-
-test('首页：仅店员显示云顶，旧链接和错误返回均不能让会员看到', async () => {
-  const staff = setup({ staff: { id: 28 }, resorts: ['万龙', '南山', '富龙'] })
-  const page = load(SELECTOR, staff)
-  page.onLoad({ resort: encodeURIComponent('云顶') })
-  await settle()
-  assert.deepEqual(page.data.resortArr, ['万龙', '富龙', '云顶', '太舞'])
-  assert.equal(page.data.resort, '云顶')
-  assert.ok(staff.requests.some(x => x.includes('resort=' + encodeURIComponent('云顶'))))
-  cleanup()
-  const member = setup({ resorts: ['万龙', '云顶'] })
-  const memberPage = load(SELECTOR, member)
-  memberPage.onLoad({ resort: encodeURIComponent('云顶') })
-  await settle()
-  assert.deepEqual(memberPage.data.resortArr, ['万龙'])
-  assert.equal(memberPage.data.resort, '万龙')
-  assert.ok(!member.requests.some(x => x.includes('resort=' + encodeURIComponent('云顶'))))
-  cleanup()
-})
-
-test('首页：仅店员显示太舞，旧链接和错误返回均不能让会员看到', async () => {
-  const staff = setup({ staff: { id: 28 }, resorts: ['万龙', '南山', '富龙'] })
-  const page = load(SELECTOR, staff)
-  page.onLoad({ resort: encodeURIComponent('太舞') })
-  await settle()
-  assert.deepEqual(page.data.resortArr, ['万龙', '富龙', '云顶', '太舞'])
-  assert.equal(page.data.resort, '太舞')
-  assert.ok(staff.requests.some(x => x.includes('resort=' + encodeURIComponent('太舞'))))
-  cleanup()
-  const member = setup({ resorts: ['万龙', '太舞'] })
-  const memberPage = load(SELECTOR, member)
-  memberPage.onLoad({ resort: encodeURIComponent('太舞') })
-  await settle()
-  assert.deepEqual(memberPage.data.resortArr, ['万龙'])
-  assert.equal(memberPage.data.resort, '万龙')
-  assert.ok(!member.requests.some(x => x.includes('resort=' + encodeURIComponent('太舞'))))
+  assert.deepEqual(page.data.resortArr, ['万龙'])
+  assert.equal(page.data.resort, '万龙')
+  assert.equal(page.data.showTabs, false)
   cleanup()
 })
 

@@ -15,7 +15,8 @@ const COMING_SOON_TEXT = '含雪具暂未上线，请过几天再看'
 const OTHER_KEY = 'other'
 const OTHER_RANK = 9000
 
-// 日场过了 14 点、夜场过了 20 点，当天就不能订了，从明天起。午连夜下午就开始，按日场算
+// 日场过了 14 点、夜场过了 20 点，当天就不能订了，从明天起。午连夜下午就开始，按日场算。
+// 例外：万龙日场全天都能订当天的票，不看时间（2026-12-25 用户定）；万龙夜场、午连夜和其他雪场不变
 const CUTOFF_HOUR = { '夜场': 20 }
 const DEFAULT_CUTOFF_HOUR = 14
 
@@ -101,11 +102,16 @@ function localDateStr(date) {
   return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
 }
 
-// 今天还能不能订：过了截止点就从明天起
-function firstBookableDate(session, now) {
+function isWanlong(product) {
+  const resort = String((product && product.resort) || '').trim()
+  return resort ? resort === '万龙' : /万龙/.test(String((product && product.name) || ''))
+}
+
+// 今天还能不能订：过了截止点就从明天起；allDay = 不看时间，当天一直能订
+function firstBookableDate(session, now, allDay) {
   const cutoff = CUTOFF_HOUR[session] === undefined ? DEFAULT_CUTOFF_HOUR : CUTOFF_HOUR[session]
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  if (now.getHours() >= cutoff) d.setDate(d.getDate() + 1)
+  if (!allDay && now.getHours() >= cutoff) d.setDate(d.getDate() + 1)
   return localDateStr(d)
 }
 
@@ -161,7 +167,7 @@ function buildGroups(products, now) {
   ;(Array.isArray(products) ? products : []).forEach(item => {
     const parsed = parseProductName(item.name)
     if (HIDDEN_GEARS.indexOf(parsed.gear) >= 0) return
-    const prices = bookablePrices(item, firstBookableDate(parsed.session, now))
+    const prices = bookablePrices(item, firstBookableDate(parsed.session, now, parsed.session === '日场' && isWanlong(item)))
     if (!prices.length) return
     const key = groupKey(parsed)
     if (!groups[key]) {

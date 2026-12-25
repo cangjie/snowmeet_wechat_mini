@@ -150,6 +150,19 @@ test('日场 14 点后、夜场 20 点后，当天不可订', () => {
   assert.equal(g.firstBookableDate('日场', new Date(2026, 11, 31, 15, 0)), '2027-01-01')
 })
 
+test('万龙日场全天可订当天；万龙夜场、午连夜和其他雪场仍按截止时间', () => {
+  const rows = [['2026-11-02', 399], ['2026-11-03', 419]]
+  const first = (name, resort, h, m) => g.buildGroups([Object.assign(product(1, name, rows), { resort })], new Date(2026, 10, 2, h, m))[0].products[0].prices[0].date
+  for (const name of ['【万龙】全雪区日场4小时雪票', '【万龙】全雪区日场6小时雪票', '【万龙】全雪区日场1.5天雪票']) {
+    assert.equal(first(name, '万龙', 14, 0), '2026-11-02')
+    assert.equal(first(name, '万龙 ', 23, 59), '2026-11-02')
+    assert.equal(first(name, undefined, 23, 59), '2026-11-02')
+  }
+  assert.equal(first('【万龙】夜场-自带板雪票', '万龙', 20, 0), '2026-11-03')
+  assert.equal(first('【万龙】全雪区下午场+夜场滑雪票', '万龙', 14, 0), '2026-11-03')
+  assert.equal(first('【富龙】平日日场1天自带板雪票', '富龙', 14, 0), '2026-11-03')
+})
+
 test('价格显示：整数不带小数，有小数保留两位', () => {
   assert.equal(g.fmtPrice(399), '399')
   assert.equal(g.fmtPrice(371.07), '371.07')

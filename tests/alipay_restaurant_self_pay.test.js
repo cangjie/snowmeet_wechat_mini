@@ -224,4 +224,8 @@ test('支付宝首页：剔除南山等雪场，万龙按微信上架规则过�
   ]
   const out = page._enrichProducts(rawList, '2026-12-12', new Date('2026-12-11T21:30:00+08:00'))
   assert.deepEqual(Array.from(out.map(x => x.product_id)), [641, 643, 639, 637, 642, 737, 656])
+  // 当天 21:30：日场照样能订，夜场和午连夜已截止
+  const late = page._enrichProducts(rawList, '2026-12-12', new Date(2026, 11, 12, 21, 30))
+  const open = Array.from(late.filter(x => x._dateAvailable !== false).map(x => x.product_id))
+  assert.deepEqual(open, [641, 643, 639, 637, 642])
 })
