@@ -9,6 +9,7 @@
       <view wx:if="{{endDate === today}}" class="act-btn act-refresh" bindtap="onRefreshRealtime">{{refreshing ? '同步中...' : '刷新实时'}}</view>
       <view class="act-btn act-history" bindtap="onOpenHistory">历史盘点</view>
       <view class="act-btn act-history" bindtap="onOpenSort">调整排序</view>
+      <view class="act-btn act-history" bindtap="onOpenShort">设置简称</view>
     </view>
 
     <view wx:if="{{periodText}}" class="sync-tip">统计时间：{{periodText}}{{isRealtime ? '（到现在）' : ''}}</view>
@@ -54,7 +55,7 @@
       <text class="td td-actual">实际</text>
     </view>
     <view wx:for="{{visibleItems}}" wx:key="key" class="tr">
-      <text class="td td-name td-link" data-key="{{item.key}}" bindtap="onOpenDishHistory">{{item.dish_name}}</text>
+      <text class="td td-name td-link" data-key="{{item.key}}" bindtap="onOpenDishHistory">{{item.showName}}</text>
       <text class="td td-num">{{item.inText}}</text>
       <text class="td td-num">{{item.outText}}</text>
       <text class="td td-num">{{item.retText}}</text>
@@ -187,7 +188,7 @@
               style="{{dragIndex === index ? 'transform: translateY(' + dragOffset + 'px); z-index: 10;' : ''}}">
           <input class="sort-idx {{item.num ? 'sort-idx--edited' : ''}}" type="number" maxlength="3" value="{{item.num}}" placeholder="{{index + 1}}" placeholder-class="sort-idx-ph" data-key="{{item.key}}" bindinput="onSortNumInput" bindconfirm="onApplyNumbers" />
           <view class="sort-info">
-            <text class="sort-name">{{item.dish_name}}</text>
+            <text class="sort-name">{{item.showName}}</text>
             <text wx:if="{{item.sort_order == null}}" class="sort-new-dot">新</text>
             <text class="sort-cat">{{item.category_name || '未分类'}}</text>
           </view>
@@ -208,7 +209,7 @@
             {{item.pickOrder > 0 ? item.pickOrder : ''}}
           </view>
           <view class="sort-info">
-            <text class="sort-name">{{item.dish_name}}</text>
+            <text class="sort-name">{{item.showName}}</text>
             <text class="sort-cat">{{item.category_name || '未分类'}}</text>
           </view>
         </view>
@@ -218,6 +219,35 @@
     <view class="sort-footer">
       <view class="sort-btn sort-btn--cancel {{sortSaving ? 'disabled' : ''}}" bindtap="onCloseSort">取消</view>
       <view class="sort-btn sort-btn--save {{sortSaving || sortLoading ? 'disabled' : ''}}" bindtap="onSaveSort">{{sortSaving ? '保存中...' : '保存排序'}}</view>
+    </view>
+  </view>
+
+  <!-- 设置简称全屏弹层 -->
+  <view wx:if="{{shortVisible}}" class="sort-overlay">
+    <view class="sort-header">
+      <text class="sort-title">设置商品简称</text>
+      <text class="sort-sub">全店通用，填了就显示简称，清空就显示全称（{{shortCategory}} {{shortRows.length}} 项）</text>
+      <view class="cat-pills sort-cats">
+        <view wx:for="{{catOptions}}" wx:key="value" class="cat-pill {{shortCategory === item.value ? 'active' : ''}}" data-val="{{item.value}}" bindtap="onSelectShortCategory">{{item.label}}</view>
+      </view>
+    </view>
+    <view class="sort-pick-bar">
+      <view class="sort-search-box">
+        <input class="sort-search" placeholder="搜索菜品名称/简称/编码" value="{{shortKeyword}}" bindinput="onShortKeywordInput" />
+        <view wx:if="{{shortKeyword}}" class="sort-search-clear" bindtap="onClearShortKeyword">✕</view>
+      </view>
+    </view>
+    <scroll-view scroll-y class="sort-list">
+      <view wx:if="{{shortLoading}}" class="empty-tip">正在加载全店菜品...</view>
+      <view wx:elif="{{!shortRows.length}}" class="empty-tip">没有符合条件的菜品</view>
+      <view wx:for="{{shortRows}}" wx:key="key" class="short-row">
+        <text class="short-name">{{item.dish_name}}</text>
+        <input class="short-input" maxlength="20" placeholder="未设简称" value="{{item.edit}}" data-key="{{item.key}}" bindinput="onShortInput" />
+      </view>
+    </scroll-view>
+    <view class="sort-footer">
+      <view class="sort-btn sort-btn--cancel {{shortSaving ? 'disabled' : ''}}" bindtap="onCloseShort">取消</view>
+      <view class="sort-btn sort-btn--save {{shortSaving || shortLoading ? 'disabled' : ''}}" bindtap="onSaveShort">{{shortSaving ? '保存中...' : '保存简称' + (shortEditCount ? '（' + shortEditCount + '）' : '')}}</view>
     </view>
   </view>
 </view>

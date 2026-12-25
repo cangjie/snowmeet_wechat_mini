@@ -114,3 +114,8 @@
 .sort-btn.disabled { opacity: 0.6; }
 .sort-btn--cancel { background: #f3f4f6; color: #374151; }
 .sort-btn--save { background: #006495; color: #fff; font-weight: 600; }
+
+/* 设置简称 */
+.short-row { display: flex; align-items: center; gap: 16rpx; min-height: 96rpx; padding: 10rpx 20rpx; box-sizing: border-box; background: #fff; border-bottom: 1rpx solid #f1f5f9; }
+.short-name { flex: 1; min-width: 0; font-size: 26rpx; color: #111827; word-break: break-all; }
+.short-input { width: 300rpx; height: 64rpx; min-height: 64rpx; flex-shrink: 0; box-sizing: border-box; padding: 0 16rpx; border: 1rpx solid #d9e2ec; border-radius: 8rpx; background: #f8fafc; font-size: 26rpx; }

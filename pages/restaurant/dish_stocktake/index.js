@@ -2,6 +2,9 @@ const app = getApp()
 const util = require('../../../utils/util.js')
 const api = require('./api.js')
 const helper = require('../../../utils/dish_stocktake.js')
+const DEFAULT_CATEGORY = '饮料'
+// 打开已保存的盘点单时按它盘的分类显示，不然按「全部」盘的单会缺酒水
+const stocktakeCategory = s => (s && ['饮料', '酒水'].includes(s.categories) ? s.categories : '全部')
 
 Page({
   data: {
@@ -12,7 +15,7 @@ Page({
     asOfTime: '',
     periodText: '',
     isRealtime: true,
-    categories: '全部',
+    categories: DEFAULT_CATEGORY,
     catOptions: [
       { label: '全部', value: '全部' },
       { label: '饮料', value: '饮料' },
@@ -49,10 +52,18 @@ Page({
     dragIndex: -1,
     dragOffset: 0,
     sortSaving: false,
-    sortCategory: '全部',
+    sortCategory: DEFAULT_CATEGORY,
     sortRows: [],
     sortNums: {},
-    sortNumCount: 0
+    sortNumCount: 0,
+    shortVisible: false,
+    shortLoading: false,
+    shortSaving: false,
+    shortCategory: DEFAULT_CATEGORY,
+    shortKeyword: '',
+    shortItems: [],
+    shortRows: [],
+    shortEditCount: 0
   },
 
   onLoad() {
@@ -102,6 +113,7 @@ Page({
         const diff = helper.calcDiff(actualStr, it.theoretical_qty)
         return Object.assign({}, it, {
           key,
+          showName: helper.showNameOf(it),
           theoreticalText: helper.formatQty(it.theoretical_qty),
           inText: helper.formatQty(it.in_qty),
           outText: helper.formatQty(it.out_qty),
@@ -160,7 +172,9 @@ Page({
 
   onSelectStocktake(e) {
     const id = e.currentTarget.dataset.id
-    this.setData({ selectedStocktakeId: id || '' })
+    const patch = { selectedStocktakeId: id || '' }
+    if (id) patch.categories = stocktakeCategory(this.data.dayStocktakes.find(s => s.id === id))
+    this.setData(patch)
     this.loadSnapshot(false)
   },
 
@@ -252,7 +266,8 @@ Page({
   onPickHistory(e) {
     const date = e.currentTarget.dataset.date
     const id = e.currentTarget.dataset.id
-    this.setData({ historyVisible: false, startDate: date, endDate: date, selectedStocktakeId: id })
+    const categories = stocktakeCategory(this.data.historyList.find(h => h.id === id))
+    this.setData({ historyVisible: false, startDate: date, endDate: date, selectedStocktakeId: id, categories })
     this.loadSnapshot(false)
   },
 
@@ -260,11 +275,13 @@ Page({
     const key = e.currentTarget.dataset.key
     const item = this.data.allItems.find(x => x.key === key)
     if (!item) return
+    // 标题是简称时，全称放在下面一行
+    const dishInfo = [item.short_name && item.dish_name, item.category_name || '未分类', item.unit_name].filter(Boolean).join(' · ')
     this.setData({
       dishHistoryVisible: true,
       dishHistoryLoading: true,
-      dishHistoryTitle: item.dish_name,
-      dishHistorySub: `${item.category_name || '未分类'}${item.unit_name ? ' · ' + item.unit_name : ''} · 当前结余 ${item.theoreticalText}`,
+      dishHistoryTitle: item.showName,
+      dishHistorySub: `${dishInfo} · 当前结余 ${item.theoreticalText}`,
       dishHistoryDays: []
     })
     try {
@@ -273,7 +290,7 @@ Page({
       const days = helper.buildDailyHistory(d && d.events, helper.shiftDate(this.data.today, -30), d && d.order_lines, d && d.unlinked_lines)
       const curText = d && d.tracked ? helper.formatQty(d.current_stock) : '未跟踪'
       this.setData({
-        dishHistorySub: `${item.category_name || '未分类'}${item.unit_name ? ' · ' + item.unit_name : ''} · 当前结余 ${curText}`,
+        dishHistorySub: `${dishInfo} · 当前结余 ${curText}`,
         dishHistoryDays: days
       })
     } catch (_) {
@@ -311,7 +328,7 @@ Page({
       sortMode: 'drag',
       sortItems: [],
       sortRows: [],
-      sortCategory: '全部',
+      sortCategory: DEFAULT_CATEGORY,
       sortNums: {},
       sortNumCount: 0,
       sortKeyword: '',
@@ -335,6 +352,8 @@ Page({
         dish_code: it.dish_code,
         dish_tag: it.dish_tag || '',
         dish_name: it.dish_name,
+        short_name: it.short_name || '',
+        showName: helper.showNameOf(it),
         category_name: it.category_name || '',
         sort_order: it.sort_order
       }))
@@ -344,6 +363,93 @@ Page({
     } catch (_) {
       wx.showToast({ title: '加载全店菜品失败，请重试', icon: 'none' })
       this.setData({ sortVisible: false, sortLoading: false })
+    }
+  },
+
+  // 设置简称：shortItems 里 edit 是输入框的内容，和 short_name 不同才算改过
+  async onOpenShort() {
+    this.setData({ shortVisible: true, shortLoading: true, shortCategory: DEFAULT_CATEGORY, shortKeyword: '', shortItems: [], shortRows: [], shortEditCount: 0 })
+    try {
+      const d = await api.getSnapshot({ date: this.data.today, categories: 'all' })
+      const shortItems = (d.items || []).map(it => ({
+        key: `${it.dish_code}__${it.dish_tag || ''}`,
+        dish_code: it.dish_code,
+        dish_tag: it.dish_tag || '',
+        dish_name: it.dish_name,
+        category_name: it.category_name || '',
+        short_name: it.short_name || '',
+        edit: it.short_name || ''
+      }))
+      this.setData({ shortItems, shortLoading: false })
+      this._refreshShortRows()
+    } catch (_) {
+      wx.showToast({ title: '加载全店菜品失败，请重试', icon: 'none' })
+      this.setData({ shortVisible: false, shortLoading: false })
+    }
+  },
+
+  onCloseShort() {
+    if (!this.data.shortSaving) this.setData({ shortVisible: false })
+  },
+
+  _refreshShortRows() {
+    this.setData({ shortRows: helper.sortRowsOf(this.data.shortItems, this.data.shortCategory, null, this.data.shortKeyword).filter(r => r.hit) })
+  },
+
+  onSelectShortCategory(e) {
+    this.setData({ shortCategory: e.currentTarget.dataset.val })
+    this._refreshShortRows()
+  },
+
+  onShortKeywordInput(e) {
+    this.setData({ shortKeyword: e.detail.value || '' })
+    this._refreshShortRows()
+  },
+
+  onClearShortKeyword() {
+    this.setData({ shortKeyword: '' })
+    this._refreshShortRows()
+  },
+
+  _shortEdits() {
+    return this.data.shortItems.filter(it => it.edit.trim() !== it.short_name)
+  },
+
+  onShortInput(e) {
+    const key = e.currentTarget.dataset.key
+    const edit = e.detail.value || ''
+    const i = this.data.shortItems.findIndex(it => it.key === key)
+    const r = this.data.shortRows.findIndex(it => it.key === key)
+    if (i < 0) return
+    this.setData({ [`shortItems[${i}].edit`]: edit, [`shortRows[${r}].edit`]: edit })
+    this.setData({ shortEditCount: this._shortEdits().length })
+  },
+
+  async onSaveShort() {
+    if (this.data.shortSaving || this.data.shortLoading) return
+    const edits = this._shortEdits()
+    if (!edits.length) {
+      this.setData({ shortVisible: false })
+      return
+    }
+    this.setData({ shortSaving: true })
+    try {
+      await api.saveShortNames({ items: edits.map(it => ({ dish_code: it.dish_code, dish_tag: it.dish_tag, short_name: it.edit.trim() })) })
+      const saved = {}
+      edits.forEach(it => { saved[it.key] = it.edit.trim() })
+      // 只换名字，不重新加载，免得冲掉还没保存的实盘数
+      const allItems = this.data.allItems.map(it => {
+        if (!(it.key in saved)) return it
+        const next = Object.assign({}, it, { short_name: saved[it.key] })
+        return Object.assign(next, { showName: helper.showNameOf(next) })
+      })
+      this.setData({ allItems, shortVisible: false })
+      this.applyFilter()
+      wx.showToast({ title: '简称已保存', icon: 'success' })
+    } catch (_) {
+      // 失败原因 performWebRequest 已经提示，填的内容留着
+    } finally {
+      this.setData({ shortSaving: false })
     }
   },
 

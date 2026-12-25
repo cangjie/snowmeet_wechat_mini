@@ -27,5 +27,8 @@ module.exports = {
   },
   saveSort(payload) {
     return util.performWebRequest(buildUrl('SaveDishStockSort'), payload)
+  },
+  saveShortNames(payload) {
+    return util.performWebRequest(buildUrl('SaveDishShortNames'), payload)
   }
 }

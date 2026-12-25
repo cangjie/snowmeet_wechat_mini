@@ -216,7 +216,7 @@ test('页面默认查当天，换时间段重查；表格数字和实际清点',
   const today = helper.currentBizDate()
   page.onLoad()
   await page.onShow()
-  assert.deepEqual([calls[0].startDate, calls[0].date, calls[0].categories], [today, today, '全部'])
+  assert.deepEqual([calls[0].startDate, calls[0].date, calls[0].categories], [today, today, '饮料'])
   assert.deepEqual(page.data.visibleItems.map(x => [x.dish_name, x.inText, x.outText, x.retText, x.theoreticalText]), [['可乐', '9', '4', '1', '6'], ['面', '--', '--', '--', '--']])
 
   // 先发的请求后返回，不能盖掉新的时间段
@@ -300,9 +300,10 @@ test('调整排序：按分类筛选，填序号后排序，只动这个分类',
   const fill = (code, value) => page.onSortNumInput(Object.assign(tap({ key: code + '__' }), { detail: { value } }))
 
   await page.onOpenSort()
+  assert.deepEqual([page.data.sortCategory, rows(), all()], ['饮料', 'abcd', 'aXbcYd']) // 默认饮料
+  page.onSelectSortCategory(tap({ val: '全部' }))
   assert.equal(rows(), 'aXbcYd')
   page.onSelectSortCategory(tap({ val: '饮料' }))
-  assert.equal(rows(), 'abcd')
   fill('d', '1')
   fill('a', '3')
   assert.equal(rows(), 'abcd') // 填的时候不跳行
@@ -340,6 +341,69 @@ test('调整排序：按分类筛选，填序号后排序，只动这个分类',
   fill('Y', '1')
   await page.onSaveSort()
   assert.deepEqual(saves, ['aYcbXd'])
+})
+
+test('盘点页默认查饮料，打开已保存的盘点单时按那张单的分类查', async () => {
+  const { loadPage, tap } = require('./reception_harness.js')
+  const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
+  const asked = []
+  global.getApp = () => ({ globalData: {} })
+  global.wx = { showToast() {} }
+  const old = require.cache[apiPath]
+  require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
+    getSnapshot: async q => { asked.push(q.categories); return { items: [], day_stocktakes: [{ id: 5, categories: '酒水' }] } },
+    getHistory: async () => [{ id: 6, categories: '全部' }, { id: 7, categories: '饮料' }, { id: 8, categories: '饮料,酒水' }]
+  } }
+  let page
+  try { page = loadPage('pages/restaurant/dish_stocktake/index.js', {}) } finally { if (old) require.cache[apiPath] = old; else delete require.cache[apiPath] }
+  await page.loadSnapshot(false)
+  page.onSelectStocktake(tap({ id: 5 }))
+  page.onSelectStocktake(tap({ id: '' })) // 最新推算：分类不变
+  await page.onOpenHistory()
+  for (const id of [6, 7, 8]) page.onPickHistory(tap({ id, date: '2026-12-24' }))
+  assert.deepEqual(asked, ['饮料', '酒水', '酒水', '全部', '饮料', '全部'])
+})
+
+test('设置简称：有简称显示简称，清空恢复全称，只提交改过的，不冲掉填好的实盘数', async () => {
+  const { loadPage, tap } = require('./reception_harness.js')
+  const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
+  const saves = []
+  const item = (code, name, short, cat = '饮料') => ({ dish_code: code, dish_name: name, short_name: short, category_name: cat, tracked: true, theoretical_qty: 5 })
+  global.getApp = () => ({ globalData: {} })
+  global.wx = { showToast() {} }
+  const old = require.cache[apiPath]
+  let fail = false
+  require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
+    getSnapshot: async () => ({ items: [item('a', '【山姆】奇异果汁', null), item('b', '汤力水', '汤力'), item('c', '朝日啤酒', null, '酒水')] }),
+    saveShortNames: async p => { if (fail) throw 404; saves.push(p.items) }
+  } }
+  let page
+  try { page = loadPage('pages/restaurant/dish_stocktake/index.js', {}) } finally { if (old) require.cache[apiPath] = old; else delete require.cache[apiPath] }
+  const input = (key, value) => Object.assign(tap({ key }), { detail: { value } })
+  const names = () => page.data.visibleItems.map(i => i.showName)
+
+  await page.loadSnapshot(false)
+  assert.deepEqual(names(), ['【山姆】奇异果汁', '汤力', '朝日啤酒'])
+  page.onActualInput(input('a__', '3'))
+  await page.onOpenShort()
+  assert.deepEqual(page.data.shortRows.map(r => r.dish_name), ['【山姆】奇异果汁', '汤力水']) // 默认饮料
+  page.onShortInput(input('a__', ' 奇异果 '))
+  page.onShortInput(input('b__', ''))
+  page.onSelectShortCategory(tap({ val: '酒水' }))
+  page.onShortInput(input('c__', '朝日'))
+  page.onShortInput(input('c__', '')) // 改回原样不算改过
+  page.onSelectShortCategory(tap({ val: '饮料' }))
+  assert.deepEqual([page.data.shortRows.map(r => r.edit), page.data.shortEditCount], [[' 奇异果 ', ''], 2])
+  fail = true
+  await page.onSaveShort()
+  assert.deepEqual([page.data.shortVisible, page.data.shortEditCount, page.data.shortSaving], [true, 2, false])
+  fail = false
+  await page.onSaveShort()
+  assert.deepEqual(saves, [[{ dish_code: 'a', dish_tag: '', short_name: '奇异果' }, { dish_code: 'b', dish_tag: '', short_name: '' }]])
+  assert.deepEqual([page.data.shortVisible, names(), page.data.visibleItems[0].actualStr], [false, ['奇异果', '汤力水', '朝日啤酒'], '3'])
+  // 简称、全称都能搜到；盘点单里存的仍是全称
+  for (const kw of ['奇异果', '山姆']) { page.onKeywordInput({ detail: { value: kw } }); assert.deepEqual(names(), ['奇异果']) }
+  assert.equal(helper.buildSavePayload({ items: page.data.allItems }).lines[0].dish_name, '【山姆】奇异果汁')
 })
 
 test('填序号：重复的挨着放，0 和空的不算，超过总数的放最后', () => {

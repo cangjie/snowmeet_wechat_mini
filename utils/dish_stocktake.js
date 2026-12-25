@@ -19,6 +19,10 @@ function calcDiff(actualStr, theoreticalQty) {
   return { actualNum, diffNum: 0, diffText: '0', diffClass: 'diff-zero' }
 }
 
+// 有简称显示简称，没有显示全称
+const showNameOf = it => it.short_name || it.dish_name || ''
+const matchDish = (it, kw) => [it.dish_name, it.short_name, it.dish_code].some(s => String(s || '').toLowerCase().includes(kw))
+
 function filterItems(items, opts = {}) {
   const kw = String(opts.keyword || '').trim().toLowerCase()
   const onlyTracked = !!opts.onlyTracked
@@ -26,11 +30,7 @@ function filterItems(items, opts = {}) {
   return (items || []).filter(item => {
     if (onlyTracked && !item.tracked) return false
     if (onlyDiff && (item.diffNum === null || item.diffNum === undefined || item.diffNum === 0)) return false
-    if (kw) {
-      const name = String(item.dish_name || '').toLowerCase()
-      const code = String(item.dish_code || '').toLowerCase()
-      if (!name.includes(kw) && !code.includes(kw)) return false
-    }
+    if (kw && !matchDish(item, kw)) return false
     return true
   })
 }
@@ -405,7 +405,7 @@ function sortRowsOf(items, category, nums, keyword) {
     .filter(it => !category || category === '全部' || it.category_name === category)
     .map(it => Object.assign({}, it, {
       num: (nums && nums[it.key]) || '',
-      hit: !kw || (it.dish_name || '').toLowerCase().includes(kw) || (it.dish_code || '').toLowerCase().includes(kw)
+      hit: !kw || matchDish(it, kw)
     }))
 }
 
@@ -430,4 +430,4 @@ function sortByNumbers(rows) {
   return result
 }
 
-module.exports = { formatQty, calcDiff, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, mergeSortRows, sortByNumbers }
+module.exports = { showNameOf, formatQty, calcDiff, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, mergeSortRows, sortByNumbers }
