@@ -18,7 +18,7 @@ const PT_TO_KEY = { '立即租赁': 'now', '先租后取': 'later', '延时租�
 const KEY_TO_PT = { now: '立即租赁', later: '先租后取', delay: '延时租赁', cross: '异店租赁' };
 const { destinations } = require('../../../utils/cross_shop_rent.js');
 
-const { repricePreset, modeForDateChange, catalogPriceFor } = require('../../../utils/rent_date_price.js');
+const { repricePreset, modeForDateChange, catalogPriceFor, isMultiDayShop, isMultiDayPreset } = require('../../../utils/rent_date_price.js');
 const rentBenefit = require('../../../utils/rent_benefit.js');
 const { isUnavailable } = require('../../../utils/rent_product_availability.js');
 const trialApi = require('../../../utils/trial_api.js');
@@ -79,8 +79,10 @@ function effectivePickType(rental, items) {
 }
 
 // 这个租赁的租金按门市价还是预约价：价格预设（第一条）的 scene；不是「预约」的（含历史上的 会员、空值）都按门市显示
-function priceSceneOf(r) {
+// 崇礼旗舰店没有「预约价」选项，换成「连租价」：预设的 rent_type 是「多日」就是选了连租
+function priceSceneOf(r, shop) {
   const p = ((r && r.pricePresets) || [])[0];
+  if (isMultiDayShop(shop)) return isMultiDayPreset(p) ? '连租' : '门市';
   return p && String(p.scene || '').trim() === '预约' ? '预约' : '门市';
 }
 
@@ -400,7 +402,7 @@ Component({
           _rentalEntered: rentalEntry.ok,
           _rentalStatusLabel: rentalEntry.label,
           // 租金按门市价还是预约价（价格预设的 scene）；预约价单选项要这个商品有预约价才可点（价目缓存里查）
-          _priceScene: priceSceneOf(r),
+          _priceScene: priceSceneOf(r, this.properties.shop),
           _reserveAvailable: this._reserveAvailableFromCache(r),
           rentItems: items,
         };
@@ -446,13 +448,22 @@ Component({
       const shop = ((this.properties && this.properties.shop) || '').trim();
       return [shop, scene, owner.type, owner.id].join('|');
     },
+    // 「预约价」（崇礼旗舰店是「连租价」）能不能选
     _reserveAvailableFromCache(r) {
+      const shop = (this.properties && this.properties.shop) || '';
+      if (isMultiDayShop(shop)) {
+        const shopKey = this._sceneCacheKey(r, '门市');
+        const prices = r.priceList && r.priceList.length ? r.priceList : (this._sceneLists || {})[shopKey];
+        const date = splitISODateTime(r.start_date).date || r._startDate || formatDate(new Date());
+        return !!catalogPriceFor(prices, date, new Date(), shop, '连租');
+      }
       const key = this._sceneCacheKey(r, '预约');
       const list = key && this._sceneLists ? this._sceneLists[key] : null;
       return !!(list && list.length);
     },
     // 取某个场景的价目表（带缓存；查到才缓存，失败返回空表、下次再试）。门市价优先用租赁自带的 priceList。
     async _scenePriceList(r, scene) {
+      if (scene === '连租') scene = '门市';   // 连租价是门市价目里的「多日」价
       const owner = this._priceOwner(r);
       if (!owner) return [];
       if (scene === '门市' && r.priceList && r.priceList.length) return r.priceList;
@@ -473,12 +484,15 @@ Component({
     // 购物车里每个商品都把预约价目查一遍（缓存里有的不再查），查完刷新「预约价」是否可点
     async _ensureReserveLists() {
       const rentals = this.data.displayRentals || [];
+      const multiDay = isMultiDayShop(this.properties && this.properties.shop);
+      const scene = multiDay ? '门市' : '预约';
       const pending = rentals.filter(r => {
-        const key = this._sceneCacheKey(r, '预约');
+        if (multiDay && r.priceList && r.priceList.length) return false;
+        const key = this._sceneCacheKey(r, scene);
         return key && !(this._sceneLists && this._sceneLists[key]);
       });
       if (!pending.length) return;
-      await Promise.all(pending.map(r => this._scenePriceList(r, '预约')));
+      await Promise.all(pending.map(r => this._scenePriceList(r, scene)));
       const patch = {};
       (this.data.displayRentals || []).forEach((r, i) => {
         const available = this._reserveAvailableFromCache(r);
@@ -488,11 +502,12 @@ Component({
     },
     onPkgSceneTap(e) {
       const ridx = Number(e.currentTarget.dataset.ridx);
-      const scene = e.currentTarget.dataset.scene === '预约' ? '预约' : '门市';
+      const alt = isMultiDayShop(this.properties && this.properties.shop) ? '连租' : '预约';
+      const scene = e.currentTarget.dataset.scene === alt ? alt : '门市';
       const r = this.data.displayRentals[ridx];
       if (!r) return;
       if (scene === (r._priceScene || '门市')) return;
-      if (scene === '预约' && !r._reserveAvailable) return;   // 没有预约价：单选项是灰的，点了没反应
+      if (scene === alt && !r._reserveAvailable) return;   // 没有预约价（连租价）：单选项是灰的，点了没反应
       this._applyPkgScene(ridx, scene);
     },
     // 切换价目场景：租金/日换成该场景当天的价目价（店员手改过的租金不动，只记下场景）
@@ -502,24 +517,22 @@ Component({
       const key = pkgKey(r, ridx);
       const list = await this._scenePriceList(r, scene);
       const shop = ((this.properties && this.properties.shop) || '').trim();
-      const singleDayList = shop === '崇礼旗舰店' ? await this._scenePriceList(r, '门市') : list;
       const cur = this.data.displayRentals[ridx];
       if (!cur || pkgKey(cur, ridx) !== key || (cur._priceScene || '门市') === scene) return;
       const dateStr = splitISODateTime(cur.start_date).date || cur._startDate || formatDate(new Date());
       const presets = (cur.pricePresets || []).slice();
       const preset0 = presets[0] || null;
       const manual = !!(preset0 && preset0.manual);
-      if (!manual && !catalogPriceFor(list, dateStr, new Date(), shop)) {
-        wx.showToast({ title: scene === '预约' ? '这一天没有预约价' : '这一天没有门市价', icon: 'none' });
+      if (!manual && !catalogPriceFor(list, dateStr, new Date(), shop, scene)) {
+        wx.showToast({ title: `这一天没有${scene}价`, icon: 'none' });
         return;
       }
-      if (!manual && !catalogPriceFor(singleDayList, dateStr, new Date(), shop)) {
-        wx.showToast({ title: '这一天没有门市日场价', icon: 'none' });
-        return;
-      }
+      // 崇礼旗舰店：预设的 scene 都是门市，选没选连租记在 rent_type（多日 / 日场）
+      const picked = isMultiDayShop(shop)
+        ? { scene: '门市', rent_type: scene === '连租' ? '多日' : '日场' } : { scene };
       const next = manual
-        ? Object.assign({}, preset0, { scene })
-        : Object.assign({}, repricePreset(preset0, singleDayList, dateStr, new Date(), shop), { scene });
+        ? Object.assign({}, preset0, picked)
+        : Object.assign({}, repricePreset(preset0, list, dateStr, new Date(), shop, scene), picked);
       if (presets.length) presets[0] = next; else presets.push(next);
       const rate = Number(next.price) || 0;
       this.setData({
@@ -991,12 +1004,13 @@ Component({
       const isServiceCenter = ((this.properties && this.properties.shop) || '').trim() === '万龙服务中心';
       const shop = ((this.properties && this.properties.shop) || '').trim();
       // 租金按预约价的租赁，换日期后按预约价目重算；那天没有预约价就退回门市价（提示一下），不能留着门市价却标预约价
-      let scene = r._priceScene === '预约' ? '预约' : '门市';
+      // 崇礼旗舰店的连租价同理：按新日期的多日价重算，没有就退回门市价
+      let scene = r._priceScene === '预约' || r._priceScene === '连租' ? r._priceScene : '门市';
       let fellBack = false;
-      if (scene === '预约') {
-        priceList = await this._scenePriceList(r, '预约');
-        if (!(preset0 && preset0.manual) && !catalogPriceFor(priceList, dateStr, new Date(), shop)) {
-          wx.showToast({ title: '这一天没有预约价，已改回门市价', icon: 'none' });
+      if (scene !== '门市') {
+        priceList = await this._scenePriceList(r, scene);
+        if (!(preset0 && preset0.manual) && !catalogPriceFor(priceList, dateStr, new Date(), shop, scene)) {
+          wx.showToast({ title: `这一天没有${scene}价，已改回门市价`, icon: 'none' });
           scene = '门市';
           fellBack = true;
           priceList = await this._scenePriceList(r, '门市');
@@ -1012,13 +1026,10 @@ Component({
           console.warn('取价目表失败，只挪日期不改价', err);
         }
       }
-      if (shop === '崇礼旗舰店' && scene === '预约' && !(preset0 && preset0.manual)) {
-        priceList = await this._scenePriceList(r, '门市');
-      }
       const cur = this.data.displayRentals[ridx];
       if (!cur || pkgKey(cur, ridx) !== key || splitISODateTime(cur.start_date).date !== dateStr) return;
       const presets = (cur.pricePresets || []).slice();
-      const next = repricePreset(presets[0] || null, priceList, dateStr, new Date(), shop);
+      const next = repricePreset(presets[0] || null, priceList, dateStr, new Date(), shop, scene);
       if (!next) return;
       if (scene === '预约' || fellBack) next.scene = scene;
       if (presets.length) presets[0] = next; else presets.push(next);
@@ -1590,7 +1601,8 @@ Component({
         rental.priceList = priceList || [];
         // 换了品类：原来按预约价的预设是旧品类的价，作废，下面按新品类的门市价目重新生成（价格场景回到门市价，
         // 新品类有没有预约价由 _ensureReserveLists 重新查）
-        if ((rental.pricePresets || []).some(p => String(p.scene || '').trim() === '预约')) {
+        // 连租价（多日）的预设同样作废
+        if ((rental.pricePresets || []).some(p => String(p.scene || '').trim() === '预约' || isMultiDayPreset(p))) {
           rental.pricePresets = [];
         }
 

@@ -114,18 +114,19 @@
 
               <!-- 第二排：左边是租金下面的「门市价 / 预约价」单选，右边是优惠券/卡（2026-11-15 优惠券/卡右移给单选让位）。
                    租金预设记下选的价目场景，后端据此给每天的日租金记录记 scene；该商品没有预约价时「预约价」灰色不可选。
+                   崇礼旗舰店第二项是「连租价」（门市价目里的多日价），不是预约价（2026-12-25）。
                    单选自己画（不用原生 radio）：切换要重算租金、可能被拒绝，状态完全由数据决定才不会和界面错位。 -->
               <view class="kv-row kv-row--scene">
                 <view class="kv-cell kv-cell--scene">
                   <text class="kv-label">租金价目</text>
                   <view class="scene-radios">
-                    <view class="scene-radio {{pkg._priceScene !== '预约' ? 'scene-radio--on' : ''}}"
+                    <view class="scene-radio {{pkg._priceScene !== '预约' && pkg._priceScene !== '连租' ? 'scene-radio--on' : ''}}"
                           data-ridx="{{ridx}}" data-scene="门市" catchtap="onPkgSceneTap">
                       <view class="scene-radio-dot"></view><text>门市价</text>
                     </view>
-                    <view class="scene-radio {{pkg._priceScene === '预约' ? 'scene-radio--on' : ''}} {{pkg._reserveAvailable ? '' : 'scene-radio--disabled'}}"
-                          data-ridx="{{ridx}}" data-scene="预约" catchtap="onPkgSceneTap">
-                      <view class="scene-radio-dot"></view><text>预约价</text>
+                    <view class="scene-radio {{pkg._priceScene === '预约' || pkg._priceScene === '连租' ? 'scene-radio--on' : ''}} {{pkg._reserveAvailable ? '' : 'scene-radio--disabled'}}"
+                          data-ridx="{{ridx}}" data-scene="{{shop === '崇礼旗舰店' ? '连租' : '预约'}}" catchtap="onPkgSceneTap">
+                      <view class="scene-radio-dot"></view><text>{{shop === '崇礼旗舰店' ? '连租价' : '预约价'}}</text>
                     </view>
                   </view>
                 </view>
@@ -137,7 +138,7 @@
                   </view>
                 </view>
               </view>
-              <view wx:if="{{shop === '崇礼旗舰店'}}" class="coach-hint">单日按门市日场价，续租按多日价</view>
+              <view wx:if="{{shop === '崇礼旗舰店'}}" class="coach-hint">{{pkg._priceScene === '连租' ? '每天按多日价；当天归还按门市日场价收' : '单日按门市日场价，续租按多日价'}}</view>
               <view wx:if="{{pkg.coach_card_id && pkg._coachHint}}" class="coach-hint">{{pkg._coachHint}}</view>
               <view wx:if="{{pkg.benefit_mode == 'manual' || pkg.benefit_mode == 'none'}}" class="coach-hint" data-ridx="{{ridx}}" catchtap="onPkgAutoBenefitTap">恢复自动匹配</view>
 

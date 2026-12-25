@@ -127,7 +127,8 @@ test('价目单选：门市价 / 预约价两个选项，没有预约价时带 d
   const start = WXML.indexOf('kv-cell--scene')
   const block = WXML.slice(start, WXML.indexOf('onPkgCoachCardTap', start))
   assert.match(block, /data-scene="门市"/)
-  assert.match(block, /data-scene="预约"/)
+  assert.match(block, /data-scene="\{\{shop === '崇礼旗舰店' \? '连租' : '预约'\}\}"/)
+  assert.match(block, /shop === '崇礼旗舰店' \? '连租价' : '预约价'/)
   assert.match(block, /门市价/)
   assert.match(block, /预约价/)
   assert.match(block, /scene-radio--on/)
@@ -186,20 +187,68 @@ async function formWithReserve(extra) {
   return f
 }
 
-test('旗舰店选预约价仍显示门市日场价，保留预约选择供续租', async () => {
-  const f = await formWithReserve()
+// 崇礼旗舰店第二个选项是「连租价」：门市价目里的多日价 200/300，预设记 scene=门市、rent_type=多日
+const MULTI = ['平日', '周末'].map((day_type, i) => ({ day_type, rent_type: '多日', scene: '门市', price: i ? 300 : 200 }))
+const tick = () => new Promise(resolve => setImmediate(resolve))
+async function flagshipForm(extra) {
+  const f = loadForm([], { reserveList: [] })
+  f.instance.properties.shop = '崇礼旗舰店'
+  f.instance._refreshRentals([rental(Object.assign({ priceList: SHOP_LIST.concat(MULTI) }, extra))])
+  await tick()
+  return f
+}
+
+test('旗舰店：没有预约价也能选连租价，租金换成多日价并随保存带走；切回门市价恢复日场价', async () => {
+  const f = await flagshipForm()
   try {
-    f.instance.properties.shop = '崇礼旗舰店'
     const date = daysFromToday(2)
-    f.instance.onPkgSceneTap(tapScene('预约'))
-    await new Promise(resolve => setImmediate(resolve))
-    assert.equal(preset0(f.instance).scene, '预约')
-    assert.equal(preset0(f.instance).rent_type, '日场')
-    assert.equal(preset0(f.instance).price, dayPrice(date, 260, 360))
-    assert.equal(syncedPreset(f.syncs).scene, '预约')
+    assert.equal(f.instance.data.displayRentals[0]._reserveAvailable, true)
+    assert.equal(f.queries.some(q => q[3] === '预约'), false, '旗舰店不再查预约价目')
+    f.instance.onPkgSceneTap(tapScene('连租'))
+    await tick()
+    const p = syncedPreset(f.syncs)
+    assert.deepEqual([p.scene, p.rent_type, p.price, p.manual], ['门市', '多日', dayPrice(date, 200, 300), false])
+    assert.equal(f.instance.data.displayRentals[0]._dailyRate, dayPrice(date, 200, 300))
+    // 保存往返后（priceList 被后端清空）选择还在，仍可点
+    f.instance._refreshRentals([rental({ priceList: [], pricePresets: [p] })])
+    assert.equal(f.instance.data.displayRentals[0]._priceScene, '连租')
+    f.instance.data.displayRentals[0].priceList = SHOP_LIST.concat(MULTI)
+    f.instance.onPkgSceneTap(tapScene('门市'))
+    await tick()
+    assert.deepEqual([preset0(f.instance).rent_type, preset0(f.instance).price], ['日场', dayPrice(date, 260, 360)])
+    assert.equal(f.instance.data.displayRentals[0]._priceScene, '门市')
+  } finally { f.restore() }
+})
+
+test('旗舰店：连租价改起租日期按新日期的多日价；手改的价不动', async () => {
+  const f = await flagshipForm()
+  try {
+    f.instance.onPkgSceneTap(tapScene('连租'))
+    await tick()
+    const date = daysFromToday(4)
+    f.instance.data.displayRentals[0].start_date = date + 'T00:00:00'
     await f.instance._repriceForDate(0, date)
-    assert.equal(preset0(f.instance).price, dayPrice(date, 260, 360))
-    assert.equal(preset0(f.instance).scene, '预约')
+    const p = preset0(f.instance)
+    assert.deepEqual([p.scene, p.rent_type, p.price, p.rent_date], ['门市', '多日', dayPrice(date, 200, 300), date])
+    assert.equal(f.instance.data.displayRentals[0]._priceScene, '连租')
+  } finally { f.restore() }
+
+  const date = daysFromToday(2)
+  const m = await flagshipForm({ pricePresets: [{ id: 9, rent_date: date, day_type: '平日', rent_type: '日场', scene: '门市', price: 123, discount: 0, manual: true }] })
+  try {
+    m.instance.onPkgSceneTap(tapScene('连租'))
+    await tick()
+    assert.deepEqual([preset0(m.instance).price, preset0(m.instance).manual, preset0(m.instance).rent_type], [123, true, '多日'])
+  } finally { m.restore() }
+})
+
+test('旗舰店：价目里没有多日价时连租价不可选，不拿日场价冒充', async () => {
+  const f = await flagshipForm({ priceList: SHOP_LIST })
+  try {
+    assert.equal(f.instance.data.displayRentals[0]._reserveAvailable, false)
+    f.instance.onPkgSceneTap(tapScene('连租'))
+    await tick()
+    assert.equal(f.syncs.length, 0)
   } finally { f.restore() }
 })
 

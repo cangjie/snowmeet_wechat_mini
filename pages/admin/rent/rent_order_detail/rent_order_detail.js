@@ -2,6 +2,7 @@
 var app = getApp()
 var util = require('../../../../utils/util.js')
 var data = require('../../../../utils/data.js')
+var rentDatePrice = require('../../../../utils/rent_date_price.js')
 var rentEstimate = require('../../../../utils/rent_estimate.js')
 var rentBenefit = require('../../../../utils/rent_benefit.js')
 var rentDailyGroups = require('../../../../utils/rent_daily_groups.js')
@@ -34,7 +35,7 @@ function sceneClass(scene) {
 // 这个租赁的租金是门市价还是预约价（2026-11-15 用户要求订单详情页显示）：
 // 来源是每天租金明细的 scene（后端按开单时选的价目生成；连租按预约价封顶的那天也记预约）；
 // 历史明细没有这一列时看价格预设，再没有按门市价。门市、预约都有时显示「门市价、预约价」。
-function priceSceneInfo(rental) {
+function priceSceneInfo(rental, multiDay) {
   var rents = (rental.details || []).filter(function (d) {
     return (d.charge_type || '').trim() == '租金' && d.valid == 1
   })
@@ -51,10 +52,21 @@ function priceSceneInfo(rental) {
   }
   return {
     scene: seen[0],
-    str: seen.map(sceneLabel).join('、'),
+    str: seen.map(function (s) { return multiDay && s === '门市' ? '连租价' : sceneLabel(s) }).join('、'),
     hasReserve: seen.indexOf('预约') >= 0,
     cls: sceneClass(seen.indexOf('预约') >= 0 ? '预约' : seen[0]),
   }
+}
+
+// 崇礼旗舰店按「连租价」（门市价目里的多日价）收的租赁（2026-12-25）：价格预设记 rent_type = 多日。
+// 当天归还会恢复成日场价，这时第一天租金和预设的多日价对不上，仍显示门市价。
+function isMultiDayRental(rental, shop) {
+  var p = (rental.pricePresets || [])[0]
+  if (!rentDatePrice.isMultiDayShop(shop) || !rentDatePrice.isMultiDayPreset(p) || p.manual) return false
+  var first = (rental.details || []).filter(function (d) {
+    return (d.charge_type || '').trim() == '租金' && d.valid == 1
+  }).sort(function (a, b) { return new Date(a.rental_date) - new Date(b.rental_date) })[0]
+  return !first || Math.abs((parseFloat(first.amount) || 0) - (parseFloat(p.price) || 0)) < 0.005
 }
 
 // 支付人手机号完整显示；没有号码时显示占位符。
@@ -507,12 +519,13 @@ Page({
           if (detail.valid == 1) row._otValidSum += oamt
         }
       }
+      var multiDay = isMultiDayRental(rental, order.shop)
       for (var fi = 0; fi < feeRows.length; fi++) {
         var r0 = feeRows[fi]
         // 免除天取全部超时费（含 valid=0 原值供恢复/划线）；正常天只取 valid=1
         r0.overtime = r0.waived ? r0._otAllSum : r0._otValidSum
         r0.subtotal = r0.rent + r0.overtime - r0.discount
-        r0.sceneStr = r0.scene ? sceneLabel(r0.scene) : ''
+        r0.sceneStr = !r0.scene ? '' : multiDay && r0.scene === '门市' ? '连租价' : sceneLabel(r0.scene)
         r0.sceneClass = sceneClass(r0.scene)
         r0.rentStr = util.showAmount(r0.rent)
         r0.overtimeStr = util.showAmount(r0.overtime)
@@ -520,7 +533,7 @@ Page({
         r0.subtotalStr = util.showAmount(r0.subtotal)
       }
       rental.feeRows = feeRows
-      var sceneInfo = priceSceneInfo(rental)
+      var sceneInfo = priceSceneInfo(rental, multiDay)
       rental._priceScene = sceneInfo.scene
       rental._priceSceneStr = sceneInfo.str
       rental._priceSceneReserve = sceneInfo.hasReserve

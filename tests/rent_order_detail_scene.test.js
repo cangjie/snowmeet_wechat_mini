@@ -12,12 +12,12 @@ const WXML = fs.readFileSync(path.join(DIR, 'rent_order_detail.wxml'), 'utf8')
 const WXSS = fs.readFileSync(path.join(DIR, 'rent_order_detail.wxss'), 'utf8')
 const FILE = 'pages/admin/rent/rent_order_detail/rent_order_detail.js'
 
-function render(rental) {
+function render(rental, shop) {
   global.getApp = () => ({ globalData: { sessionKey: 'sk%20x', staff: { id: 28, title_level: 300 }, uiProfile: {} }, loginPromiseNew: Promise.resolve() })
   global.wx = { showModal() {}, showToast() {}, showLoading() {}, hideLoading() {} }
   try {
     const page = loadPage(FILE, {})
-    const order = { id: 100, valid: 1, closed: 0, paidAmount: 0, totalGuarantyAmount: 0, availablePayments: [], retails: [],
+    const order = { id: 100, shop, valid: 1, closed: 0, paidAmount: 0, totalGuarantyAmount: 0, availablePayments: [], retails: [],
       rentals: [Object.assign({ id: 5, name: '套餐', entertain: false, rentItems: [], details: [], pricePresets: [], guaranty: 0 }, rental)] }
     return page.renderOrder(order).rentals[0]
   } finally { delete global.getApp; delete global.wx }
@@ -97,4 +97,15 @@ test('标签样式：门市灰、预约蓝、会员金，日期列竖排放得�
   assert.match(WXSS, /\.scene-tag--reserve\s*\{[^}]*background/)
   assert.match(WXSS, /\.scene-tag--member\s*\{[^}]*background/)
   assert.match(WXSS, /\.detail-col-date\s*\{[^}]*flex-direction: column/)
+})
+
+test('崇礼旗舰店按连租价（多日）收的显示连租价；当天归还恢复日场价后显示门市价；其它店不变', () => {
+  const pricePresets = [{ id: 1, scene: '门市', rent_type: '多日', price: 60, rent_date: '2026-12-25' }]
+  const two = { pricePresets, details: [rent('2026-12-25', 60, '门市'), rent('2026-12-26', 60, '门市')] }
+  const r = render(two, '崇礼旗舰店')
+  assert.equal(r._priceSceneStr, '连租价')
+  assert.deepEqual(r.feeRows.map(x => x.sceneStr), ['连租价', '连租价'])
+  assert.equal(render({ pricePresets }, '崇礼旗舰店')._priceSceneStr, '连租价')
+  assert.equal(render({ pricePresets, details: [rent('2026-12-25', 80, '门市')] }, '崇礼旗舰店')._priceSceneStr, '门市价')
+  assert.equal(render(two, '万龙服务中心')._priceSceneStr, '门市价')
 })

@@ -14,10 +14,20 @@ function parseLocalDate(dateStr) {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
 }
 
+// 崇礼旗舰店开单选「门市价 / 连租价」（2026-12-25 用户要求，其它店仍是「门市价 / 预约价」）。
+// 连租价就是门市价目里的「多日」价，不是单独的价目场景：预设记 scene = 门市、rent_type = 多日。
+function isMultiDayShop(shop) {
+  return String(shop || '').trim() === '崇礼旗舰店'
+}
+function isMultiDayPreset(preset) {
+  return !!preset && String(preset.rent_type || '').trim() === '多日'
+}
+
 // 起租日是今天时按钟点分场次，其它日期一律日场
-function rentTypeForDate(dateStr, now, shop) {
+// 崇礼旗舰店：选了「连租价」取多日价，否则一律日场
+function rentTypeForDate(dateStr, now, shop, scene) {
   const current = now || new Date()
-  if (String(shop || '').trim() === '崇礼旗舰店') return '日场'
+  if (isMultiDayShop(shop)) return scene === '连租' ? '多日' : '日场'
   if (dateStr === util.formatDate(current)) {
     if (current.getHours() >= 16) return '夜场'
     if (current.getHours() >= 13) return '下午场'
@@ -31,11 +41,11 @@ function dayTypeForDate(dateStr) {
 }
 
 // 返回新的价格预设；没有预设也没有价目表价格时返回 null（调用方保持原样）
-function repricePreset(preset, priceList, dateStr, now, shop) {
+function repricePreset(preset, priceList, dateStr, now, shop, scene) {
   const date = parseLocalDate(dateStr)
   if (!date) return preset || null
-  const rentType = rentTypeForDate(dateStr, now, shop)
-  const catalog = (priceList && priceList.length) ? util.getRentPrice(priceList, date, rentType) : null
+  const rentType = rentTypeForDate(dateStr, now, shop, scene)
+  const catalog = catalogPriceFor(priceList, dateStr, now, shop, scene)
 
   if (!preset) {
     if (!catalog) return null
@@ -59,10 +69,14 @@ function repricePreset(preset, priceList, dateStr, now, shop) {
 
 // 价目表（某个场景：门市 / 预约 的价目）里，这一天、现在这个钟点的价；没有就返回 null。
 // 租赁开单选「门市价 / 预约价」时用它判断：选中的场景在这一天有没有价（没有就不能切过去）。
-function catalogPriceFor(priceList, dateStr, now, shop) {
+function catalogPriceFor(priceList, dateStr, now, shop, scene) {
   const date = parseLocalDate(dateStr)
   if (!date || !priceList || !priceList.length) return null
-  return util.getRentPrice(priceList, date, rentTypeForDate(dateStr, now, shop)) || null
+  const rentType = rentTypeForDate(dateStr, now, shop, scene)
+  const price = util.getRentPrice(priceList, date, rentType) || null
+  // getRentPrice 查不到场次会退回日场价；连租价没有多日价就是没有，不能拿日场价冒充
+  if (rentType === '多日' && price && (String(price.rent_type).trim() !== '多日' || price.price == null)) return null
+  return price
 }
 
 // 店员改起租日期时，租赁模式怎么跟着变（返回 'delay' / 'now'，不用变返回 null）：
@@ -111,4 +125,4 @@ function defaultRentStart(shop, now) {
   }
 }
 
-module.exports = { parseLocalDate, rentTypeForDate, dayTypeForDate, repricePreset, modeForDateChange, defaultRentStart, catalogPriceFor }
+module.exports = { parseLocalDate, rentTypeForDate, dayTypeForDate, repricePreset, modeForDateChange, defaultRentStart, catalogPriceFor, isMultiDayShop, isMultiDayPreset }
