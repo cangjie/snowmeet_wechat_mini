@@ -10,10 +10,12 @@
       <view class="act-btn act-history" bindtap="onOpenHistory">历史盘点</view>
       <view class="act-btn act-history" bindtap="onOpenSort">调整排序</view>
       <view class="act-btn act-history" bindtap="onOpenShort">设置简称</view>
+      <view class="act-btn act-history" bindtap="onOpenPlaces">存放位置</view>
     </view>
 
     <view wx:if="{{periodText}}" class="sync-tip">统计时间：{{periodText}}{{isRealtime ? '（到现在）' : ''}}</view>
     <view wx:if="{{lastSyncAt}}" class="sync-tip">美团最近查询：{{lastSyncAt}}</view>
+    <view wx:if="{{!canStocktake}}" class="warn-tip">只能盘点当天的库存，以前的日期和盘点单只能查看</view>
     <view wx:if="{{refreshWarning}}" class="warn-tip">{{refreshWarning}}</view>
 
     <scroll-view wx:if="{{dayStocktakes.length > 0}}" scroll-x class="st-tabs">
@@ -36,7 +38,7 @@
     <view class="summary-bar">
       <text>品项 {{summary.totalCount}}</text>
       <text>已设总数 {{summary.trackedCount}}</text>
-      <text>结余合计 {{summary.theoreticalSumText}}</text>
+      <text>结余合计 {{summary.balanceSumText}}</text>
       <text>已盘 {{summary.enteredCount}}</text>
       <text class="{{summary.diffCount > 0 ? 'text-warn' : ''}}">差异 {{summary.diffCount}}</text>
     </view>
@@ -45,23 +47,30 @@
   <view wx:if="{{loading}}" class="empty-tip">正在加载库存数据...</view>
   <view wx:elif="{{visibleItems.length === 0}}" class="empty-tip">当前筛选条件下暂无菜品记录</view>
 
-  <view wx:else class="table-card">
-    <view class="tr tr--head">
+  <view wx:else class="table-card {{places.length > 3 ? 'table-card--wide' : ''}}">
+    <view class="tr tr--head" style="{{places.length > 3 ? 'width:' + (488 + 66 * places.length) + 'rpx' : ''}}">
       <text class="td td-name">商品名</text>
-      <text class="td td-num">入库</text>
-      <text class="td td-num">出库</text>
-      <text class="td td-num">退库</text>
-      <text class="td td-num">结余</text>
-      <text class="td td-actual">实际</text>
+      <view class="td td-num"><view class="th-v">期初</view></view>
+      <view class="td td-num"><view class="th-v">入库</view></view>
+      <view class="td td-num"><view class="th-v">销售</view></view>
+      <view class="td td-num"><view class="th-v">差</view></view>
+      <view wx:for="{{places}}" wx:key="id" class="td td-place"><view class="th-v">{{item.name}}</view></view>
+      <view class="td td-num"><view class="th-v">结余</view></view>
+      <view class="td td-check"><view class="th-v">核对</view></view>
     </view>
-    <view wx:for="{{visibleItems}}" wx:key="key" class="tr">
-      <text class="td td-name td-link" data-key="{{item.key}}" bindtap="onOpenDishHistory">{{item.showName}}</text>
+    <view wx:for="{{visibleItems}}" wx:key="key" class="tr {{item.confirmed ? 'tr--confirmed' : ''}}" style="{{places.length > 3 ? 'width:' + (488 + 66 * places.length) + 'rpx' : ''}}">
+      <view class="td td-name td-link" data-key="{{item.key}}" bindtap="onOpenDishHistory"><view wx:if="{{item.stock_in_qty < 0}}" class="warn-icon"></view>{{item.showName}}</view>
+      <text class="td td-num">{{item.openingText}}</text>
       <text class="td td-num">{{item.inText}}</text>
-      <text class="td td-num">{{item.outText}}</text>
-      <text class="td td-num">{{item.retText}}</text>
+      <text class="td td-num">{{item.saleText}}</text>
+      <text class="td td-num {{item.diffNum ? 'text-warn' : ''}}">{{item.diffText}}</text>
+      <view wx:for="{{item.cells}}" wx:for-item="slot" wx:for-index="placeIndex" wx:key="id" class="td td-place">
+        <view class="place-opening">{{slot.opening}}</view>
+        <input class="qty-input {{canStocktake ? '' : 'qty-input--readonly'}}" type="number" maxlength="3" disabled="{{item.confirmed || !canStocktake}}" value="{{slot.str}}" data-key="{{item.key}}" data-place="{{placeIndex}}" bindinput="onActualInput" />
+      </view>
       <text class="td td-num td-balance">{{item.theoreticalText}}</text>
-      <view class="td td-actual">
-        <input class="qty-input {{item.diffNum ? 'qty-input--diff' : ''}}" type="number" maxlength="3" value="{{item.actualStr}}" data-key="{{item.key}}" bindinput="onActualInput" />
+      <view class="td td-check">
+        <view wx:if="{{item.canConfirm && canStocktake}}" class="check-btn {{item.confirmed ? 'check-btn--undo' : ''}}" data-key="{{item.key}}" bindtap="onToggleConfirm">{{item.confirmed ? '取消' : '无误'}}</view>
       </view>
     </view>
   </view>
@@ -69,7 +78,7 @@
   <view class="bottom-spacer"></view>
   <view class="bottom-bar">
     <input class="remark-input" placeholder="整单盘点备注（选填）" value="{{remark}}" bindinput="onRemarkInput" />
-    <view class="save-btn {{saving ? 'disabled' : ''}}" bindtap="onSave">{{saving ? '保存中...' : '保存盘点 (' + summary.enteredCount + '项)'}}</view>
+    <view class="save-btn {{saving || !canStocktake ? 'disabled' : ''}}" bindtap="onSave">{{saving ? '保存中...' : '保存盘点 (' + summary.enteredCount + '项)'}}</view>
   </view>
 
   <view wx:if="{{historyVisible}}" class="modal-mask" bindtap="onCloseHistory">
@@ -94,8 +103,11 @@
   <view wx:if="{{dishHistoryVisible}}" class="modal-mask" bindtap="onCloseDishHistory">
     <view class="modal-panel" catchtap="noop">
       <view class="modal-head">
-        <view>
-          <text class="modal-title">{{dishHistoryTitle}}</text>
+        <view class="dish-hist-head">
+          <view class="dish-hist-title">
+            <text class="modal-title">{{dishHistoryTitle}}</text>
+            <view class="dish-short-btn" bindtap="onOpenDishShort">设置简称</view>
+          </view>
           <text class="dish-hist-sub">{{dishHistorySub}}</text>
         </view>
         <text class="modal-close" bindtap="onCloseDishHistory">关闭</text>
@@ -144,7 +156,7 @@
             <text class="ev-note-text">{{note.time}} {{note.text}}{{note.subText ? ' · ' + note.subText : ''}}</text>
           </view>
         </view>
-        <view wx:if="{{dishHistoryDays.length}}" class="ev-foot">每天从早上 9 点算到次日 9 点</view>
+        <view wx:if="{{dishHistoryDays.length}}" class="ev-foot">每天从早上 6 点算到次日 6 点</view>
       </scroll-view>
     </view>
   </view>
@@ -223,6 +235,63 @@
   </view>
 
   <!-- 设置简称全屏弹层 -->
+  <view wx:if="{{diffConfirmVisible}}" class="dialog-mask">
+    <view class="dialog-panel">
+      <view class="dialog-title">有 {{diffRows.length}} 个商品的差不为 0</view>
+      <view class="dialog-sub">保存后将生成盘点异常记录</view>
+      <view class="tr diff-head">
+        <text class="td td-name">商品名</text>
+        <text class="td diff-num">结余</text>
+        <text class="td diff-num">实盘</text>
+        <text class="td diff-num">差</text>
+      </view>
+      <scroll-view scroll-y class="diff-list">
+        <view wx:for="{{diffRows}}" wx:key="key" class="tr">
+          <text class="td td-name">{{item.name}}</text>
+          <text class="td diff-num">{{item.balanceText}}</text>
+          <text class="td diff-num">{{item.actualText}}</text>
+          <text class="td diff-num text-warn">{{item.diffText}}</text>
+        </view>
+      </scroll-view>
+      <view class="dialog-actions diff-actions">
+        <view class="sort-btn sort-btn--cancel {{saving ? 'disabled' : ''}}" bindtap="onCloseDiffConfirm">返回修改</view>
+        <view class="sort-btn sort-btn--save {{saving ? 'disabled' : ''}}" bindtap="onConfirmDiffSave">{{saving ? '保存中...' : '确认保存'}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{placeVisible}}" class="dialog-mask" catchtouchmove="noop">
+    <view class="dialog-panel">
+      <view class="dialog-title">存放位置</view>
+      <view class="dialog-sub">每个位置在列表里占一列。没分位置的数量都算在第一个；删掉的位置，数量也转到第一个</view>
+      <view class="place-list">
+        <view wx:for="{{placeRows}}" wx:key="key" class="place-row">
+          <input class="place-input" maxlength="4" placeholder="名称，最多4个字" value="{{item.name}}" data-index="{{index}}" bindinput="onPlaceNameInput" />
+          <text wx:if="{{index === 0}}" class="place-default">默认</text>
+          <view wx:else class="sort-mini-btn" data-index="{{index}}" bindtap="onMovePlaceUp">上移</view>
+          <view class="sort-mini-btn place-del" data-index="{{index}}" bindtap="onRemovePlace">删除</view>
+        </view>
+      </view>
+      <view wx:if="{{placeRows.length < 8}}" class="place-add" bindtap="onAddPlace">+ 增加位置</view>
+      <view class="dialog-actions">
+        <view class="sort-btn sort-btn--cancel {{placeSaving ? 'disabled' : ''}}" bindtap="onClosePlaces">取消</view>
+        <view class="sort-btn sort-btn--save {{placeSaving ? 'disabled' : ''}}" bindtap="onSavePlaces">{{placeSaving ? '保存中...' : '保存'}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{dishShortVisible}}" class="dialog-mask" catchtouchmove="noop">
+    <view class="dialog-panel">
+      <view class="dialog-title">设置简称</view>
+      <view class="dialog-sub">{{dishShortName}}</view>
+      <input class="dialog-input" maxlength="20" focus placeholder="清空就显示全称" value="{{dishShortEdit}}" bindinput="onDishShortInput" />
+      <view class="dialog-actions">
+        <view class="sort-btn sort-btn--cancel {{shortSaving ? 'disabled' : ''}}" bindtap="onCloseDishShort">取消</view>
+        <view class="sort-btn sort-btn--save {{shortSaving ? 'disabled' : ''}}" bindtap="onSaveDishShort">{{shortSaving ? '保存中...' : '保存'}}</view>
+      </view>
+    </view>
+  </view>
+
   <view wx:if="{{shortVisible}}" class="sort-overlay">
     <view class="sort-header">
       <text class="sort-title">设置商品简称</text>

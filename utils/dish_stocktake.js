@@ -5,18 +5,27 @@ function formatQty(v) {
   return String(Number(n.toFixed(3)))
 }
 
-function calcDiff(actualStr, theoreticalQty) {
-  const raw = actualStr === null || actualStr === undefined ? '' : String(actualStr).trim()
-  if (raw === '') return { actualNum: null, diffNum: null, diffText: '未盘', diffClass: 'diff-empty' }
-  const actualNum = Number(raw)
-  if (!Number.isFinite(actualNum)) return { actualNum: null, diffNum: null, diffText: '格式错', diffClass: 'diff-loss' }
-  if (theoreticalQty === null || theoreticalQty === undefined) {
-    return { actualNum, diffNum: null, diffText: '无理论', diffClass: 'diff-empty' }
-  }
-  const diffNum = Number((actualNum - Number(theoreticalQty)).toFixed(3))
-  if (diffNum > 0) return { actualNum, diffNum, diffText: '+' + formatQty(diffNum), diffClass: 'diff-gain' }
-  if (diffNum < 0) return { actualNum, diffNum, diffText: formatQty(diffNum), diffClass: 'diff-loss' }
-  return { actualNum, diffNum: 0, diffText: '0', diffClass: 'diff-zero' }
+const known = v => v !== null && v !== undefined
+
+// 每个存放位置一格，和后端返回的 places 一一对应：opening 是期初在这里的数，str 是盘点填的数
+function placeCells(it, places) {
+  return (places || []).map((p, i) => ({
+    id: p.id,
+    opening: it.opening_place_qtys ? formatQty(it.opening_place_qtys[i]) : '--',
+    str: it.saved_place_qtys ? formatQty(it.saved_place_qtys[i]) : ''
+  }))
+}
+
+// 差 = 结余 − 各位置盘点数之和，少了是正数、多了是负数。填了任何一格就算盘了，空着的格按 0 算；
+// 一格都没填时显示期内已保存盘点的差（adjust_qty 是盈亏，符号相反）。没有结余的不算差
+function countRow(it) {
+  const entered = it.cells.some(c => c.str)
+  const actualNum = entered ? Number(it.cells.reduce((sum, c) => sum + Number(c.str || 0), 0).toFixed(3)) : null
+  const diffNum = !known(it.theoretical_qty) ? null
+    : Number((entered ? Number(it.theoretical_qty) - actualNum : 0 - Number(it.adjust_qty || 0)).toFixed(3))
+  // 这段时间没卖过的可以直接点确认
+  const canConfirm = it.sale_qty === 0 && diffNum !== null && !!it.place_qtys
+  return { actualNum, diffNum, diffText: formatQty(diffNum), canConfirm }
 }
 
 // 有简称显示简称，没有显示全称
@@ -38,24 +47,20 @@ function filterItems(items, opts = {}) {
 function summarizeItems(items) {
   let totalCount = 0
   let trackedCount = 0
-  let theoreticalSum = 0
+  let balanceSum = 0
   let enteredCount = 0
   let diffCount = 0
   for (const it of items || []) {
     totalCount++
-    if (it.tracked && it.theoretical_qty !== null && it.theoretical_qty !== undefined) {
-      trackedCount++
-      theoreticalSum += Number(it.theoretical_qty)
-    }
-    if (it.actualNum !== null && it.actualNum !== undefined) {
-      enteredCount++
-      if (it.diffNum !== null && it.diffNum !== undefined && it.diffNum !== 0) diffCount++
-    }
+    if (it.tracked) trackedCount++
+    balanceSum += Number(it.theoretical_qty || 0)
+    if (known(it.actualNum)) enteredCount++
+    if (it.diffNum) diffCount++
   }
   return {
     totalCount,
     trackedCount,
-    theoreticalSumText: formatQty(theoreticalSum),
+    balanceSumText: formatQty(balanceSum),
     enteredCount,
     diffCount
   }
@@ -77,6 +82,8 @@ function buildSavePayload({ date, asOfTime, categories, remark, items }) {
       return_qty: Number(it.return_qty || 0),
       theoretical_qty: it.theoretical_qty === undefined ? null : it.theoretical_qty,
       actual_qty: it.actualNum,
+      // 各位置的理论值写盘点异常记录用
+      places: (it.cells || []).map((c, i) => ({ place_id: c.id, qty: Number(c.str || 0), theoretical_qty: it.place_qtys ? it.place_qtys[i] : null })),
       note: (it.note || '').trim() || null
     })
   }
@@ -85,7 +92,9 @@ function buildSavePayload({ date, asOfTime, categories, remark, items }) {
     as_of_time: asOfTime,
     categories: categories || '饮料,酒水',
     remark: (remark || '').trim() || null,
-    lines
+    lines,
+    // 打开的盘点单里盘过、现在清空了的
+    cleared: (items || []).filter(it => it.saved_place_qtys && !known(it.actualNum)).map(it => ({ dish_code: it.dish_code, dish_tag: it.dish_tag || '' }))
   }
 }
 
@@ -99,11 +108,11 @@ function shiftDate(dateStr, deltaDays) {
   return `${y}-${m}-${d}`
 }
 
-// 营业日从早上 9 点算到次日 9 点（和美团沽清日报一致），半夜卖的算前一天
+// 营业日从早上 6 点算到次日 6 点（和后端 BizStartHour 一致），半夜卖的算前一天
 function bizDateOf(dateTime) {
   const s = String(dateTime || '')
   const date = s.slice(0, 10)
-  return s.slice(11, 13) < '09' ? shiftDate(date, -1) : date
+  return s.slice(11, 13) < '06' ? shiftDate(date, -1) : date
 }
 
 function clockOf(dateTime, bizDate) {
@@ -124,7 +133,9 @@ function changeTextOf(deduct, ret) {
   return parts.join('，')
 }
 
-// 盘点只记录差异、不改理论库存，列在当天那条下面
+// 旧后端的盘点不改结余（没有 stock_after），列在当天那条下面；新后端盘点后从实盘数接着算，单独成条
+const isCount = ev => ev.event_type === 'stocktake' && ev.stock_after !== undefined
+
 function formatStocktakeNote(ev, bizDate) {
   const diff = ev.diff_qty !== null && ev.diff_qty !== undefined
     ? (Number(ev.diff_qty) > 0 ? '+' : '') + formatQty(ev.diff_qty)
@@ -138,9 +149,9 @@ function formatStocktakeNote(ev, bizDate) {
   }
 }
 
-// 现在属于哪个营业日：早上 9 点前算前一天
+// 现在属于哪个营业日：早上 6 点前算前一天
 function currentBizDate(now) {
-  const d = new Date((now || new Date()).getTime() - 9 * 3600 * 1000)
+  const d = new Date((now || new Date()).getTime() - 6 * 3600 * 1000)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
@@ -173,6 +184,9 @@ function stockFlow() {
     } else if (ev.event_type === 'op_cancel') {
       if (ev.stock_before !== null && ev.stock_before !== undefined) stock = Number(ev.stock_before)
       tracked = false
+    } else if (isCount(ev)) {
+      stock = Number(ev.stock_after)
+      tracked = true
     } else if (ev.event_type !== 'stocktake') {
       tracked = ev.stock_after !== null && ev.stock_after !== undefined
       if (tracked) {
@@ -212,7 +226,7 @@ function buildDailyHistory(events, minDate, orderLines, unlinkedLines) {
     const date = bizDateOf(ev.event_time)
     if (minDate && date < minDate) continue
     const day = dayOf(date)
-    if (ev.event_type === 'op_set' || ev.event_type === 'op_cancel') {
+    if (ev.event_type === 'op_set' || ev.event_type === 'op_cancel' || isCount(ev)) {
       day.ops.push(Object.assign({}, ev, flow))
       continue
     }
@@ -342,8 +356,29 @@ function restTextOf(seg, rest) {
   ].filter(Boolean).join('。')
 }
 
+function countOpRow(day, i, op) {
+  const note = formatStocktakeNote(op, day.date)
+  // 和列表一样按 结余 − 实盘 显示，接口给的 diff_qty 是反过来的
+  const diff = known(op.diff_qty) ? `，差 ${formatQty(0 - op.diff_qty)}` : ''
+  const text = `实盘 ${formatQty(op.actual_qty)}${diff}`
+  return Object.assign(flowTexts(0, 0, 0, op.balance), {
+    subText: [text, note.subText].filter(Boolean).join(' · '),
+    key: `${day.date}_op${i}`,
+    isOp: true,
+    badgeText: '盘点',
+    badgeClass: note.badgeClass,
+    dateText: `${day.date.slice(5)} ${note.time}`,
+    changeText: text,
+    stockText: stockChangeText(op.stock_before, op.stock_after),
+    orders: [],
+    notes: [],
+    restText: ''
+  })
+}
+
 function opRow(day, i) {
   const op = day.ops[i - 1]
+  if (isCount(op)) return countOpRow(day, i, op)
   const isSet = op.event_type === 'op_set'
   return Object.assign(flowTexts(op.inQty, op.outQty, op.retQty, op.balance), {
     subText: [isSet ? '' : '不再跟踪库存', op.operator_name || ''].filter(Boolean).join(' · '),
@@ -371,7 +406,7 @@ function segRow(day, i) {
   let changeText = changeTextOf(seg.deduct, seg.ret) || '无扣减'
   let subText = ''
   if (!seg.hasDelta && (seg.orders.length || seg.loose.length) && day.ops.length) {
-    const tracked = i > 0 ? day.ops[i - 1].event_type === 'op_set' : day.ops[0].stock_before !== null && day.ops[0].stock_before !== undefined
+    const tracked = i > 0 ? day.ops[i - 1].event_type !== 'op_cancel' : day.ops[0].stock_before !== null && day.ops[0].stock_before !== undefined
     if (!tracked) changeText = subText = `卖出 ${formatQty(sum('deduct') - sum('ret'))}，还没设总数，不计扣减`
   }
   // 这一段没有扣减记录时，结余取前面那次设总数之后（或后面那次设总数之前）的库存
@@ -430,4 +465,4 @@ function sortByNumbers(rows) {
   return result
 }
 
-module.exports = { showNameOf, formatQty, calcDiff, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, mergeSortRows, sortByNumbers }
+module.exports = { showNameOf, formatQty, placeCells, countRow, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, mergeSortRows, sortByNumbers }

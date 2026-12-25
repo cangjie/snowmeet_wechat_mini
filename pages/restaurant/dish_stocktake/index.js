@@ -15,6 +15,7 @@ Page({
     asOfTime: '',
     periodText: '',
     isRealtime: true,
+    canStocktake: true,
     categories: DEFAULT_CATEGORY,
     catOptions: [
       { label: '全部', value: '全部' },
@@ -30,7 +31,8 @@ Page({
     onlyDiff: false,
     allItems: [],
     visibleItems: [],
-    summary: { totalCount: 0, trackedCount: 0, theoreticalSumText: '0', enteredCount: 0, diffCount: 0 },
+    places: [],
+    summary: { totalCount: 0, trackedCount: 0, balanceSumText: '0', enteredCount: 0, diffCount: 0 },
     remark: '',
     loading: false,
     refreshing: false,
@@ -39,6 +41,8 @@ Page({
     historyList: [],
     dishHistoryVisible: false,
     dishHistoryLoading: false,
+    dishHistoryKey: '',
+    dishHistoryStock: '',
     dishHistoryTitle: '',
     dishHistorySub: '',
     dishHistoryDays: [],
@@ -63,7 +67,15 @@ Page({
     shortKeyword: '',
     shortItems: [],
     shortRows: [],
-    shortEditCount: 0
+    shortEditCount: 0,
+    dishShortVisible: false,
+    dishShortName: '',
+    dishShortEdit: '',
+    diffConfirmVisible: false,
+    diffRows: [],
+    placeVisible: false,
+    placeSaving: false,
+    placeRows: []
   },
 
   onLoad() {
@@ -101,6 +113,7 @@ Page({
         refresh: refresh ? 'true' : undefined
       })
       if (!d || seq !== this._loadSeq) return
+      this._beforeConfirm = {}
       const asOf = String(d.as_of_time || '')
       const oneDay = this.data.startDate === this.data.endDate
       const dayStocktakes = (d.day_stocktakes || []).map(s => Object.assign({}, s, {
@@ -109,36 +122,37 @@ Page({
 
       const allItems = (d.items || []).map(it => {
         const key = `${it.dish_code}__${it.dish_tag || ''}`
-        const actualStr = it.saved_actual_qty !== null && it.saved_actual_qty !== undefined ? helper.formatQty(it.saved_actual_qty) : ''
-        const diff = helper.calcDiff(actualStr, it.theoretical_qty)
-        return Object.assign({}, it, {
+        const row = Object.assign({}, it, {
+          cells: helper.placeCells(it, d.places),
           key,
           showName: helper.showNameOf(it),
           theoreticalText: helper.formatQty(it.theoretical_qty),
-          inText: helper.formatQty(it.in_qty),
-          outText: helper.formatQty(it.out_qty),
-          retText: helper.formatQty(it.period_return_qty),
-          actualStr,
-          actualNum: diff.actualNum,
-          diffNum: diff.diffNum,
-          diffText: diff.diffText,
-          diffClass: diff.diffClass,
+          openingText: helper.formatQty(it.opening_qty),
+          inText: helper.formatQty(it.stock_in_qty),
+          saleText: helper.formatQty(it.sale_qty),
           note: it.saved_note || ''
         })
+        Object.assign(row, helper.countRow(row))
+        // 看已保存的盘点单：没卖过、盘的数和结余一致的，就是当时确认过的
+        row.confirmed = row.canConfirm && row.actualNum !== null && row.diffNum === 0
+        return row
       })
 
       this.setData({
         asOfTime: asOf,
         periodText: helper.periodText(d.period_start, asOf),
         isRealtime: !!d.is_realtime,
+        canStocktake: d.can_stocktake !== false, // 能不能盘以前的日期由后端开关决定，旧后端不返回时都能盘
         lastSyncAt: d.last_sync_at || '',
         refreshWarning: d.refresh_warning || '',
         dayStocktakes,
         selectedStocktakeId: d.selected_stocktake ? d.selected_stocktake.id : '',
         remark: d.selected_stocktake && d.selected_stocktake.remark ? d.selected_stocktake.remark : '',
+        places: d.places || [],
         allItems
       })
       this.applyFilter()
+      this._savedPayload = d.selected_stocktake ? this._payloadKey() : ''
     } catch (_) {
       if (seq === this._loadSeq) wx.showToast({ title: '网络异常，请重试', icon: 'none' })
     } finally {
@@ -157,7 +171,7 @@ Page({
   },
 
   onDateRangeChange(e) {
-    // 早上 9 点前还算前一个营业日，选到还没开始的那天时按当前营业日查
+    // 早上 6 点前还算前一个营业日，选到还没开始的那天时按当前营业日查
     const today = helper.currentBizDate()
     const cap = date => (date > today ? today : date)
     this.setData({ today, startDate: cap(e.detail.startDate), endDate: cap(e.detail.endDate), selectedStocktakeId: '' })
@@ -200,27 +214,47 @@ Page({
 
   // 只更新这一行，菜多时逐字输入才不卡；也不重新筛选，免得正在填的行跳走
   onActualInput(e) {
-    const key = e.currentTarget.dataset.key
+    const { key, place } = e.currentTarget.dataset // place 是第几个位置
     const val = helper.naturalNumber(e.detail.value)
     const i = this.data.allItems.findIndex(it => it.key === key)
     if (i < 0) return val
-    const patch = Object.assign({ actualStr: val }, helper.calcDiff(val, this.data.allItems[i].theoretical_qty))
-    const row = Object.assign({}, this.data.allItems[i], patch)
+    this._setCells(i, this.data.allItems[i].cells.map((c, n) => (n === place ? val : c.str)))
+    return val
+  },
+
+  // 确认：各位置按推算的数填上（已经填得和结余一致的不动）并锁住这一行，随「保存盘点」一起保存。
+  // 取消：解锁，恢复成确认前填的。只有点按钮才锁，手填到一致时不锁，免得还没输完就填不了
+  onToggleConfirm(e) {
+    const key = e.currentTarget.dataset.key
+    const i = this.data.allItems.findIndex(it => it.key === key)
+    const it = this.data.allItems[i]
+    if (!it || !it.canConfirm) return
+    if (it.confirmed) {
+      this._setCells(i, this._beforeConfirm[key] || it.cells.map(() => ''), false)
+      delete this._beforeConfirm[key]
+    } else {
+      const strs = this._beforeConfirm[key] = it.cells.map(c => c.str)
+      this._setCells(i, it.actualNum !== null && it.diffNum === 0 ? strs : it.place_qtys.map(helper.formatQty), true)
+    }
+  },
+
+  _setCells(i, strs, confirmed) {
+    const old = this.data.allItems[i]
+    const row = Object.assign({}, old, { cells: old.cells.map((c, n) => Object.assign({}, c, { str: strs[n] })), confirmed: !!confirmed })
+    Object.assign(row, helper.countRow(row))
     const allItems = this.data.allItems.slice()
     allItems[i] = row
     const data = { [`allItems[${i}]`]: row, summary: helper.summarizeItems(allItems) }
-    const v = this.data.visibleItems.findIndex(it => it.key === key)
+    const v = this.data.visibleItems.findIndex(it => it.key === row.key)
     if (v >= 0) data[`visibleItems[${v}]`] = row
     this.setData(data)
-    return val
   },
 
   onRemarkInput(e) {
     this.setData({ remark: e.detail.value })
   },
 
-  async onSave() {
-    if (this.data.saving) return
+  _buildPayload() {
     const payload = helper.buildSavePayload({
       date: this.data.endDate,
       asOfTime: this.data.asOfTime,
@@ -228,6 +262,52 @@ Page({
       remark: this.data.remark,
       items: this.data.allItems
     })
+    // 打开着盘点单时，备注清空就是要清掉
+    if (this.data.selectedStocktakeId && !payload.remark) payload.remark = ''
+    return payload
+  },
+
+  _payloadKey() {
+    const p = this._buildPayload()
+    return JSON.stringify([p.remark, p.lines, p.cleared])
+  },
+
+  // 保存填过数和点了「无误」的；有差不为 0 的先列出来确认
+  async onSave() {
+    if (this.data.saving) return
+    if (!this.data.canStocktake) {
+      wx.showToast({ title: '只能盘点当天的库存', icon: 'none' })
+      return
+    }
+    if (this.data.selectedStocktakeId && this._savedPayload === this._payloadKey()) {
+      wx.showToast({ title: '没有改动，不用重复保存', icon: 'none' })
+      return
+    }
+    const diffRows = this.data.allItems.filter(it => it.actualNum !== null && it.diffNum).map(it => ({
+      key: it.key,
+      name: it.showName,
+      balanceText: it.theoreticalText,
+      actualText: helper.formatQty(it.actualNum),
+      diffText: it.diffText
+    }))
+    if (diffRows.length) {
+      this.setData({ diffRows, diffConfirmVisible: true })
+      return
+    }
+    await this._saveStocktake()
+  },
+
+  onCloseDiffConfirm() {
+    if (!this.data.saving) this.setData({ diffConfirmVisible: false })
+  },
+
+  async onConfirmDiffSave() {
+    await this._saveStocktake()
+  },
+
+  async _saveStocktake() {
+    if (this.data.saving) return
+    const payload = this._buildPayload()
     if (!payload.lines.length) {
       wx.showToast({ title: '请至少录入一项实盘数量', icon: 'none' })
       return
@@ -237,7 +317,7 @@ Page({
       const saved = await api.saveStocktake(payload)
       if (!saved) return
       wx.showToast({ title: '盘点已保存', icon: 'success' })
-      this.setData({ selectedStocktakeId: saved.id })
+      this.setData({ selectedStocktakeId: saved.id, diffConfirmVisible: false })
       await this.loadSnapshot(false)
     } catch (_) {
     } finally {
@@ -275,27 +355,137 @@ Page({
     const key = e.currentTarget.dataset.key
     const item = this.data.allItems.find(x => x.key === key)
     if (!item) return
-    // 标题是简称时，全称放在下面一行
-    const dishInfo = [item.short_name && item.dish_name, item.category_name || '未分类', item.unit_name].filter(Boolean).join(' · ')
     this.setData({
       dishHistoryVisible: true,
       dishHistoryLoading: true,
-      dishHistoryTitle: item.showName,
-      dishHistorySub: `${dishInfo} · 当前结余 ${item.theoreticalText}`,
+      dishHistoryKey: key,
+      dishHistoryStock: item.theoreticalText,
       dishHistoryDays: []
     })
+    this._refreshDishHistoryHead()
     try {
       const d = await api.getDishHistory(item.dish_code, item.dish_tag || '', 31)
       // 多取一天再截到 30 天：接口按零点截断，最早那个营业日会不完整
       const days = helper.buildDailyHistory(d && d.events, helper.shiftDate(this.data.today, -30), d && d.order_lines, d && d.unlinked_lines)
       const curText = d && d.tracked ? helper.formatQty(d.current_stock) : '未跟踪'
-      this.setData({
-        dishHistorySub: `${dishInfo} · 当前结余 ${curText}`,
-        dishHistoryDays: days
-      })
+      this.setData({ dishHistoryStock: curText, dishHistoryDays: days })
+      this._refreshDishHistoryHead()
     } catch (_) {
     } finally {
       this.setData({ dishHistoryLoading: false })
+    }
+  },
+
+  _dishHistoryItem() {
+    return this.data.allItems.find(x => x.key === this.data.dishHistoryKey)
+  },
+
+  // 标题是简称时，全称放在下面一行
+  _refreshDishHistoryHead() {
+    const item = this._dishHistoryItem()
+    if (!item) return
+    const dishInfo = [item.short_name && item.dish_name, item.category_name || '未分类', item.unit_name].filter(Boolean).join(' · ')
+    this.setData({ dishHistoryTitle: item.showName, dishHistorySub: `${dishInfo} · 当前结余 ${this.data.dishHistoryStock}` })
+  },
+
+  // 存放位置：增加、改名、上移、删除，列表的列跟着变；排第一的是默认位置
+  onOpenPlaces() {
+    this._removedPlaces = []
+    this._placeSeq = 0
+    this.setData({ placeVisible: true, placeRows: this.data.places.filter(p => !p.removed).map(p => ({ key: 'p' + p.id, id: p.id, name: p.name })) })
+  },
+
+  onClosePlaces() {
+    if (!this.data.placeSaving) this.setData({ placeVisible: false })
+  },
+
+  onPlaceNameInput(e) {
+    this.setData({ [`placeRows[${e.currentTarget.dataset.index}].name`]: e.detail.value || '' })
+  },
+
+  onAddPlace() {
+    this._placeSeq++
+    this.setData({ placeRows: this.data.placeRows.concat({ key: 'n' + this._placeSeq, id: 0, name: '' }) })
+  },
+
+  onMovePlaceUp(e) {
+    const i = e.currentTarget.dataset.index
+    if (!(i > 0)) return
+    const rows = this.data.placeRows.slice()
+    rows.splice(i - 1, 0, rows.splice(i, 1)[0])
+    this.setData({ placeRows: rows })
+  },
+
+  onRemovePlace(e) {
+    const rows = this.data.placeRows.slice()
+    if (rows.length <= 1) {
+      wx.showToast({ title: '至少要留一个位置', icon: 'none' })
+      return
+    }
+    const [gone] = rows.splice(e.currentTarget.dataset.index, 1)
+    if (gone.id) this._removedPlaces.push(gone.id)
+    this.setData({ placeRows: rows })
+  },
+
+  async onSavePlaces() {
+    if (this.data.placeSaving) return
+    const items = this.data.placeRows.map(r => ({ id: r.id || null, name: r.name.trim() }))
+    const names = items.map(x => x.name)
+    const problem = names.includes('') ? '位置名称不能为空' : new Set(names).size < names.length ? '位置名称重复了' : ''
+    if (problem) {
+      wx.showToast({ title: problem, icon: 'none' })
+      return
+    }
+    this.setData({ placeSaving: true })
+    try {
+      await api.savePlaces({ items, removed_ids: this._removedPlaces })
+      // 列变了要重新加载，已经填了还没保存的数按位置放回去
+      const typed = {}
+      const confirmed = this.data.allItems.filter(it => it.confirmed).map(it => it.key)
+      this.data.allItems.forEach(it => it.cells.forEach(c => { if (c.str) typed[it.key + '|' + c.id] = c.str }))
+      this.setData({ placeVisible: false })
+      await this.loadSnapshot(false)
+      this.setData({
+        allItems: this.data.allItems.map(it => {
+          const row = Object.assign({}, it, { cells: it.cells.map(c => Object.assign({}, c, { str: typed[it.key + '|' + c.id] || c.str })) })
+          Object.assign(row, helper.countRow(row))
+          row.confirmed = confirmed.includes(row.key) && row.diffNum === 0
+          return row
+        })
+      })
+      this.applyFilter()
+    } catch (_) {
+      // 失败原因 performWebRequest 已经提示，改的内容留着
+    } finally {
+      this.setData({ placeSaving: false })
+    }
+  },
+
+  // 明细弹窗里给当前这一个商品设置简称
+  onOpenDishShort() {
+    const item = this._dishHistoryItem()
+    if (item) this.setData({ dishShortVisible: true, dishShortName: item.dish_name, dishShortEdit: item.short_name || '' })
+  },
+
+  onCloseDishShort() {
+    if (!this.data.shortSaving) this.setData({ dishShortVisible: false })
+  },
+
+  onDishShortInput(e) {
+    this.setData({ dishShortEdit: e.detail.value || '' })
+  },
+
+  async onSaveDishShort() {
+    if (this.data.shortSaving) return
+    const item = this._dishHistoryItem()
+    const edit = this.data.dishShortEdit
+    if (!item || edit.trim() === (item.short_name || '')) {
+      this.setData({ dishShortVisible: false })
+      return
+    }
+    if (await this._saveShortNames([Object.assign({}, item, { edit })])) {
+      this.setData({ dishShortVisible: false })
+      this._refreshDishHistoryHead()
     }
   },
 
@@ -432,6 +622,11 @@ Page({
       this.setData({ shortVisible: false })
       return
     }
+    if (await this._saveShortNames(edits)) this.setData({ shortVisible: false })
+  },
+
+  // 两个设置简称的入口共用，成功返回 true
+  async _saveShortNames(edits) {
     this.setData({ shortSaving: true })
     try {
       await api.saveShortNames({ items: edits.map(it => ({ dish_code: it.dish_code, dish_tag: it.dish_tag, short_name: it.edit.trim() })) })
@@ -443,11 +638,13 @@ Page({
         const next = Object.assign({}, it, { short_name: saved[it.key] })
         return Object.assign(next, { showName: helper.showNameOf(next) })
       })
-      this.setData({ allItems, shortVisible: false })
+      this.setData({ allItems })
       this.applyFilter()
       wx.showToast({ title: '简称已保存', icon: 'success' })
+      return true
     } catch (_) {
       // 失败原因 performWebRequest 已经提示，填的内容留着
+      return false
     } finally {
       this.setData({ shortSaving: false })
     }

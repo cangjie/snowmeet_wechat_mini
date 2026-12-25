@@ -3,20 +3,29 @@
 .date-row { display: flex; align-items: flex-start; }
 .date-label { color: #666; width: 80rpx; line-height: 56rpx; flex-shrink: 0; }
 .date-picker { flex: 1; min-width: 0; }
-.table-card { padding: 0 16rpx; }
+.table-card { padding: 0 12rpx; }
 .tr { display: flex; align-items: center; border-bottom: 1rpx solid #f0f0f0; padding: 12rpx 0; }
 .tr:last-child { border-bottom: none; }
-.tr--head { position: sticky; top: 0; z-index: 10; background: #fff; padding: 18rpx 0; font-size: 24rpx; font-weight: 600; color: #555; }
+.tr--head { position: sticky; top: 0; z-index: 10; background: #fff; padding: 18rpx 0; font-size: 23rpx; font-weight: 600; color: #555; }
 .td { box-sizing: border-box; flex-shrink: 0; }
 .td-name { flex: 1; min-width: 0; padding-right: 10rpx; word-break: break-all; }
 .td-link { color: #0052d9; }
-.td-num { width: 78rpx; text-align: center; }
+.td-num { width: 50rpx; text-align: center; font-size: 24rpx; }
 .td-balance { font-weight: 700; }
-.td-actual { width: 88rpx; text-align: center; }
-.qty-input { height: 60rpx; min-height: 60rpx; background: #f5f6f8; border: 1rpx solid #d9dde3; border-radius: 8rpx; font-size: 28rpx; font-weight: 600; text-align: center; box-sizing: border-box; }
-.qty-input--diff { border-color: #dc2626; color: #dc2626; }
-.top-actions { display: flex; gap: 16rpx; margin-top: 20rpx; }
-.act-btn { flex: 1; padding: 14rpx 0; border-radius: 10rpx; font-size: 26rpx; text-align: center; white-space: nowrap; }
+.td-place { width: 66rpx; padding: 0 3rpx; text-align: center; }
+.th-v { width: 1em; margin: 0 auto; line-height: 1.25; word-break: break-all; }
+.td-check { width: 62rpx; padding-left: 4rpx; }
+.check-btn { height: 52rpx; line-height: 52rpx; border-radius: 8rpx; background: #16a34a; color: #fff; font-size: 22rpx; text-align: center; white-space: nowrap; }
+.check-btn--undo { background: #dc2626; }
+/* 位置超过 3 个：表格左右滑动，商品名固定在左边 */
+.table-card--wide { overflow-x: auto; }
+.table-card--wide .td-name { position: sticky; left: 0; z-index: 5; background: #fff; }
+.tr--confirmed, .table-card--wide .tr--confirmed .td-name { background: #e5e7eb; }
+.tr--confirmed .qty-input, .qty-input.qty-input--readonly { background: transparent; border-color: transparent; color: #6b7280; }
+.qty-input { height: 60rpx; min-height: 60rpx; background: #f5f6f8; border: 1rpx solid #d9dde3; border-radius: 8rpx; padding: 0; font-size: 26rpx; font-weight: 600; text-align: center; box-sizing: border-box; }
+.place-opening { margin-bottom: 8rpx; font-size: 24rpx; color: #555; }
+.top-actions { display: flex; gap: 12rpx; margin-top: 20rpx; }
+.act-btn { flex: 1; padding: 14rpx 0; border-radius: 10rpx; font-size: 25rpx; text-align: center; white-space: nowrap; }
 .act-refresh { background: #0052d9; color: #fff; }
 .act-history { background: #f0f2f5; color: #333; }
 .sync-tip { margin-top: 10rpx; font-size: 22rpx; color: #888; }
@@ -119,3 +128,31 @@
 .short-row { display: flex; align-items: center; gap: 16rpx; min-height: 96rpx; padding: 10rpx 20rpx; box-sizing: border-box; background: #fff; border-bottom: 1rpx solid #f1f5f9; }
 .short-name { flex: 1; min-width: 0; font-size: 26rpx; color: #111827; word-break: break-all; }
 .short-input { width: 300rpx; height: 64rpx; min-height: 64rpx; flex-shrink: 0; box-sizing: border-box; padding: 0 16rpx; border: 1rpx solid #d9e2ec; border-radius: 8rpx; background: #f8fafc; font-size: 26rpx; }
+
+/* 明细弹窗里设置单个商品的简称 */
+.dish-hist-head { flex: 1; min-width: 0; padding-right: 20rpx; }
+.dish-hist-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8rpx 16rpx; }
+.dish-short-btn { flex-shrink: 0; padding: 8rpx 18rpx; border-radius: 8rpx; background: #e6f4ff; color: #0958d9; font-size: 24rpx; }
+.dialog-mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: rgba(0,0,0,0.45); z-index: 210; display: flex; align-items: center; justify-content: center; }
+.dialog-panel { width: 600rpx; box-sizing: border-box; padding: 36rpx 32rpx 32rpx; background: #fff; border-radius: 20rpx; }
+.dialog-title { font-size: 32rpx; font-weight: 600; text-align: center; }
+.dialog-sub { margin-top: 14rpx; font-size: 26rpx; color: #666; text-align: center; word-break: break-all; }
+.dialog-input { height: 80rpx; min-height: 80rpx; margin: 26rpx 0 30rpx; box-sizing: border-box; padding: 0 20rpx; border: 1rpx solid #d9e2ec; border-radius: 10rpx; background: #f8fafc; font-size: 28rpx; }
+.dialog-actions { display: flex; gap: 20rpx; }
+
+/* 存放位置 */
+.place-list { margin-top: 20rpx; }
+.place-row { display: flex; align-items: center; gap: 14rpx; margin-bottom: 14rpx; }
+.place-input { flex: 1; min-width: 0; height: 68rpx; min-height: 68rpx; box-sizing: border-box; padding: 0 16rpx; border: 1rpx solid #d9e2ec; border-radius: 8rpx; background: #f8fafc; font-size: 27rpx; }
+.place-default { width: 78rpx; text-align: center; font-size: 23rpx; color: #6b7280; }
+.place-del { color: #dc2626; }
+.place-add { padding: 12rpx 0 28rpx; font-size: 27rpx; color: #0052d9; text-align: center; }
+
+/* 保存前列出差不为 0 的商品 */
+.diff-head { margin-top: 20rpx; font-size: 24rpx; font-weight: 600; color: #555; }
+.diff-list { max-height: 45vh; }
+.diff-num { width: 92rpx; text-align: center; font-size: 26rpx; }
+.diff-actions { margin-top: 28rpx; }
+
+/* 入库合计为负：美团把总数调低了，合起来调高的不提醒 */
+.warn-icon { display: inline-block; width: 30rpx; height: 30rpx; margin-right: 6rpx; vertical-align: -5rpx; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3 22 21H2Z' fill='%23facc15' stroke='%23facc15' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M12 9.5v5.5M12 18v.2' stroke='%23422006' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
