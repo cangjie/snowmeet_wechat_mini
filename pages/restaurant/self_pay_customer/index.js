@@ -2,7 +2,7 @@ const app = getApp()
 const api = require('../self_pay_api.js')
 function money(s) { return /^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(s) && Number(s) <= 10000000 }
 Page({
-  data: { code: '', stage: 'loading', amount: '', hasSubmitted: false, phonePrompt: false, busy: false },
+  data: { code: '', stage: 'loading', amount: '', bill: null, hasSubmitted: false, phonePrompt: false, busy: false },
   onLoad(options) { this.setData({ code: options.code || '' }); this._timer = null; this._phoneDecided = false; this._leaving = false; this._paymentId = null; this._submittedAmount = null; this._amountEdited = false; this._paying = false; this._waitDelay = 500 },
   onShow() { if (!this._leaving && !this._paying) this.scan() },
   onHide() { this.stop() }, onUnload() { this.stop() },
@@ -21,6 +21,8 @@ Page({
     // 店员确认本单 0 元：顾客不用填金额和付款
     if (v.free) { this.stop(); this.setData({ stage: 'free', phonePrompt: false }); return }
     let patch = { stage: 'ready', payForText: v.payForPhone || '' }
+    // 订单明细：每 2 秒轮询一次，没变就不重画
+    if (JSON.stringify(v.bill || null) !== JSON.stringify(this.data.bill)) patch.bill = v.bill || null
     // 店员代付：付款的是店员，直接带出应付金额，还可以改
     if (v.payForPhone && v.totalAmount == null && v.billAmount > 0 && !this._amountEdited && !this.data.amount) patch.amount = String(v.billAmount)
     if (v.paymentId) {

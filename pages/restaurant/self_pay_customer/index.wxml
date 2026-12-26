@@ -7,6 +7,22 @@
       <view wx:if="{{payForText}}" class="hint">店员代付，订单归属会员 {{payForText}}</view>
       <block wx:if="{{stage === 'ready'}}"><view class="hint">{{hasSubmitted ? '可确认原金额支付，或修改金额后重新支付。' : '请输入需要支付的餐饮总金额。'}}</view><view class="row"><text>付款金额</text><input type="digit" placeholder="请输入金额" value="{{amount}}" disabled="{{busy}}" bindinput="amountInput"/><text>元</text></view></block>
     </view><button wx:if="{{stage === 'ready'}}" class="self-pay-btn {{busy || phonePrompt ? 'self-pay-btn--disabled' : ''}}" disabled="{{busy || phonePrompt}}" bindtap="submit">确认金额并支付</button>
+    <!-- 自助收款的码和订单详情「去支付」的码都打开这一页，明细由后端给 -->
+    <view wx:if="{{bill}}" class="card bill-card">
+      <view class="title">订单明细</view>
+      <view wx:if="{{bill.tablesText}}" class="bill-row"><text class="bill-name bill-meta">桌号</text><text>{{bill.tablesText}}</text></view>
+      <view wx:for="{{bill.dishes}}" wx:key="index" class="bill-row">
+        <view class="bill-name">{{item.name}}<text wx:if="{{item.isGift}}" class="bill-gift">赠</text><view wx:if="{{item.meta}}" class="bill-meta">{{item.meta}}</view></view>
+        <text class="bill-qty">{{item.qtyStr}}</text><text class="bill-amt">{{item.amountStr}}</text>
+      </view>
+      <view class="bill-sum">
+        <view wx:for="{{bill.lines}}" wx:key="index" class="bill-row"><text class="bill-name">{{item.name}}</text><text>{{item.amountStr}}</text></view>
+        <view class="bill-row"><text class="bill-name">订单金额</text><text>{{bill.totalStr}}</text></view>
+        <view wx:for="{{bill.discounts}}" wx:key="index" class="bill-row"><text class="bill-name">{{item.name}}</text><text>{{item.amountStr}}</text></view>
+        <view wx:if="{{bill.paidStr}}" class="bill-row"><text class="bill-name">已支付</text><text>{{bill.paidStr}}</text></view>
+        <view class="bill-row bill-due"><text class="bill-name">应付金额</text><text>{{bill.dueStr}}</text></view>
+      </view>
+    </view>
   </block>
   <view wx:if="{{phonePrompt && stage !== 'expired' && stage !== 'error' && stage !== 'free'}}" class="overlay"><view class="modal"><view class="title">验证手机号</view><view class="hint">验证手机号，方便识别您的会员身份。您也可以跳过。</view><button class="self-pay-btn {{busy ? 'self-pay-btn--disabled' : ''}}" open-type="getPhoneNumber" bindgetphonenumber="phone" disabled="{{busy}}">微信手机号一键验证</button><button class="self-pay-btn self-pay-btn--secondary skip {{busy ? 'self-pay-btn--disabled' : ''}}" bindtap="skipPhone" disabled="{{busy}}">跳过</button></view></view>
 </view>

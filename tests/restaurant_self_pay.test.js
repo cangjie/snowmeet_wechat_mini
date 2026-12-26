@@ -545,3 +545,27 @@ test('出码页分享二维码：没建订单的码先延长有效期再分享�
   assert.deepEqual([extended, shared], [[1, 1, 1], ['q1', 'q2']])
   page.stop()
 })
+test('顾客扫码后看到订单明细；手填金额的码没有订单就不显示；轮询内容没变不重画', async () => {
+  const bill = { tablesText: '卡3', dishes: [{ name: '长寿面', meta: '', qtyStr: '×2', amountStr: '¥16.00', isGift: false }], lines: [], totalStr: '¥16.00', discounts: [], paidStr: '', dueStr: '¥16.00' }
+  let view = { stage: 'ready', hasPhone: true, bill }
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: {} })
+  global.wx = { showToast() {} }
+  const page = pageWithApi('pages/restaurant/self_pay_customer/index.js', { scan: async () => view, customer: async () => view })
+  page.onLoad({ code: 'rs_bill' }); await page.scan(); page.stop()
+  assert.deepEqual(page.data.bill, bill)
+  assert.equal(page.data.amount, '') // 金额仍由顾客自己填
+  const patches = [], setData = page.setData
+  page.setData = function (p) { patches.push(p); return setData.call(this, p) }
+  view = { ...view, bill: JSON.parse(JSON.stringify(bill)) }
+  await page.poll()
+  assert.equal('bill' in patches[0], false)
+  view = { stage: 'ready', hasPhone: true }
+  await page.poll()
+  assert.equal(page.data.bill, null)
+})
+test('微信和支付宝的餐饮支付页显示同样的订单明细', () => {
+  const block = (file, prefix) => fs.readFileSync(path.join(__dirname, file), 'utf8').split(prefix).join('')
+    .match(/<view if="\{\{bill\}\}"[\s\S]*?应付金额[\s\S]*?<\/view>/)[0]
+  assert.equal(block('../pages/restaurant/self_pay_customer/index.wxml', 'wx:'),
+    block('../../alipay_snowmeet/pages/restaurant_self_pay/index.axml', 'a:'))
+})
