@@ -480,6 +480,7 @@ function groupStocktakeDiffs(rows) {
       id: r.id,
       name: showNameOf(r),
       slots: g.places.map(p => pair(p.id, (r.places || []).find(x => x.place_id === p.id))).concat(pair('total', r)),
+      diffNum: Number(r.theoretical_qty) - Number(r.actual_qty),
       diffText: formatQty(Number(r.theoretical_qty) - Number(r.actual_qty))
     }))
   }))

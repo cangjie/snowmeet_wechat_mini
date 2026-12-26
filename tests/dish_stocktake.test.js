@@ -250,7 +250,7 @@ test('页面默认查当天，换时间段重查；表格数字和实际清点',
   assert.deepEqual([page.data.visibleItems[0].theoreticalText, page.data.visibleItems[0].diffText, page.data.summary.enteredCount, page.data.summary.balanceSumText], ['6', '1', 2, '6'])
   await page.onSave()
   // 差不为 0 的先列出来，没有结余的不算；返回修改时不保存
-  assert.deepEqual([page.data.diffConfirmVisible, saves.length, page.data.diffRows.map(r => [r.name, r.balanceText, r.actualText, r.diffText].join())], [true, 0, ['可乐,6,5,1']])
+  assert.deepEqual([page.data.diffConfirmVisible, saves.length, page.data.diffRows.map(r => [r.name, r.balanceText, r.actualText, r.diffText, r.diffNum].join())], [true, 0, ['可乐,6,5,1,1']])
   page.onCloseDiffConfirm()
   assert.deepEqual([page.data.diffConfirmVisible, page.data.visibleItems[0].cells[0].str], [false, '3'])
   await page.onSave()
@@ -658,4 +658,9 @@ test('盘点异常列表：按盘点单分组，仓位用当时的名字，有�
   assert.deepEqual([page.data.diffListFailed, page.data.diffListLoading, page.data.diffGroups.length], [true, false, 0])
   page.onCloseDiffList()
   assert.deepEqual([page.data.diffListVisible, page.data.historyVisible], [false, true])
+})
+
+test('盘点异常列表的差带正负，页面据此正红负绿', () => {
+  const rows = helper.groupStocktakeDiffs([{ id: 1, stocktake_id: 1, dish_name: '可乐', theoretical_qty: 6, actual_qty: 5 }, { id: 2, stocktake_id: 1, dish_name: '雪碧', theoretical_qty: 3, actual_qty: 5 }])[0].rows
+  assert.deepEqual(rows.map(r => [r.diffNum, r.diffText]), [[1, '1'], [-2, '-2']])
 })

@@ -47,7 +47,7 @@
   <view wx:if="{{loading}}" class="empty-tip">正在加载库存数据...</view>
   <view wx:elif="{{visibleItems.length === 0}}" class="empty-tip">当前筛选条件下暂无菜品记录</view>
 
-  <view wx:else class="table-card {{places.length > 3 ? 'table-card--wide' : ''}}">
+  <view wx:else class="table-card grid-table {{places.length > 3 ? 'table-card--wide' : ''}}">
     <view class="tr tr--head" style="{{places.length > 3 ? 'width:' + (488 + 66 * places.length) + 'rpx' : ''}}">
       <text class="td td-name">商品名</text>
       <view class="td td-num"><view class="th-v">期初</view></view>
@@ -59,11 +59,11 @@
       <view class="td td-check"><view class="th-v">核对</view></view>
     </view>
     <view wx:for="{{visibleItems}}" wx:key="key" class="tr {{item.confirmed ? 'tr--confirmed' : ''}}" style="{{places.length > 3 ? 'width:' + (488 + 66 * places.length) + 'rpx' : ''}}">
-      <view class="td td-name td-link" data-key="{{item.key}}" bindtap="onOpenDishHistory"><view wx:if="{{item.stock_in_qty < 0}}" class="warn-icon"></view>{{item.showName}}</view>
+      <view class="td td-name td-link" data-key="{{item.key}}" bindtap="onOpenDishHistory"><view><view wx:if="{{item.stock_in_qty < 0}}" class="warn-icon"></view>{{item.showName}}</view></view>
       <text class="td td-num">{{item.openingText}}</text>
       <text class="td td-num">{{item.inText}}</text>
       <text class="td td-num">{{item.saleText}}</text>
-      <text class="td td-num {{item.diffNum ? 'text-warn' : ''}}">{{item.diffText}}</text>
+      <text class="td td-num {{item.diffNum > 0 ? 'text-warn' : item.diffNum < 0 ? 'text-minus' : ''}}">{{item.diffText}}</text>
       <view wx:for="{{item.cells}}" wx:for-item="slot" wx:for-index="placeIndex" wx:key="id" class="td td-place">
         <view class="place-opening">{{slot.opening}}</view>
         <input class="qty-input {{canStocktake ? '' : 'qty-input--readonly'}}" type="number" maxlength="3" disabled="{{item.confirmed || !canStocktake}}" value="{{slot.str}}" data-key="{{item.key}}" data-place="{{placeIndex}}" bindinput="onActualInput" />
@@ -191,7 +191,7 @@
             <text class="td td-name">{{row.name}}</text>
             <view class="td diff-label"><view>理论</view><view>实际</view></view>
             <view wx:for="{{row.slots}}" wx:for-item="slot" wx:key="id" class="td td-place diff-slot"><view>{{slot.theory}}</view><view class="diff-actual">{{slot.actual}}</view></view>
-            <text class="td td-place text-warn">{{row.diffText}}</text>
+            <text class="td td-place {{row.diffNum < 0 ? 'text-minus' : 'text-warn'}}">{{row.diffText}}</text>
           </view>
         </view>
       </view>
@@ -290,7 +290,7 @@
           <text class="td td-name">{{item.name}}</text>
           <text class="td diff-num">{{item.balanceText}}</text>
           <text class="td diff-num">{{item.actualText}}</text>
-          <text class="td diff-num text-warn">{{item.diffText}}</text>
+          <text class="td diff-num {{item.diffNum < 0 ? 'text-minus' : 'text-warn'}}">{{item.diffText}}</text>
         </view>
       </scroll-view>
       <view class="dialog-actions diff-actions">

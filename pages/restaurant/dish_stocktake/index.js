@@ -293,6 +293,7 @@ Page({
       name: it.showName,
       balanceText: it.theoreticalText,
       actualText: helper.formatQty(it.actualNum),
+      diffNum: it.diffNum,
       diffText: it.diffText
     }))
     if (diffRows.length) {
