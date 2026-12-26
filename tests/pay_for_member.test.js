@@ -30,7 +30,8 @@ test('代付弹窗：填满 11 位自动查会员，查不到说明会新建，�
   c.onInput(type('1371234')); c.confirm()
   c.onInput(type('23712340001')); await wait()
   assert.deepEqual([of('RestaurantSelfPay/FindPayFor'), events, c.data.error], [[], [], '手机号格式不对'])
-  c.onInput(type(PHONE)); await wait()
+  // 返回值会被输入框当成新内容显示，必须没有返回值
+  assert.equal(c.onInput(type(PHONE)), undefined); await wait()
   assert.deepEqual([of('RestaurantSelfPay/FindPayFor'), c.data.found.name, c.data.error], [[{ phone: PHONE }], '张三', ''])
   // 查完又改了号码，不能拿上一个号码确定
   c.onInput(type('1371234000')); c.confirm()

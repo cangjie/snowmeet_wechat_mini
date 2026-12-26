@@ -92,8 +92,9 @@ Page({
 
   onFilter(e) { this.setData({ filter: e.currentTarget.dataset.name }); this.refresh() },
   onStatusFilter(e) { this.setData({ statusFilter: e.currentTarget.dataset.value }); this.refresh() },
-  onSearch(e) {
-    const keyword = e.detail.value
+  // 不能 return：输入框会把处理函数的返回值当成新内容显示
+  onSearch(e) { this.search(e.detail.value) },
+  search(keyword) {
     const seq = this._searchSeq = (this._searchSeq || 0) + 1
     const fullPhone = /^1\d{10}$/.test((keyword || '').trim())
     this.setData({ keyword, phoneSearching: fullPhone, exactMemberId: null })

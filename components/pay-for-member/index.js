@@ -25,7 +25,8 @@ Component({
       const input = String(e.detail.value || '').trim()
       this._seq = (this._seq || 0) + 1
       this.setData({ input, found: null, finding: false, error: '' })
-      if (input.length === 11) return this._find(input)
+      // 不能 return：输入框会把处理函数的返回值当成新内容显示
+      if (input.length === 11) this._find(input)
     },
     async _find(phone) {
       const seq = this._seq = (this._seq || 0) + 1

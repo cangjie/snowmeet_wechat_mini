@@ -151,7 +151,8 @@ test('分销商列表可搜索并勾选启用的分销商批量发券', async t 
   const env = setup(t, { staff: ADMIN, handler: () => OK({ introducers: [ROW({ id: 1, coachId: 17, name: '小王' }), ROW({ id: 2, coachId: 18, name: '小李', valid: false })] }) })
   const page = loadPage('pages/introducer/admin/list/list.js', {})
   await page.onLoad()
-  page.onSearch({ detail: { value: '小王' } })
+  // 返回值会被输入框当成新内容显示，必须没有返回值
+  assert.equal(page.onSearch({ detail: { value: '小王' } }), undefined)
   assert.deepEqual(page.data.rows.map(r => r.name), ['小王'])
   page.onSelect(tap({ id: 1 }))
   assert.equal(page.data.rows[0].checked, true)
@@ -199,7 +200,7 @@ test('完整手机号搜索按会员精确匹配，不把相同尾号的其他�
   } })
   const page = loadPage('pages/introducer/admin/list/list.js', {})
   await page.load()
-  await page.onSearch({ detail: { value: '13800001234' } })
+  await page.search('13800001234')
   assert.deepEqual(page.data.rows.map(r => r.id), [1])
 })
 
@@ -211,8 +212,8 @@ test('手机号查询返回前改搜名称时，旧查询不会覆盖新结果',
   } })
   const page = loadPage('pages/introducer/admin/list/list.js', {})
   await page.load()
-  const old = page.onSearch({ detail: { value: '13800001234' } })
-  await page.onSearch({ detail: { value: '乙' } })
+  const old = page.search('13800001234')
+  await page.search('乙')
   await old
   assert.deepEqual(page.data.rows.map(r => r.id), [2])
 })
