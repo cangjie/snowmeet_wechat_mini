@@ -465,4 +465,24 @@ function sortByNumbers(rows) {
   return result
 }
 
-module.exports = { showNameOf, formatQty, placeCells, countRow, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, mergeSortRows, sortByNumbers }
+// 盘点异常按盘点单分组，一组一张表；仓位名用盘点当时的，同一张单里各商品仓位不全时留 --
+function groupStocktakeDiffs(rows) {
+  const groups = []
+  for (const r of rows || []) {
+    let g = groups.find(x => x.id === r.stocktake_id)
+    if (!g) groups.push(g = { id: r.stocktake_id, timeText: String(r.as_of_time || '').slice(0, 16), staffName: r.staff_name || '店员', places: [], rows: [] })
+    for (const p of r.places || []) if (!g.places.some(x => x.id === p.place_id)) g.places.push({ id: p.place_id, name: p.place_name })
+    g.rows.push(r)
+  }
+  const pair = (id, x) => ({ id, theory: formatQty(x && x.theoretical_qty), actual: formatQty(x && x.actual_qty) })
+  return groups.map(g => Object.assign(g, {
+    rows: g.rows.map(r => ({
+      id: r.id,
+      name: showNameOf(r),
+      slots: g.places.map(p => pair(p.id, (r.places || []).find(x => x.place_id === p.id))).concat(pair('total', r)),
+      diffText: formatQty(Number(r.theoretical_qty) - Number(r.actual_qty))
+    }))
+  }))
+}
+
+module.exports = { groupStocktakeDiffs,  showNameOf, formatQty, placeCells, countRow, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, mergeSortRows, sortByNumbers }

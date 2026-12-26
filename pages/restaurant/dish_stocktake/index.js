@@ -39,6 +39,11 @@ Page({
     saving: false,
     historyVisible: false,
     historyList: [],
+    diffListVisible: false,
+    diffListLoading: false,
+    diffListFailed: false,
+    diffListCount: 0,
+    diffGroups: [],
     dishHistoryVisible: false,
     dishHistoryLoading: false,
     dishHistoryKey: '',
@@ -341,6 +346,23 @@ Page({
 
   onCloseHistory() {
     this.setData({ historyVisible: false })
+  },
+
+  async onOpenDiffList() {
+    if (this.data.diffListLoading) return
+    this.setData({ diffListVisible: true, diffListLoading: true, diffListFailed: false, diffListCount: 0, diffGroups: [] })
+    try {
+      const list = await api.getStocktakeDiffs(helper.shiftDate(this.data.today, -30), this.data.today) || []
+      this.setData({ diffListCount: list.length, diffGroups: helper.groupStocktakeDiffs(list) })
+    } catch (_) {
+      this.setData({ diffListFailed: true })
+    } finally {
+      this.setData({ diffListLoading: false })
+    }
+  },
+
+  onCloseDiffList() {
+    this.setData({ diffListVisible: false })
   },
 
   onPickHistory(e) {

@@ -621,3 +621,41 @@ test('填序号：重复的挨着放，0 和空的不算，超过总数的放最
   assert.equal(sort(['99', '0', '', '', '2']), 'becda')
   assert.equal(sort([]), 'abcde')
 })
+
+test('盘点异常列表：按盘点单分组，仓位用当时的名字，有简称显示简称；加载失败可以重试', async () => {
+  const { loadPage } = require('./reception_harness.js')
+  const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
+  const calls = []
+  let fail = false
+  const place = (id, name, theo, actual) => ({ place_id: id, place_name: name, theoretical_qty: theo, actual_qty: actual })
+  global.getApp = () => ({ globalData: {} })
+  global.wx = { showToast() {} }
+  const old = require.cache[apiPath]
+  require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
+    getStocktakeDiffs: async (...a) => {
+      calls.push(a)
+      if (fail) throw 500
+      return [
+        { id: 5, stocktake_id: 2, dish_name: '鹅岛', short_name: '鹅', as_of_time: '2026-12-25 21:49:10', staff_name: '小王', theoretical_qty: 14, actual_qty: 13, places: [place(1, '餐柜', 14, 6), place(2, '餐库', 0, 7)] },
+        { id: 6, stocktake_id: 2, dish_name: '施泰克', as_of_time: '2026-12-25 21:49:10', staff_name: '小王', theoretical_qty: 1.1, actual_qty: 1.4, places: [] },
+        { id: 3, stocktake_id: 1, dish_name: '可乐', as_of_time: '2026-12-24 22:00:00', staff_name: '', theoretical_qty: 3, actual_qty: 5, places: [place(4, '冰箱', null, 5)] }
+      ]
+    }
+  } }
+  let page
+  try { page = loadPage('pages/restaurant/dish_stocktake/index.js', {}) } finally { if (old) require.cache[apiPath] = old; else delete require.cache[apiPath] }
+  page.setData({ today: '2026-12-25', historyVisible: true })
+  await page.onOpenDiffList()
+  const show = g => [g.timeText, g.staffName, g.places.map(p => p.name).join(), g.rows.map(r => `${r.name} ${r.slots.map(s => s.theory + '/' + s.actual).join(' ')} ${r.diffText}`)]
+  assert.deepEqual(calls, [['2026-11-25', '2026-12-25']])
+  assert.deepEqual([page.data.diffListVisible, page.data.diffListLoading, page.data.diffListCount], [true, false, 3])
+  assert.deepEqual(page.data.diffGroups.map(show), [
+    ['2026-12-25 21:49', '小王', '餐柜,餐库', ['鹅 14/6 0/7 14/13 1', '施泰克 --/-- --/-- 1.1/1.4 -0.3']],
+    ['2026-12-24 22:00', '店员', '冰箱', ['可乐 --/5 3/5 -2']]
+  ])
+  fail = true
+  await page.onOpenDiffList()
+  assert.deepEqual([page.data.diffListFailed, page.data.diffListLoading, page.data.diffGroups.length], [true, false, 0])
+  page.onCloseDiffList()
+  assert.deepEqual([page.data.diffListVisible, page.data.historyVisible], [false, true])
+})

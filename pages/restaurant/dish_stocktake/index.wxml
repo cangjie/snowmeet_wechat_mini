@@ -84,7 +84,10 @@
   <view wx:if="{{historyVisible}}" class="modal-mask" bindtap="onCloseHistory">
     <view class="modal-panel" catchtap="noop">
       <view class="modal-head">
-        <text class="modal-title">近30天盘点记录</text>
+        <view class="hist-title">
+          <text class="modal-title">近30天盘点记录</text>
+          <view class="diff-entry" bindtap="onOpenDiffList">盘点异常</view>
+        </view>
         <text class="modal-close" bindtap="onCloseHistory">关闭</text>
       </view>
       <scroll-view scroll-y class="modal-body">
@@ -158,6 +161,43 @@
         </view>
         <view wx:if="{{dishHistoryDays.length}}" class="ev-foot">每天从早上 6 点算到次日 6 点</view>
       </scroll-view>
+    </view>
+  </view>
+
+  <!-- 盘点异常列表全屏弹层 -->
+  <view wx:if="{{diffListVisible}}" class="sort-overlay">
+    <view class="sort-header">
+      <text class="sort-title">盘点异常</text>
+      <text class="sort-sub">近30天{{diffListLoading || diffListFailed ? '' : '共 ' + diffListCount + ' 条'}}，差 = 理论 - 实际</text>
+    </view>
+    <scroll-view scroll-y class="sort-list">
+      <view wx:if="{{diffListLoading}}" class="empty-tip">正在加载盘点异常...</view>
+      <view wx:elif="{{diffListFailed}}" class="empty-tip" bindtap="onOpenDiffList">加载失败，点这里重试</view>
+      <view wx:elif="{{diffGroups.length === 0}}" class="empty-tip">近30天没有盘点异常</view>
+      <view wx:for="{{diffGroups}}" wx:for-item="group" wx:key="id" class="diff-card">
+        <view class="diff-card-head">
+          <text>{{group.timeText}}</text>
+          <text class="diff-card-staff">{{group.staffName}}</text>
+        </view>
+        <view class="table-card {{group.places.length > 3 ? 'table-card--wide' : ''}} diff-table">
+          <view class="tr diff-head-row" style="{{group.places.length > 3 ? 'width:' + (450 + 66 * group.places.length) + 'rpx' : ''}}">
+            <text class="td td-name">商品名</text>
+            <view class="td diff-label"></view>
+            <view wx:for="{{group.places}}" wx:key="id" class="td td-place"><view class="th-v">{{item.name}}</view></view>
+            <view class="td td-place"><view class="th-v">总数</view></view>
+            <view class="td td-place"><view class="th-v">差</view></view>
+          </view>
+          <view wx:for="{{group.rows}}" wx:for-item="row" wx:key="id" class="tr" style="{{group.places.length > 3 ? 'width:' + (450 + 66 * group.places.length) + 'rpx' : ''}}">
+            <text class="td td-name">{{row.name}}</text>
+            <view class="td diff-label"><view>理论</view><view>实际</view></view>
+            <view wx:for="{{row.slots}}" wx:for-item="slot" wx:key="id" class="td td-place diff-slot"><view>{{slot.theory}}</view><view class="diff-actual">{{slot.actual}}</view></view>
+            <text class="td td-place text-warn">{{row.diffText}}</text>
+          </view>
+        </view>
+      </view>
+    </scroll-view>
+    <view class="sort-footer">
+      <view class="sort-btn sort-btn--cancel" bindtap="onCloseDiffList">返回</view>
     </view>
   </view>
 

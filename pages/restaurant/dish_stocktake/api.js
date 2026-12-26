@@ -22,6 +22,9 @@ module.exports = {
   getHistory(startDate, endDate) {
     return util.performWebRequest(buildUrl('DishStocktakeHistory', { startDate, endDate }), undefined)
   },
+  getStocktakeDiffs(startDate, endDate) {
+    return util.performWebRequest(buildUrl('DishStocktakeDiffs', { startDate, endDate }), undefined)
+  },
   getDishHistory(dishCode, dishTag, days) {
     return util.performWebRequest(buildUrl('DishStockHistory', { dishCode, dishTag, days: days || 30 }), undefined)
   },
