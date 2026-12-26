@@ -24,7 +24,7 @@ Page({
   apply(v, revision) {
     if (!v || this._leaving) return
     const patch = { loaded: true, stage: v.stage, orderId: v.orderId, totalAmount: v.totalAmount,
-      free: !!v.free, paymentSucceeded: !!v.paymentSucceeded, tablesApplied: !!v.tablesApplied,
+      payForPhone: v.payForPhone || '', free: !!v.free, paymentSucceeded: !!v.paymentSucceeded, tablesApplied: !!v.tablesApplied,
       orderReady: !!v.orderReady, allocationError: v.allocationError || '', short: shortfall(v) }
     if (revision === undefined || (revision === this._testRevision && !this.data.testBusy)) {
       if (typeof v.isTest === 'boolean') { patch.isTest = v.isTest; patch.testLocked = !!v.testLocked; patch.testReady = true }

@@ -1,0 +1,23 @@
+<view wx:if="{{phone}}" class="pf-on">
+  <view class="pf-on-text">
+    <view class="pf-on-title">店员代付中，请店员扫码付款</view>
+    <view class="pf-on-sub">订单归属：{{name ? name + ' ' : ''}}{{phone}}<phone-copy phone="{{phone}}" />{{isNew ? '（新会员）' : ''}}</view>
+  </view>
+  <view class="pf-link" bindtap="open">修改</view>
+  <view class="pf-link pf-link--cancel" bindtap="clear">取消代付</view>
+</view>
+<button wx:else class="pf-btn" bindtap="open">店员代付</button>
+
+<view wx:if="{{visible}}" class="pf-mask" catchtouchmove="noop">
+  <view class="pf-panel">
+    <view class="pf-title">店员代付</view>
+    <view class="pf-hint">店员扫码付款，订单归这个手机号的会员</view>
+    <input class="pf-input" type="number" maxlength="11" focus placeholder="顾客手机号" value="{{input}}" bindinput="onInput" />
+    <view class="pf-result {{error ? 'pf-result--error' : ''}}">{{error || (finding ? '正在查找会员…' : found ? (found.memberId ? '会员：' + (found.name || '未填姓名') : '没有这个手机号的会员，付款时会新建') : '')}}</view>
+    <view wx:if="{{found && orderMemberId && found.memberId !== orderMemberId}}" class="pf-warn">订单现在属于别的会员，付款成功后会改到这个手机号名下</view>
+    <view class="pf-actions">
+      <view class="pf-action" bindtap="close">取消</view>
+      <view class="pf-action pf-action--ok {{found ? '' : 'pf-action--disabled'}}" bindtap="confirm">确定</view>
+    </view>
+  </view>
+</view>

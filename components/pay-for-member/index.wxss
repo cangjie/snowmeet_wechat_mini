@@ -1,0 +1,20 @@
+.pf-btn { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 84rpx; margin: 0; padding: 0; border: 2rpx solid #006495; border-radius: 14rpx; background: #fff; color: #006495; font-size: 29rpx; font-weight: 600; line-height: normal; }
+.pf-btn::after { border: 0; }
+.pf-on { display: flex; align-items: center; gap: 16rpx; padding: 18rpx 20rpx; border-radius: 14rpx; background: #fff7ed; border: 2rpx solid #fdba74; text-align: left; }
+.pf-on-text { flex: 1; min-width: 0; }
+.pf-on-title { font-size: 27rpx; font-weight: 600; color: #9a3412; }
+.pf-on-sub { margin-top: 6rpx; font-size: 24rpx; color: #7c4a21; word-break: break-all; }
+.pf-link { flex-shrink: 0; padding: 12rpx 4rpx; font-size: 25rpx; color: #006495; }
+.pf-link--cancel { color: #c63333; }
+.pf-mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 1000; display: flex; align-items: flex-start; justify-content: center; padding-top: 24vh; background: rgba(0, 0, 0, 0.45); }
+.pf-panel { box-sizing: border-box; width: 620rpx; padding: 36rpx 32rpx 32rpx; border-radius: 20rpx; background: #fff; text-align: center; }
+.pf-title { font-size: 32rpx; font-weight: 600; color: #192b35; }
+.pf-hint { margin-top: 12rpx; font-size: 25rpx; color: #647781; }
+.pf-input { height: 88rpx; min-height: 88rpx; box-sizing: border-box; margin-top: 26rpx; padding: 0 24rpx; border: 1rpx solid #d9e2ec; border-radius: 12rpx; background: #f8fafc; font-size: 34rpx; text-align: left; }
+.pf-result { min-height: 40rpx; margin-top: 16rpx; font-size: 26rpx; line-height: 40rpx; color: #166534; }
+.pf-result--error { color: #c63333; }
+.pf-warn { margin-top: 8rpx; font-size: 24rpx; color: #c2410c; }
+.pf-actions { display: flex; gap: 20rpx; margin-top: 24rpx; }
+.pf-action { flex: 1; height: 80rpx; display: flex; align-items: center; justify-content: center; border-radius: 12rpx; background: #f3f4f6; color: #374151; font-size: 29rpx; }
+.pf-action--ok { background: #006495; color: #fff; font-weight: 600; }
+.pf-action--disabled { opacity: 0.45; }

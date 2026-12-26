@@ -37,6 +37,9 @@
     <view wx:if="{{canUndoDepositPart}}" class="deposit-undo" bindtap="onUndoDepositPart">撤销储值抵扣</view>
   </view>
 
+  <!-- 店员代付：目前只有餐饮 -->
+  <pay-for-member wx:if="{{isRestaurant && !isZeroAmount && payMethod !== 'other'}}" phone="{{payFor.phone}}" name="{{payFor.name}}" isNew="{{payFor.isNew}}" orderMemberId="{{order.member_id || 0}}" bind:change="onPayForChange"/>
+
   <!-- 二维码 -->
   <view wx:if="{{!isZeroAmount && (payMethod === 'wechat' || payMethod === 'alipay')}}" class="qr-card">
     <view class="qr-frame">
@@ -47,7 +50,7 @@
     </view>
     <view class="qr-tip">
       <van-icon name="scan" size="16px" color="#4aa9e9"/>
-      <text>请顾客扫描二维码支付</text>
+      <text>请{{payFor.on ? '店员' : '顾客'}}扫描二维码支付</text>
     </view>
     <view wx:if="{{isCare && payMethod === 'wechat'}}" class="care-pay-hint">请订单会员本人的微信扫码支付</view>
     <view class="qr-meta">

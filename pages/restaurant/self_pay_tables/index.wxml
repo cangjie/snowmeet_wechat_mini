@@ -22,6 +22,7 @@
   <view wx:elif="{{stage !== 'expired'}}" class="card">
     <view class="title">{{free ? '本单 0 元，无需支付' : paymentSucceeded ? '顾客已支付' : '等待顾客支付'}}</view>
     <view wx:if="{{totalAmount !== null && !free}}" class="hint">顾客付款金额：¥{{totalAmount}}</view>
+    <view wx:if="{{payForPhone}}" class="hint">店员代付，订单归属：{{payForPhone}}<phone-copy phone="{{payForPhone}}" /></view>
     <view wx:for="{{tables}}" wx:key="tableNo" class="hint">{{item.tableNo}}{{item.amount !== '' ? ' · ¥' + item.amount : ''}}</view>
     <view wx:if="{{allocationError}}" class="error">{{allocationError}}</view>
     <view wx:elif="{{!tablesApplied && totalAmount !== null}}" class="hint">正在关联桌号，请稍候</view>

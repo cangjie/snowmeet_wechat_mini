@@ -37,3 +37,4 @@ page{background:#f4f7f9;color:#192b35}.page{padding:28rpx}.card{background:#fff;
 .qr-discount-note { font-size: 24rpx; color: #c2410c; margin-top: 8rpx; }
 .pre-order-link { font-size: 24rpx; color: #0284c7; margin: 10rpx 0 16rpx; text-align: center; }
 .share-qr-note { margin: 12rpx 0 24rpx; font-size: 23rpx; color: #647781; }
+.pay-for { margin-top: 20rpx; }

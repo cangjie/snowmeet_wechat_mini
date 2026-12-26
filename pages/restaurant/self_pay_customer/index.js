@@ -20,7 +20,9 @@ Page({
     if ((v.paymentSucceeded || v.stage === 'paid') && v.paymentId) { this.goResult(v.paymentId); return }
     // 店员确认本单 0 元：顾客不用填金额和付款
     if (v.free) { this.stop(); this.setData({ stage: 'free', phonePrompt: false }); return }
-    let patch = { stage: 'ready' }
+    let patch = { stage: 'ready', payForText: v.payForPhone || '' }
+    // 店员代付：付款的是店员，直接带出应付金额，还可以改
+    if (v.payForPhone && v.totalAmount == null && v.billAmount > 0 && !this._amountEdited && !this.data.amount) patch.amount = String(v.billAmount)
     if (v.paymentId) {
       this._paymentId = v.paymentId
       this._phoneDecided = true

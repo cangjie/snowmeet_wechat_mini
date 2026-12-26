@@ -19,7 +19,7 @@ Page({
   // 本页只选一桌（data.tables 最多一项），桌号和应付金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是顾客应付金额（美团应收减去优惠，店员可改）；issued 是当前这个码记下的金额，空串表示没有码
   // 选好桌号后自动填入这桌美团未结账单的应收（_autoBill 记着自动填的值，店员自己填过、改过就不再覆盖），autoBillNote 是提示
-  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', sharing: false, loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
+  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', payFor: { on: false, phone: '', name: '', isNew: false }, qr: '', sharing: false, loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
   ...picker.methods,
   onLoad() {
     this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = ''; this._meituanOrderNo = ''; this._issuedMeituanOrderNo = ''; this._meituanReceivable = null; this._unpaidAllCache = null; this._preloadInFlight = null
@@ -220,10 +220,21 @@ Page({
       this.setData({ payChannel: channel })
       return
     }
+    return this.reissue({ payChannel: channel })
+  },
+  // 店员代付：设了手机号，这个码付的款归那位会员；取消就恢复成谁付款归谁
+  payForChange(e) {
+    const payFor = e.detail
+    if (payFor.phone === this.data.payFor.phone) return
+    return this.reissue({ payFor })
+  },
+  // 收款方式或代付变了，换一个码。顾客如果刚好已经扫了旧码，按已扫码处理
+  async reissue(patch) {
+    const table = this.data.tables[0]
     const id = this._id
     this.stop(); const version = this._version
     this._id = null
-    this.setData({ payChannel: channel, qr: '', loading: true, message: '正在生成二维码' })
+    this.setData({ ...patch, qr: '', loading: true, message: '正在生成二维码' })
     if (id) {
       try {
         const view = await api.staff(id)
@@ -255,7 +266,7 @@ Page({
     const nextData = { tables: tableNo ? [{ tableNo }] : [], billError: !!bill && !picker.money(bill),
       issued, qr: '', loading: !!issued, message: issued ? '正在生成二维码' : '' }
     if (dropAuto) Object.assign(nextData, { bill: '', autoBillNote: '' })
-    if (tableChanged) Object.assign(nextData, { selectedMeituanOrderNo: '', meituanLinkedOrders: [], discountExpanded: false, discountType: '', discounts: [], giftedDishKeys: {}, discountAmountInput: '', discountReasonInput: '', originalBill: '', discountTotalStr: '', activeOrderTool: '', toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '' })
+    if (tableChanged) Object.assign(nextData, { payFor: { on: false, phone: '', name: '', isNew: false }, selectedMeituanOrderNo: '', meituanLinkedOrders: [], discountExpanded: false, discountType: '', discounts: [], giftedDishKeys: {}, discountAmountInput: '', discountReasonInput: '', originalBill: '', discountTotalStr: '', activeOrderTool: '', toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '' })
     if (!tableNo) {
       this._meituanReqId++
       Object.assign(nextData, { meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null })
@@ -470,21 +481,25 @@ Page({
     if (!picker.money(bill)) { this.setData({ issued: '', qr: '', loading: false, message: '' }); return }
     this._issuedMeituanOrderNo = this._meituanOrderNo || ''
     this.setData({ issued: bill, qr: '', loading: true, message: '正在生成二维码' })
+    const payFor = this.data.payFor.phone
     try {
       await app.loginPromiseNew
-      const view = await api.create(selectionOf(table.tableNo), 'first', Number(bill), this.data.payChannel, this._meituanOrderNo || undefined, serializeDiscounts(this.data.discounts), this._meituanReceivable)
+      const view = await api.create(selectionOf(table.tableNo), 'first', Number(bill), this.data.payChannel, this._meituanOrderNo || undefined, serializeDiscounts(this.data.discounts), this._meituanReceivable, payFor || undefined)
       // 选桌时会连着出两次码，前一次即使作废，建好的也是本页的单：先记下来，免得接着查美团时误报“已关联”
       const current = this.data.tables[0]
       if (view && view.orderId && current && current.tableNo === table.tableNo) this.setData({ preOrderId: view.orderId, preOrderCode: view.orderCode || '' })
       if (version !== this._version) return
+      if (payFor && view.payForPhone !== payFor) {
+        // 后端还是旧版，不认代付：不能出一个归付款人的码
+        this.setData({ payFor: { on: false, phone: '', name: '', isNew: false }, loading: false, message: '暂时不能代付，请重新生成二维码' })
+        return
+      }
       this._id = view.id
       this._neverExpires = !!view.neverExpires
       const url = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
       const qr = localQrImage.isLocalUrl(url) ? await localQrImage.load(url) : url
       if (version !== this._version) return
-      const msg = this.data.payChannel === 'alipay'
-        ? '请顾客用支付宝扫码，支付成功后自动打开订单详情'
-        : '请顾客用微信扫码，支付成功后自动打开订单详情'
+      const msg = `请${payFor ? '店员' : '顾客'}用${this.data.payChannel === 'alipay' ? '支付宝' : '微信'}扫码，支付成功后自动打开订单详情`
       if (view && view.orderId) this._unpaidAllCache = null
       this.setData({ qr, loading: false, message: msg, preOrderId: view.orderId || null, preOrderCode: view.orderCode || '' })
       this._timer = setInterval(() => this.poll(version), 1500)

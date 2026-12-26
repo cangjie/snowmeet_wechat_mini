@@ -27,6 +27,8 @@ Component({
     loadingQr: false,
     isZeroAmount: false,
     isCare: false,            // 养护订单
+    isRestaurant: false,      // 餐饮接待单
+    payFor: { on: false, phone: '', name: '', isNew: false }, // 店员代付：订单归这个手机号的会员
     careWriteoff: false,      // 养护核销单（储值/卡券，无需外部支付）→ 微信核验会员本人 + 核销
     careDepositPart: false,   // 养护单勾了储值但余额不够整单：先「储值抵扣」一部分，其余另付
     depositPartAmount: 0,     // 这次要抵扣的储值金额（= 会员可用余额）
@@ -101,6 +103,7 @@ Component({
       var patch = {
         order: order,
         isCare: isCare,
+        isRestaurant: that._isRestaurantOrder(order),
         careWriteoff: careWriteoff,
         careDepositPart: careDepositPart,
         careDepositDeducted: deducted.deducted && deducted.rest > 0,
@@ -289,9 +292,17 @@ Component({
     },
 
     onMethodTap(e) {
-      var that = this
       var method = e.currentTarget.dataset.method
-      if (method === that.data.payMethod) return
+      if (method !== this.data.payMethod) this._startMethod(method)
+    },
+    // 设好代付直接出码（还没选收款方式的用微信）；取消代付也要换码，旧码作废
+    onPayForChange(e) {
+      if (e.detail.phone === this.data.payFor.phone) return
+      this.setData({ payFor: e.detail })
+      this._startMethod(this.data.payMethod || 'wechat')
+    },
+    _startMethod(method) {
+      var that = this
       that._paymentQrVersion = (that._paymentQrVersion || 0) + 1
       // 切换方式时清掉旧二维码 + 复位状态
       that.setData({
@@ -329,8 +340,8 @@ Component({
     },
 
     // ── 餐饮接待单（含挂账）：和自助收款用同一种码，顾客扫码后在「餐饮支付」页自己填金额 ──
-    _isRestaurantOrder() {
-      var order = this.data.order
+    _isRestaurantOrder(order) {
+      order = order || this.data.order
       return !!order && String(order.type || '').trim() === '餐饮' && order.order_source === 'restaurant_reception'
     },
     _selfPayRequest(action, body, query) {
@@ -343,8 +354,17 @@ Component({
       if (!order) return
       var version = that._paymentQrVersion || 0
       that.setData({ loadingQr: true })
-      that._selfPayRequest('CreateForOrder', { orderId: order.id, payChannel: that.data.payMethod }).then(function (view) {
+      var payFor = that.data.payFor.phone
+      var body = { orderId: order.id, payChannel: that.data.payMethod }
+      if (payFor) body.payForPhone = payFor
+      that._selfPayRequest('CreateForOrder', body).then(function (view) {
         if ((that._paymentQrVersion || 0) !== version) return
+        if (payFor && view.payForPhone !== payFor) {
+          // 后端还是旧版，不认代付：不能出一个归付款人的码
+          that.setData({ payFor: { on: false, phone: '', name: '', isNew: false }, payMethod: '', loadingQr: false })
+          wx.showToast({ title: '暂时不能代付', icon: 'none' })
+          return
+        }
         var qrCodeUrl = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
         // 付款单要等顾客填了金额才有，所以这里不设 paymentId，离开本页也不会取消顾客正在付的款
         that._displayPaymentQr(null, qrCodeUrl, version)
@@ -381,7 +401,7 @@ Component({
           })
         }
         var stage = view.stage === 'waiting_scan' ? 'waiting' : view.paymentId ? 'paying' : 'scanned'
-        that.setData({ payStage: stage, payStageLabel: { waiting: '等待扫码…', scanned: '顾客已扫码', paying: '顾客支付中…' }[stage] })
+        that.setData({ payStage: stage, payStageLabel: { waiting: '等待扫码…', scanned: '已扫码', paying: '支付中…' }[stage] })
       }).catch(function () { /* 轮询失败忽略，下个周期再试 */ })
     },
 
