@@ -516,3 +516,32 @@ test('金额输入中不报格式错，填完确认了才判断', async () => {
   typeBill('1.23'); assert.equal(page.data.billError, false)
   page.stop()
 })
+test('出码页分享二维码：没建订单的码先延长有效期再分享，已建单的直接分享；延长失败或码已换掉不分享', async () => {
+  let neverExpires = false, extend = async () => ({})
+  const extended = [], shared = []
+  let nextId = 0
+  const { page, area, typeBill } = staffPage({
+    create: async () => ({ id: ++nextId, qrText: 'q' + nextId, tablesSelected: true, neverExpires }),
+    share: id => { extended.push(id); return extend() }
+  })
+  Object.assign(global.wx, { showLoading() {}, hideLoading() {}, showShareImageMenu(o) { shared.push(o.path) },
+    downloadFile(o) { o.success({ statusCode: 200, tempFilePath: o.url.split('=').pop() }) } })
+  await page.shareQr()
+  assert.deepEqual([extended, shared], [[], []])
+  await area('散台'); await page.shareQr()
+  assert.deepEqual([extended, shared, page.data.sharing], [[1], ['q1'], false])
+  extend = async () => { throw 404 }
+  await page.shareQr()
+  assert.deepEqual([extended, shared, page.data.sharing], [[1, 1], ['q1'], false])
+  let done
+  extend = () => new Promise(resolve => { done = resolve })
+  const waiting = page.shareQr()
+  await page.shareQr()
+  neverExpires = true
+  typeBill('99'); await page.billDone()
+  done({}); await waiting
+  assert.deepEqual([extended, shared], [[1, 1, 1], ['q1']])
+  await page.shareQr()
+  assert.deepEqual([extended, shared], [[1, 1, 1], ['q1', 'q2']])
+  page.stop()
+})

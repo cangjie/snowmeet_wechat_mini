@@ -514,54 +514,11 @@ Component({
     },
 
     onShareQrCode() {
-      var that = this
-      var qrCodeUrl = that.data.qrCodeUrl
-      if (!qrCodeUrl) {
+      if (!this.data.qrCodeUrl) {
         wx.showToast({ title: '二维码尚未生成', icon: 'none' })
         return
       }
-      wx.showLoading({ title: '准备分享…' })
-      if (qrCodeUrl.indexOf('data:image/png;base64,') === 0) {
-        var path = wx.env.USER_DATA_PATH + '/payment_share_qr.png'
-        wx.getFileSystemManager().writeFile({
-          filePath: path, data: qrCodeUrl.slice('data:image/png;base64,'.length), encoding: 'base64',
-          success: function () { wx.hideLoading(); that._shareQrImage(path) },
-          fail: function () { wx.hideLoading(); wx.showToast({ title: '保存二维码失败', icon: 'none' }) }
-        })
-        return
-      }
-      wx.downloadFile({
-        url: qrCodeUrl,
-        success: function (res) {
-          wx.hideLoading()
-          if (res.statusCode !== 200 || !res.tempFilePath) {
-            wx.showToast({ title: '下载二维码失败', icon: 'none' })
-            return
-          }
-          that._shareQrImage(res.tempFilePath)
-        },
-        fail: function () {
-          wx.hideLoading()
-          wx.showToast({ title: '下载二维码失败', icon: 'none' })
-        }
-      })
-    },
-
-    _shareQrImage(path) {
-      if (typeof wx.showShareImageMenu === 'function') {
-        wx.showShareImageMenu({
-          path: path,
-          fail: function (err) {
-            console.warn('[order-payment] showShareImageMenu fail', err)
-            var msg = (err && err.errMsg) || ''
-            if (msg.indexOf('cancel') >= 0) return
-            wx.showToast({ title: '当前环境不支持直接分享，已打开预览，可长按图片转发', icon: 'none', duration: 2500 })
-            wx.previewImage({ urls: [path] })
-          }
-        })
-      } else {
-        wx.previewImage({ urls: [path] })
-      }
+      localQrImage.share(this.data.qrCodeUrl)
     },
 
     // WebSocket：等待扫码支付完成

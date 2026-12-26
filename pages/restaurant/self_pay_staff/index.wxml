@@ -69,6 +69,8 @@
       <view wx:else class="qr"></view>
       <view class="message">{{message}}</view>
       <view wx:if="{{preOrderId}}" class="pre-order-link" bindtap="openPreOrderDetail">已生成订单 {{preOrderCode || ('#' + preOrderId)}} · 查看明细 ›</view>
+      <button wx:if="{{qr}}" class="self-pay-btn share-qr-btn {{sharing ? 'self-pay-btn--disabled' : ''}}" bindtap="shareQr" disabled="{{sharing}}">分享二维码</button>
+      <view wx:if="{{qr}}" class="share-qr-note">顾客不在现场时，把二维码发给顾客付款。{{payChannel === 'alipay' ? '顾客要先保存图片，再用支付宝扫' : '顾客在微信里长按图片识别'}}</view>
       <button class="self-pay-btn self-pay-btn--secondary {{loading ? 'self-pay-btn--disabled' : ''}}" bindtap="refresh" disabled="{{loading}}">重新生成二维码</button>
     </block>
     <view wx:else class="hint">{{!tables.length ? '选桌号并填应付金额，就会显示收款二维码' : billError ? '应付金额格式不对' : bill ? '点“确定”生成收款二维码' : '请填写顾客应付金额'}}</view>

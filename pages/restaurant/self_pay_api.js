@@ -20,6 +20,7 @@ module.exports = {
   setTestOrder: (id, isTest) => request('SetTestOrder', { id, isTest }),
   free: id => request('Free', { id }),
   markOnAccount: (id, onAccountName, memo) => request('MarkOnAccount', { id, onAccountName, memo }),
+  share: id => request('Share', { id }),
   phone: (code, detail) => request('VerifyPhone', { code, encData: detail.encryptedData, iv: detail.iv }),
   submit: (code, totalAmount) => request('Submit', { code, totalAmount }),
   wechatPay: paymentId => util.performWebRequest(

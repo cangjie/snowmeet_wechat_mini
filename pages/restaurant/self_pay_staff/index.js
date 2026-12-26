@@ -19,7 +19,7 @@ Page({
   // 本页只选一桌（data.tables 最多一项），桌号和应付金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是顾客应付金额（美团应收减去优惠，店员可改）；issued 是当前这个码记下的金额，空串表示没有码
   // 选好桌号后自动填入这桌美团未结账单的应收（_autoBill 记着自动填的值，店员自己填过、改过就不再覆盖），autoBillNote 是提示
-  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
+  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', qr: '', sharing: false, loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
   ...picker.methods,
   onLoad() {
     this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = ''; this._meituanOrderNo = ''; this._issuedMeituanOrderNo = ''; this._meituanReceivable = null; this._unpaidAllCache = null; this._preloadInFlight = null
@@ -478,6 +478,7 @@ Page({
       if (view && view.orderId && current && current.tableNo === table.tableNo) this.setData({ preOrderId: view.orderId, preOrderCode: view.orderCode || '' })
       if (version !== this._version) return
       this._id = view.id
+      this._neverExpires = !!view.neverExpires
       const url = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
       const qr = localQrImage.isLocalUrl(url) ? await localQrImage.load(url) : url
       if (version !== this._version) return
@@ -514,5 +515,16 @@ Page({
       } })
   },
   refresh() { this.create() },
+  // 顾客不在现场：把二维码图片发到微信。没建订单的码 2 分钟就失效，先让后端延长到 24 小时，没延长成就不分享
+  async shareQr() {
+    const id = this._id, qr = this.data.qr
+    if (!id || !qr || this.data.sharing) return
+    this.setData({ sharing: true })
+    try {
+      if (!this._neverExpires) await api.share(id)
+      // 等的时候换了桌号、金额或收款方式，手里这张已经不是当前的码
+      if (this._id === id && this.data.qr === qr) localQrImage.share(qr)
+    } catch (_) {} finally { this.setData({ sharing: false }) }
+  },
   imageError() { this.setData({ qr: '', message: '二维码加载失败，请重新生成' }) }
 })
