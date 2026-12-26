@@ -5,6 +5,7 @@
     <order-test-toggle order-id="{{order.id}}" is-test="{{order.is_test}}" bind:changed="onOrderTestChanged" />
     <view class="row"><text class="label">订单号</text><text class="value">{{order.code || ('#' + order.id)}}</text></view>
     <view class="row"><text class="label">收款人</text><text class="value">{{order.payeeNameStr}}</text></view>
+    <view wx:if="{{order.payerText}}" class="row"><text class="label">付款人</text><text class="value">{{order.payerText}}</text></view>
     <view class="payment-date-time">
       <view class="date-time-item"><text class="date-time-label">{{order.isOnAccount && order.onAccountRemaining > 0 ? '消费日期' : '支付日期'}}</text><text>{{order.paidDateStr}}</text></view>
       <view class="date-time-item"><text class="date-time-label">{{order.isOnAccount && order.onAccountRemaining > 0 ? '消费时间' : '支付时间'}}</text><text>{{order.paidTimeStr}}</text></view>

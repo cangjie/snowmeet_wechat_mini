@@ -63,6 +63,11 @@ function display(order) {
       paid_dateTimeStr: validDate ? util.formatTimeStr(date) : '', _isProxy: isProxy,
       _proxyCellMasked: isProxy ? (payment.cell == null || String(payment.cell).trim() === '' ? '—' : String(payment.cell).trim()) : '' }
   })
+  // 有一笔成功的付款是别人代付的，列表左侧显示「代」
+  result.hasProxyPay = result.paymentRecords.some(p => p._isProxy)
+  // 付款人：后端给好的「姓名 186****7897」，同一个人付几笔只写一次；旧后端没有就不显示这一行
+  result.payerText = [...new Set((order.availablePayments || []).filter(p => p && p.status === '支付成功' && p.payer_text)
+    .map(p => p.payer_text + (p.is_proxy_pay ? '（代付）' : '')))].join('、')
   const pendingPayment = (order.payments || []).find(p => p && Number(p.valid) === 1 && p.status === '待支付')
   result.pendingPaymentId = pendingPayment ? pendingPayment.id : null
   result.refundRecords = []
