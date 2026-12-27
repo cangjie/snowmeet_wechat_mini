@@ -34,6 +34,9 @@ module.exports = {
   savePlaces(payload) {
     return util.performWebRequest(buildUrl('SaveDishPlaces'), payload)
   },
+  saveSpec(payload) {
+    return util.performWebRequest(buildUrl('SaveDishSpec'), payload)
+  },
   saveShortNames(payload) {
     return util.performWebRequest(buildUrl('SaveDishShortNames'), payload)
   }

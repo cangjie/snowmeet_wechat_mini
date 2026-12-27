@@ -540,6 +540,59 @@ test('明细弹窗设置简称：只存这一个商品，标题跟着变，失�
   assert.deepEqual([saves[1][0].short_name, ...head()], ['', '【山姆】山楂汁', '饮料 · 份 · 当前结余 19'])
 })
 
+test('明细弹窗设置规格：单瓶容量和整件数量可以只填一项，失败保留输入，没改不请求，不冲掉实盘数', async () => {
+  const { loadPage, tap } = require('./reception_harness.js')
+  const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
+  const saves = []
+  const toasts = []
+  let fail = true
+  global.getApp = () => ({ globalData: {} })
+  global.wx = { showToast: o => { toasts.push(o.title) } }
+  const old = require.cache[apiPath]
+  const item = (code, more) => Object.assign({ dish_code: code, dish_tag: 't', dish_name: '东方树叶', category_name: '饮料', unit_name: '份', tracked: true, theoretical_qty: 6 }, more)
+  require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
+    getSnapshot: async () => ({ places: [{ id: 1, name: '餐柜' }], items: [item('a'), item('b', { bottle_ml: 330, bottles_per_case: 24 })] }),
+    getDishHistory: async () => ({ tracked: true, current_stock: 6, events: [] }),
+    saveSpec: async p => { if (fail) throw 404; saves.push(p) }
+  } }
+  let page
+  try { page = loadPage('pages/restaurant/dish_stocktake/index.js', {}) } finally { if (old) require.cache[apiPath] = old; else delete require.cache[apiPath] }
+  const type = (field, value) => assert.equal(page.onSpecInput(Object.assign(tap({ field }), { detail: { value } })), undefined)
+  const sub = () => page.data.dishHistorySub
+
+  await page.loadSnapshot(false)
+  page.onActualInput(Object.assign(tap({ key: 'a__t', place: 0 }), { detail: { value: '3' } }))
+  await page.onOpenDishHistory(tap({ key: 'b__t' }))
+  assert.equal(sub(), '饮料 · 份 · 330毫升 × 24瓶/件 · 当前结余 6')
+  const listed = () => page.data.visibleItems.map(it => it.specShort)
+  assert.deepEqual(listed(), ['', '330ml×24'])
+  await page.onOpenDishHistory(tap({ key: 'a__t' }))
+  assert.equal(sub(), '饮料 · 份 · 当前结余 6')
+  page.onOpenDishSpec()
+  assert.deepEqual([page.data.specName, page.data.specMl, page.data.specCase], ['东方树叶', '', ''])
+  type('specMl', '0')
+  await page.onSaveDishSpec()
+  assert.deepEqual([toasts.pop(), page.data.specVisible], ['规格不能填 0', true])
+  type('specMl', '500')
+  type('specCase', '1.5')
+  assert.equal(page.data.specCase, '15')
+  await page.onSaveDishSpec()
+  assert.deepEqual([page.data.specVisible, page.data.specMl, page.data.specSaving], [true, '500', false])
+  fail = false
+  await page.onSaveDishSpec()
+  assert.deepEqual(saves, [{ dish_code: 'a', dish_tag: 't', bottle_ml: 500, bottles_per_case: 15 }])
+  assert.deepEqual([page.data.specVisible, sub(), page.data.visibleItems[0].cells[0].str], [false, '饮料 · 份 · 500毫升 × 15瓶/件 · 当前结余 6', '3'])
+  assert.deepEqual(listed(), ['500ml×15', '330ml×24'])
+  page.onOpenDishSpec()
+  await page.onSaveDishSpec()
+  assert.deepEqual([saves.length, page.data.specVisible], [1, false])
+  page.onOpenDishSpec()
+  type('specMl', '')
+  await page.onSaveDishSpec()
+  assert.deepEqual([saves[1].bottle_ml, sub()], [null, '饮料 · 份 · 15瓶/件 · 当前结余 6'])
+  assert.deepEqual(listed(), ['15瓶/件', '330ml×24'])
+})
+
 test('没卖过的点确认按推算数填上，取消恢复原来填的，随盘点保存', async () => {
   const { loadPage, tap } = require('./reception_harness.js')
   const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')

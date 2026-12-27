@@ -76,6 +76,11 @@ Page({
     dishShortVisible: false,
     dishShortName: '',
     dishShortEdit: '',
+    specVisible: false,
+    specSaving: false,
+    specName: '',
+    specMl: '',
+    specCase: '',
     diffConfirmVisible: false,
     diffRows: [],
     placeVisible: false,
@@ -131,6 +136,7 @@ Page({
           cells: helper.placeCells(it, d.places),
           key,
           showName: helper.showNameOf(it),
+          specShort: helper.specShort(it),
           theoreticalText: helper.formatQty(it.theoretical_qty),
           openingText: helper.formatQty(it.opening_qty),
           inText: helper.formatQty(it.stock_in_qty),
@@ -407,7 +413,7 @@ Page({
   _refreshDishHistoryHead() {
     const item = this._dishHistoryItem()
     if (!item) return
-    const dishInfo = [item.short_name && item.dish_name, item.category_name || '未分类', item.unit_name].filter(Boolean).join(' · ')
+    const dishInfo = [item.short_name && item.dish_name, item.category_name || '未分类', item.unit_name, helper.specText(item)].filter(Boolean).join(' · ')
     this.setData({ dishHistoryTitle: item.showName, dishHistorySub: `${dishInfo} · 当前结余 ${this.data.dishHistoryStock}` })
   },
 
@@ -509,6 +515,48 @@ Page({
     if (await this._saveShortNames([Object.assign({}, item, { edit })])) {
       this.setData({ dishShortVisible: false })
       this._refreshDishHistoryHead()
+    }
+  },
+
+  // 明细弹窗里给当前这一个商品设置规格：单瓶容量、整件数量，都可以留空
+  onOpenDishSpec() {
+    const item = this._dishHistoryItem()
+    if (item) this.setData({ specVisible: true, specName: item.dish_name, specMl: String(item.bottle_ml || ''), specCase: String(item.bottles_per_case || '') })
+  },
+
+  onCloseDishSpec() {
+    if (!this.data.specSaving) this.setData({ specVisible: false })
+  },
+
+  onSpecInput(e) {
+    this.setData({ [e.currentTarget.dataset.field]: String(e.detail.value || '').replace(/\D/g, '') })
+  },
+
+  async onSaveDishSpec() {
+    if (this.data.specSaving) return
+    const item = this._dishHistoryItem()
+    const { specMl, specCase } = this.data
+    if ((specMl && !Number(specMl)) || (specCase && !Number(specCase))) {
+      wx.showToast({ title: '规格不能填 0', icon: 'none' })
+      return
+    }
+    const spec = { bottle_ml: Number(specMl) || null, bottles_per_case: Number(specCase) || null }
+    if (!item || (spec.bottle_ml === (item.bottle_ml || null) && spec.bottles_per_case === (item.bottles_per_case || null))) {
+      this.setData({ specVisible: false })
+      return
+    }
+    this.setData({ specSaving: true })
+    try {
+      await api.saveSpec(Object.assign({ dish_code: item.dish_code, dish_tag: item.dish_tag }, spec))
+      // 只换规格，不重新加载，免得冲掉还没保存的实盘数
+      this.setData({ specVisible: false, allItems: this.data.allItems.map(it => it.key === item.key ? Object.assign({}, it, spec, { specShort: helper.specShort(spec) }) : it) })
+      this.applyFilter()
+      this._refreshDishHistoryHead()
+      wx.showToast({ title: '规格已保存', icon: 'success' })
+    } catch (_) {
+      // 失败原因 performWebRequest 已经提示，填的内容留着
+    } finally {
+      this.setData({ specSaving: false })
     }
   },
 

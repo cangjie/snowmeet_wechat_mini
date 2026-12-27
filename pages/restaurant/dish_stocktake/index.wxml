@@ -59,7 +59,7 @@
       <view class="td td-check"><view class="th-v">核对</view></view>
     </view>
     <view wx:for="{{visibleItems}}" wx:key="key" class="tr {{item.confirmed ? 'tr--confirmed' : ''}}" style="{{places.length > 3 ? 'width:' + (488 + 66 * places.length) + 'rpx' : ''}}">
-      <view class="td td-name td-link" data-key="{{item.key}}" bindtap="onOpenDishHistory"><view><view wx:if="{{item.stock_in_qty < 0}}" class="warn-icon"></view>{{item.showName}}</view></view>
+      <view class="td td-name td-link" data-key="{{item.key}}" bindtap="onOpenDishHistory"><view><view wx:if="{{item.stock_in_qty < 0}}" class="warn-icon"></view>{{item.showName}}<view wx:if="{{item.specShort}}" class="name-spec">{{item.specShort}}</view></view></view>
       <text class="td td-num">{{item.openingText}}</text>
       <text class="td td-num">{{item.inText}}</text>
       <text class="td td-num">{{item.saleText}}</text>
@@ -110,6 +110,7 @@
           <view class="dish-hist-title">
             <text class="modal-title">{{dishHistoryTitle}}</text>
             <view class="dish-short-btn" bindtap="onOpenDishShort">设置简称</view>
+            <view class="dish-short-btn" bindtap="onOpenDishSpec">设置规格</view>
           </view>
           <text class="dish-hist-sub">{{dishHistorySub}}</text>
         </view>
@@ -328,6 +329,30 @@
       <view class="dialog-actions">
         <view class="sort-btn sort-btn--cancel {{shortSaving ? 'disabled' : ''}}" bindtap="onCloseDishShort">取消</view>
         <view class="sort-btn sort-btn--save {{shortSaving ? 'disabled' : ''}}" bindtap="onSaveDishShort">{{shortSaving ? '保存中...' : '保存'}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{specVisible}}" class="dialog-mask" catchtouchmove="noop">
+    <view class="dialog-panel">
+      <view class="dialog-title">设置规格</view>
+      <view class="dialog-sub">{{specName}}</view>
+      <view class="spec-list">
+        <view class="spec-row">
+          <text class="spec-label">单瓶容量</text>
+          <input class="place-input" type="number" maxlength="5" placeholder="如 500" value="{{specMl}}" data-field="specMl" bindinput="onSpecInput" />
+          <text class="spec-unit">毫升</text>
+        </view>
+        <view class="spec-row">
+          <text class="spec-label">整件数量</text>
+          <input class="place-input" type="number" maxlength="4" placeholder="如 15" value="{{specCase}}" data-field="specCase" bindinput="onSpecInput" />
+          <text class="spec-unit">瓶/件</text>
+        </view>
+        <view class="spec-tip">罐装、盒装也按“瓶”填；不确定的可以留空</view>
+      </view>
+      <view class="dialog-actions">
+        <view class="sort-btn sort-btn--cancel {{specSaving ? 'disabled' : ''}}" bindtap="onCloseDishSpec">取消</view>
+        <view class="sort-btn sort-btn--save {{specSaving ? 'disabled' : ''}}" bindtap="onSaveDishSpec">{{specSaving ? '保存中...' : '保存'}}</view>
       </view>
     </view>
   </view>

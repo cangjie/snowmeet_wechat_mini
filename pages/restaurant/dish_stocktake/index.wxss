@@ -10,6 +10,7 @@
 .td { box-sizing: border-box; flex-shrink: 0; }
 .td-name { flex: 1; min-width: 0; padding-right: 10rpx; word-break: break-all; }
 .td-link { color: #0052d9; }
+.name-spec { margin-top: 4rpx; font-size: 21rpx; color: #888; }
 .td-num { width: 50rpx; text-align: center; font-size: 24rpx; }
 .td-balance { font-weight: 700; }
 .td-place { width: 66rpx; padding: 0 3rpx; text-align: center; }
@@ -147,6 +148,11 @@
 .dialog-sub { margin-top: 14rpx; font-size: 26rpx; color: #666; text-align: center; word-break: break-all; }
 .dialog-input { height: 80rpx; min-height: 80rpx; margin: 26rpx 0 30rpx; box-sizing: border-box; padding: 0 20rpx; border: 1rpx solid #d9e2ec; border-radius: 10rpx; background: #f8fafc; font-size: 28rpx; }
 .dialog-actions { display: flex; gap: 20rpx; }
+.spec-list { margin: 26rpx 0 30rpx; }
+.spec-row { display: flex; align-items: center; gap: 16rpx; margin-bottom: 16rpx; font-size: 28rpx; }
+.spec-label { flex-shrink: 0; color: #111827; }
+.spec-unit { width: 84rpx; flex-shrink: 0; color: #666; }
+.spec-tip { font-size: 23rpx; color: #888; }
 
 /* 存放位置 */
 .place-list { margin-top: 20rpx; }

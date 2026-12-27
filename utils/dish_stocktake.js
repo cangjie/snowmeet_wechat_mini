@@ -30,6 +30,10 @@ function countRow(it) {
 
 // 有简称显示简称，没有显示全称
 const showNameOf = it => it.short_name || it.dish_name || ''
+// 规格：500毫升 × 15瓶/件，没填的那一项不写
+const specText = it => [it.bottle_ml ? it.bottle_ml + '毫升' : '', it.bottles_per_case ? it.bottles_per_case + '瓶/件' : ''].filter(Boolean).join(' × ')
+// 列表商品名下面的窄列用：500ml×15，只填了整件数量时是 15瓶/件
+const specShort = it => it.bottle_ml ? it.bottle_ml + 'ml' + (it.bottles_per_case ? '×' + it.bottles_per_case : '') : specText(it)
 const matchDish = (it, kw) => [it.dish_name, it.short_name, it.dish_code].some(s => String(s || '').toLowerCase().includes(kw))
 
 function filterItems(items, opts = {}) {
@@ -486,4 +490,4 @@ function groupStocktakeDiffs(rows) {
   }))
 }
 
-module.exports = { groupStocktakeDiffs,  showNameOf, formatQty, placeCells, countRow, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, mergeSortRows, sortByNumbers }
+module.exports = { groupStocktakeDiffs, showNameOf, specText, specShort, formatQty, placeCells, countRow, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, mergeSortRows, sortByNumbers }
