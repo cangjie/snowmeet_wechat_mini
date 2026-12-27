@@ -24,7 +24,7 @@ const order = (patch) => Object.assign({ id: 50, type: '养护', valid: 1, deale
   paying_amount: 230, pay_with_deposit: false, wechat_unverified: false, cares: [{ id: 1, valid: 1, tasks: [] }], payments: [], availablePayments: [], paidAmount: 0 }, patch)
 const pending = (patch) => order(Object.assign({ careProxyDeposit: { token: 'tk', settled: false, depositPaid: 0, remaining: 230 } }, patch))
 const card = (patch) => Object.assign({ shop: '万龙服务中心', code: 'C1', bizDate: '2026-12-26T10:00:00', customerText: '张三 186****0001', cares: [],
-  totalAmount: 230, depositPaid: 0, payerText: '', remaining: 230, settled: false, closed: false, isOrderMember: false, isPayer: false,
+  totalAmount: 230, depositPaid: 0, payers: [], remaining: 230, settled: false, closed: false, isOrderMember: false,
   depositBalance: 500, depositToPay: 230 }, patch)
 
 async function openCard(t, data, reply) {
@@ -80,20 +80,29 @@ test('收款组件：已选后不再给入口，把卡片口令交给页面', t 
 })
 
 test('付款人储值够：确认后按页面金额扣款', async t => {
-  const { log, page } = await openCard(t, null, (url) => url.includes('/Pay?') ? card({ settled: true, remaining: 0, depositPaid: 230, isPayer: true, depositToPay: 0 }) : card())
+  const { log, page } = await openCard(t, null, (url) => url.includes('/Pay?') ? card({ settled: true, remaining: 0, depositPaid: 230, payers: [{ text: '李四', amount: 230, isMe: true }], depositToPay: 0 }) : card())
   assert.equal(page.data.card.canDeposit, true)
   assert.equal(page.data.card.canWepay, false)
   page.onPayDeposit(); await settle()
   assert.deepEqual(log.requests[1], ['CareProxyDeposit/Pay', { token: 'tk', amount: 230 }])
   assert.equal(page.data.card.settled, true)
+  assert.deepEqual(page.data.card.payerLines, [{ name: '你', amountStr: '¥230.00' }])
   assert.equal(page.data.card.canDeposit, false)
   assert.equal(page.onShareAppMessage().path, '/pages/index/index')
 })
 
-test('付款人储值不够：说明差额由送板顾客付，不给微信支付', async t => {
+test('付款人储值不够：说明差额怎么付，不给微信支付', async t => {
   const { page } = await openCard(t, card({ depositBalance: 100, depositToPay: 100 }))
-  assert.match(page.data.card.tip, /先扣 ¥100\.00，差的 ¥130\.00 由送板顾客自己支付/)
+  assert.match(page.data.card.tip, /先扣 ¥100\.00，差的 ¥130\.00 可以由别人接着用储值付/)
   assert.equal(page.data.card.canWepay, false)
+})
+
+test('第一个人没付够，第二个人（包括店员）可以接着用储值付', async t => {
+  const { log, page } = await openCard(t, card({ depositPaid: 11, remaining: 219, depositBalance: 1700, depositToPay: 219, payers: [{ text: '李四', amount: 11, isMe: false }] }))
+  assert.equal(page.data.card.canDeposit, true)
+  assert.deepEqual(page.data.card.payerLines, [{ name: '李四', amountStr: '¥11.00' }])
+  page.onPayDeposit(); await settle()
+  assert.deepEqual(log.requests[1], ['CareProxyDeposit/Pay', { token: 'tk', amount: 219 }])
 })
 
 test('没有储值的人：不能付，只能转发', async t => {
@@ -105,7 +114,7 @@ test('没有储值的人：不能付，只能转发', async t => {
 
 test('送板顾客：差额直接去微信付款；还没人付时要先确认', async t => {
   const reply = (data) => (url) => url.includes('PayRemainder') ? 88 : data
-  const a = await openCard(t, null, reply(card({ isOrderMember: true, depositToPay: 0, depositPaid: 100, remaining: 130, payerText: '李四' })))
+  const a = await openCard(t, null, reply(card({ isOrderMember: true, depositToPay: 0, depositPaid: 100, remaining: 130, payers: [{ text: '李四', amount: 100 }] })))
   a.page.onWepay(); await settle()
   assert.equal(a.log.modals.length, 0)
   assert.deepEqual(a.log.nav, ['/pages/order/payment_entry?paymentId=88'])

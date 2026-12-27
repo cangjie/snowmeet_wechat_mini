@@ -545,6 +545,25 @@ test('出码页分享二维码：没建订单的码先延长有效期再分享�
   assert.deepEqual([extended, shared], [[1, 1, 1], ['q1', 'q2']])
   page.stop()
 })
+test('出码页微信收款发小程序卡片：没建订单的先延长有效期，延长失败要提醒；菜单转发不带订单', async () => {
+  let extend = async () => ({}), nextId = 0
+  const extended = [], modals = []
+  const { page, area } = staffPage({
+    create: async () => ({ id: ++nextId, code: 'rs_v' + nextId, qrText: 'q', tablesSelected: true, neverExpires: false }),
+    share: id => { extended.push(id); return extend() }
+  })
+  global.wx.showModal = o => modals.push(o.title)
+  await area('散台')
+  await page.sendCard()
+  const card = page.onShareAppMessage({ from: 'button' })
+  assert.equal(card.path, '/pages/restaurant/self_pay_customer/index?code=rs_v1')
+  assert.deepEqual([extended, modals], [[1], []])
+  extend = async () => { throw 404 }
+  await page.sendCard()
+  assert.deepEqual(modals, ['卡片可能很快失效'])
+  assert.equal(page.onShareAppMessage({ from: 'menu' }).path, '/pages/index/index')
+  page.stop()
+})
 test('顾客扫码后看到订单明细；手填金额的码没有订单就不显示；轮询内容没变不重画', async () => {
   const bill = { tablesText: '卡3', dishes: [{ name: '长寿面', meta: '', qtyStr: '×2', amountStr: '¥16.00', isGift: false }], lines: [], totalStr: '¥16.00', discounts: [], paidStr: '', dueStr: '¥16.00' }
   let view = { stage: 'ready', hasPhone: true, bill }

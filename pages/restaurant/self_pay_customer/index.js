@@ -1,11 +1,14 @@
 const app = getApp()
 const api = require('../self_pay_api.js')
+const { payCard, homeCard } = require('../../../utils/pay_card.js')
 function money(s) { return /^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(s) && Number(s) <= 10000000 }
 Page({
   data: { code: '', stage: 'loading', amount: '', bill: null, hasSubmitted: false, phonePrompt: false, busy: false },
   onLoad(options) { this.setData({ code: options.code || '' }); this._timer = null; this._phoneDecided = false; this._leaving = false; this._paymentId = null; this._submittedAmount = null; this._amountEdited = false; this._paying = false; this._waitDelay = 500 },
   onShow() { if (!this._leaving && !this._paying) this.scan() },
   onHide() { this.stop() }, onUnload() { this.stop() },
+  // 还没付的可以转发给别人付
+  onShareAppMessage() { return this.data.stage === 'ready' ? payCard({ type: '餐饮', code: this.data.code }) : homeCard() },
   stop() { if (this._timer) clearInterval(this._timer); this._timer = null },
   start() { if (!this._timer) this._timer = setInterval(() => this.poll(), 2000) },
   async scan() {

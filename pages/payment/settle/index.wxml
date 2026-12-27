@@ -19,7 +19,7 @@
     </view>
     <order-summary-card wx:if="{{orderId}}" orderId="{{orderId}}" bind:loaded="onOrderLoaded"/>
     <button wx:if="{{isRestaurant}}" class="restaurant-append" bindtap="onRestaurantAppend">查看订单并追加餐饮</button>
-    <order-payment wx:if="{{orderId}}" orderId="{{orderId}}" bind:paid="onPaid" bind:selfpay="onSelfPay" bind:proxy="onProxyChange"/>
+    <order-payment wx:if="{{orderId}}" orderId="{{orderId}}" bind:paid="onPaid" bind:selfpay="onSelfPay" bind:proxy="onProxyChange" bind:paycard="onPayCard"/>
   </view>
   <reception-tabbar active="open"/>
 </view>

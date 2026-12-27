@@ -40,7 +40,7 @@ test('付款已作废（支付记录不存在）：提示二维码已失效，�
   page.onShow()
   await settle()
   assert.equal(page.data.identity.status, 'error')
-  assert.equal(page.data.identity.errorMessage, '二维码已失效，请让店员重新出码')
+  assert.equal(page.data.identity.errorMessage, '这次付款已失效，请让店员重新出码或重新发送')
 })
 
 test('订单已支付或已取消：照后端的话提示，不改写成身份验证失败', async t => {

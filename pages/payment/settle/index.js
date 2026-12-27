@@ -4,6 +4,7 @@
 const careCards = require('../../../utils/careCardSale.js')
 const shortfall = require('../../../utils/restaurant_shortfall.js')
 const careProxy = require('../../../utils/care_proxy_deposit.js')
+const { payCard } = require('../../../utils/pay_card.js')
 Page({
   data: {
     orderId: 0,
@@ -17,7 +18,11 @@ Page({
   },
   // 养护「他人储值支付」：收款组件里的「发送支付卡片」按钮由页面出卡片
   onProxyChange(e) { this._proxy = e.detail },
-  onShareAppMessage() {
+  // 微信收款：二维码下面的「发送支付卡片」
+  onPayCard(e) { this._payCard = e.detail },
+  onShareAppMessage(res) {
+    const kind = res && res.from === 'button' && res.target && res.target.dataset && res.target.dataset.card
+    if (kind === 'pay' && this._payCard) return payCard(this._payCard)
     const p = this._proxy
     return p && p.pending ? careProxy.shareCard(p.token, p.remaining) : careProxy.shareHome()
   },

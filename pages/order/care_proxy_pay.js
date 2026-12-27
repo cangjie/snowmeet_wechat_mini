@@ -1,6 +1,6 @@
 // pages/order/care_proxy_pay.js
 // 养护单「他人储值支付」的小程序卡片落地页。店员发给顾客或付款人，谁都可以再转发。
-//   付款人：用自己的储值付，不够就扣光；送板顾客本人：转发给付款人，或自己微信付（差额也在这里付）。
+//   付款人：用自己的储值付，不够就扣光，别人可以接着付；送板顾客本人：转发给付款人，或自己微信付（差额也在这里付）。
 const app = getApp()
 const util = require('../../utils/util.js')
 const proxy = require('../../utils/care_proxy_deposit.js')
@@ -28,11 +28,10 @@ Page({
     const canDeposit = open && card.depositToPay > 0
     let tip = ''
     if (open) {
-      if (card.isOrderMember) tip = depositDone ? '剩下的由你自己支付，付清后才能取板。' : '把卡片转发给要付款的人，对方打开后用储值支付。付清后才能取板。'
-      else if (depositDone) tip = '剩下的由送板顾客自己支付。'
-      else if (!canDeposit) tip = '你没有可用的储值，可以把卡片转发给要付款的人。'
-      else if (card.depositToPay < card.remaining) tip = '你的储值不够付整单，会先扣 ' + money(card.depositToPay)
-        + '，差的 ' + money(card.remaining - card.depositToPay) + ' 由送板顾客自己支付。'
+      if (card.isOrderMember) tip = (depositDone ? '剩下的可以转发给别人接着用储值付，也可以自己付。' : '把卡片转发给要付款的人，对方打开后用储值支付。') + '付清后才能取板。'
+      else if (!canDeposit) tip = '你没有可用的储值，可以把卡片转发给别人接着付。'
+      else if (card.depositToPay < card.remaining) tip = '你的储值不够全部付清，会先扣 ' + money(card.depositToPay)
+        + '，差的 ' + money(card.remaining - card.depositToPay) + ' 可以由别人接着用储值付，或由送板顾客自己支付。'
     }
     this.setData({
       error: '',
@@ -40,9 +39,9 @@ Page({
         open, canDeposit, tip, depositDone,
         canWepay: open && card.isOrderMember,
         dateStr: util.formatDate(new Date(card.bizDate)),
-        totalStr: money(card.totalAmount), depositPaidStr: money(card.depositPaid), remainingStr: money(card.remaining),
+        totalStr: money(card.totalAmount), remainingStr: money(card.remaining),
         balanceStr: money(card.depositBalance), toPayStr: money(card.depositToPay),
-        paidByStr: card.isPayer ? '你' : (card.payerText || '付款人')
+        payerLines: (card.payers || []).map((p) => ({ name: p.isMe ? '你' : (p.text || '付款人'), amountStr: money(p.amount) }))
       })
     })
   },

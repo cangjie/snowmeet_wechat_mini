@@ -40,7 +40,7 @@
   <!-- 养护·他人储值支付：已开工，等付款人付；店员也可以在下面直接收款 -->
   <view wx:if="{{proxyPending}}" class="proxy-panel">
     <view class="proxy-title">可以开始养护了</view>
-    <view class="proxy-tip">{{careDepositDeducted ? '把卡片发给送板顾客，由顾客自己付剩下的 ' + depositRestStr + '。' : '把卡片发给顾客或付款人，对方打开后用储值支付。'}}付清之前不能取板。</view>
+    <view class="proxy-tip">{{careDepositDeducted ? '还差 ' + depositRestStr + '。把卡片发给别人接着用储值付，或由送板顾客自己付。' : '把卡片发给顾客或付款人，对方打开后用储值支付。'}}付清之前不能取板。</view>
     <button class="care-writeoff-btn" open-type="share">发送支付卡片</button>
     <button class="proxy-plain-btn" bindtap="onProxyOrderDetail">查看订单</button>
     <view class="proxy-tip proxy-tip--foot">也可以由店员直接收款：</view>
@@ -69,7 +69,12 @@
         {{payStageLabel}}
       </view>
     </view>
-    <button wx:if="{{qrCodeUrl}}" class="qr-share-btn" bindtap="onShareQrCode">
+    <!-- 他人储值支付的单上面已经有「发送支付卡片」，不重复给 -->
+    <button wx:if="{{payCardReady && !proxyPending}}" class="qr-share-btn" open-type="share" data-card="pay" bindtap="onSendPayCard">
+      <van-icon name="share-o" size="14px" color="#4aa9e9"/>
+      <text>发送支付卡片给微信好友</text>
+    </button>
+    <button wx:if="{{qrCodeUrl && payMethod === 'alipay'}}" class="qr-share-btn" bindtap="onShareQrCode">
       <van-icon name="share-o" size="14px" color="#4aa9e9"/>
       <text>转发二维码给微信好友</text>
     </button>

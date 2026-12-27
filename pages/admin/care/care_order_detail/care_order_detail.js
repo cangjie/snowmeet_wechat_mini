@@ -356,7 +356,7 @@ Page({
         showGoPay: unpaid || cardProcessing || depositPending,
         proxyPending: this._proxyPending,
         proxyTip: this._proxyPending
-          ? (depositPending ? '差额由送板顾客自己支付，付清之前不能取板。' : '等待他人用储值支付 ' + util.showAmount(payingAmount) + '，付清之前不能取板。') : '',
+          ? (depositPending ? '差额可以由别人接着用储值付，或由送板顾客自己支付。付清之前不能取板。' : '等待他人用储值支付 ' + util.showAmount(payingAmount) + '，付清之前不能取板。') : '',
         depositPartTip: depositPending
           ? '已用储值 ' + util.showAmount(depositState.deposit) + '，还需收款 ' + util.showAmount(depositState.rest) : '',
         canUndoDepositPart: depositPending && depositState.canUndo,

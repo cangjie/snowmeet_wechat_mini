@@ -1,6 +1,7 @@
 // 养护单「他人储值支付」（2026-12-26）：店员选了之后养护先开工，把小程序卡片发给顾客或付款人，
-// 付款人打开卡片用自己的储值付；不够的差额由送板顾客自己付；付清才能取板。规则在后端 CareProxyDepositService。
+// 付款人打开卡片用自己的储值付；不够时别人可以接着用储值付，或由送板顾客自己付；付清才能取板。规则在后端 CareProxyDepositService。
 const util = require('./util.js')
+const { logo, homeCard } = require('./pay_card.js')
 
 const PENDING_STATUS = '待他人支付'
 
@@ -27,14 +28,12 @@ const needVerify = (order) => !order.wechat_unverified
 const workStarted = (tasks) => (tasks || []).some((t) => t && t.task_name !== '安全检查' && t.task_name !== '发板'
   && (t.status !== '未开始' || t.start_time || t.end_time))
 
-const _logo = () => 'https://' + getApp().globalData.domainName + '/images/snowmeet_logo.png'
 // 发出去的小程序卡片。一定要带图：不带图微信会截当前页面，店员页面上的内容就发出去了
 const shareCard = (token, remaining) => ({
   title: '养护订单待支付 ' + util.showAmount(remaining) + '，点开用储值支付',
   path: '/pages/order/care_proxy_pay?token=' + encodeURIComponent(token),
-  imageUrl: _logo()
+  imageUrl: logo()
 })
-// 店员页面右上角菜单转发、或订单已经不用付了：只发首页，不带订单
-const shareHome = () => ({ path: '/pages/index/index', imageUrl: _logo() })
+const shareHome = homeCard
 
 module.exports = { PENDING_STATUS, startPromise, getCardPromise, payPromise, payRemainderPromise, isPending, canStart, needVerify, workStarted, shareCard, shareHome }

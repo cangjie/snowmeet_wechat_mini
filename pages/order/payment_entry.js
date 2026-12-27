@@ -3,6 +3,7 @@ const app = getApp()
 const data = require('../../utils/data.js')
 const util = require('../../utils/util.js')
 const foodVoucherSubscribe = require('../../utils/food_voucher_subscribe.js')
+const { payCard, homeCard } = require('../../utils/pay_card.js')
 Page({
 
   /**
@@ -98,7 +99,7 @@ Page({
         var errorMessage = '身份验证查询失败，请重试'
         if (backendMessage === '支付记录不存在') {
           errorCode = 'payment_not_found'
-          errorMessage = '二维码已失效，请让店员重新出码'
+          errorMessage = '这次付款已失效，请让店员重新出码或重新发送'
         } else if (backendMessage) {
           errorCode = 'check_rejected'
           errorMessage = backendMessage
@@ -159,8 +160,11 @@ Page({
   /**
    * Called when user click on the top right corner to share
    */
+  // 还没付的可以转发给别人付
   onShareAppMessage() {
-
+    const { order, payment, paymentId } = this.data
+    if (!order || !payment || payment.status !== '待支付') return homeCard()
+    return payCard({ type: order.type, amount: payment.amount, paymentId })
   },
   renderData(order){
     var that = this
@@ -218,6 +222,15 @@ Page({
           item.categoryName = (item.category && item.category.name) || item.class_name || '-'
         }
       }
+    }
+    // 零售订单：每件商品一行
+    if (order.type == '零售') {
+      order.retailLines = (order.retails || []).map(line => ({
+        id: line.id,
+        name: (line.product && line.product.name) || line.retail_type || '商品',
+        entertain: String(line.order_type || '').trim() === '招待',
+        amountStr: util.showAmount(line.deal_price || 0)
+      }))
     }
     // 养护订单：每件装备一段（装备 / 项目 / 所用券卡 / 金额），文案口径对齐开单页 _svcChips
     if (order.type == '养护' && order.cares && order.cares.length){

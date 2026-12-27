@@ -26,6 +26,7 @@ Component({
     subPayMethod: '',
     inputedPayMethod: '',
     loadingQr: false,
+    payCardReady: false,      // 微信收款已出码，可以发支付卡片
     isZeroAmount: false,
     isCare: false,            // 养护订单
     isRestaurant: false,      // 餐饮接待单
@@ -69,7 +70,8 @@ Component({
       that._stopSelfPayPolling()
       that._stopVerifyPolling()
       that.closeSocket()
-      if (that.data.order && that.data.paymentId && that.data.paymentStatus !== 'paid') {
+      // 支付卡片已经发给顾客的不能作废，店员离开后顾客还要付
+      if (that.data.order && that.data.paymentId && that.data.paymentStatus !== 'paid' && !that._cardSent) {
         data.cancelPayingPromise(that.data.order.id, app.globalData.sessionKey, that.data.paymentId).catch(function () {})
       }
     }
@@ -352,6 +354,7 @@ Component({
         payMethod: method,
         qrCodeUrl: '',
         loadingQr: false,
+        payCardReady: false,
         paymentId: null,
         subPayMethodIndex: null,
         subPayMethod: '',
@@ -360,6 +363,7 @@ Component({
         payStageLabel: '等待扫码…'
       })
       that._paidHandled = false
+      that._cardSent = false
       that.stopStatusPolling()
       that._stopSelfPayPolling()
       that.triggerEvent('selfpay', { view: null })
@@ -411,6 +415,7 @@ Component({
         var qrCodeUrl = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
         // 付款单要等顾客填了金额才有，所以这里不设 paymentId，离开本页也不会取消顾客正在付的款
         that._displayPaymentQr(null, qrCodeUrl, version)
+        that._readyPayCard({ code: view.code })
         var poll = function () { that._pollSelfPay(view.id, version) }
         that._stopSelfPayPolling()
         that._selfPayTimer = setInterval(poll, 2000)
@@ -491,6 +496,7 @@ Component({
         var qrText = 'https://mini.snowmeet.top/mapp/order_payment?paymentId=' + payment.id.toString()
         var qrCodeUrl = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(qrText)
         that._displayPaymentQr(payment.id, qrCodeUrl, version)
+        that._readyPayCard({ paymentId: payment.id })
         var logUrl = app.globalData.requestPrefix + 'Order/LogShowWechatQrCode/' + payment.order_id.toString() + '?sessionKey=' + app.globalData.sessionKey
         util.performWebRequest(logUrl, null)
         that.initWebSocket()
@@ -576,6 +582,16 @@ Component({
       })
     },
 
+    // 微信收款：把付款页做成小程序卡片发给顾客，卡片内容由所在页面的 onShareAppMessage 给出
+    _readyPayCard(target) {
+      var order = this.data.order
+      if (this.data.payMethod !== 'wechat' || !(target.code || target.paymentId)) return
+      this.setData({ payCardReady: true })
+      this.triggerEvent('paycard', Object.assign({ type: order.type, amount: order.paying_amount }, target))
+    },
+    onSendPayCard() { this._cardSent = true },
+
+    // 支付宝打不开微信小程序，仍转发二维码图片
     onShareQrCode() {
       if (!this.data.qrCodeUrl) {
         wx.showToast({ title: '二维码尚未生成', icon: 'none' })

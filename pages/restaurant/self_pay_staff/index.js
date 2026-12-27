@@ -3,6 +3,7 @@ const api = require('../self_pay_api.js')
 const picker = require('../self_pay_table_picker.js')
 const shortfall = require('../../../utils/restaurant_shortfall.js')
 const localQrImage = require('../../../utils/local_qr_image.js')
+const { payCard, homeCard } = require('../../../utils/pay_card.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
 const selectionOf = tableNo => [{ tableNo, amount: null }]
 const tools = require('../discount_tools.js')
@@ -496,6 +497,7 @@ Page({
       }
       this._id = view.id
       this._neverExpires = !!view.neverExpires
+      this._code = view.code
       const url = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
       const qr = localQrImage.isLocalUrl(url) ? await localQrImage.load(url) : url
       if (version !== this._version) return
@@ -530,7 +532,16 @@ Page({
       } })
   },
   refresh() { this.create() },
-  // 顾客不在现场：把二维码图片发到微信。没建订单的码 2 分钟就失效，先让后端延长到 24 小时，没延长成就不分享
+  // 微信收款：把付款页做成小程序卡片发给顾客。没建订单的码 2 分钟就失效，点按钮时让后端延长到 24 小时
+  sendCard() {
+    if (!this._id || this._neverExpires) return
+    return api.share(this._id).catch(() => wx.showModal({ title: '卡片可能很快失效', content: '延长有效期没有成功，请重新生成后再发一次。', showCancel: false }))
+  },
+  onShareAppMessage(res) {
+    if (!res || res.from !== 'button' || !this.data.qr || !this._code) return homeCard()
+    return payCard({ type: '餐饮', amount: this.data.issued, code: this._code })
+  },
+  // 支付宝收款、顾客不在现场：把二维码图片发到微信。没建订单的码 2 分钟就失效，先让后端延长到 24 小时，没延长成就不分享
   async shareQr() {
     const id = this._id, qr = this.data.qr
     if (!id || !qr || this.data.sharing) return
