@@ -306,7 +306,7 @@ test('封板按钮：热蜡或养板都能封，两样都没选 / 非雪季才�
 
 test('养护详情、结算页、标签、关联装备摘要、未取板列表都能看到养板', async t => {
   assert.match(read('pages/admin/care/care_order_detail/care_order_detail.js'), /care\.maintain_board === 1\) chips\.push\(\{ text: '养板'/);
-  assert.match(read('pages/order/payment_entry.js'), /maintain_board == 1\) svcs\.push\(/);
+  assert.match(read('utils/order_items.js'), /maintain_board == 1\) svcs\.push\(/);
   assert.match(read('components/care/print_care_label.wxml'), /care\.maintain_board == 1\? '养板 '/);
   assert.match(read('components/care/print_care_label.js'), /care\.maintain_board == 1 \? "养板：" : "热打蜡："/);
   assert.match(read('components/linked-care-summary/index.js'), /care\.maintain_board === 1\) projects\.push\('养板'\)/);

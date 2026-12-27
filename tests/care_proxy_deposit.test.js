@@ -70,7 +70,7 @@ test('收款组件：已选后不再给入口，把卡片口令交给页面', t 
   assert.equal(component.data.canProxyDeposit, false)
   assert.equal(component.data.proxyPending, true)
   const event = component.events.find(e => e.name === 'proxy')
-  assert.deepEqual(event.detail, { pending: true, token: 'tk', remaining: 230 })
+  assert.deepEqual([event.detail.pending, event.detail.token, event.detail.remaining, event.detail.order.id], [true, 'tk', 230, component.data.order.id])
   const settlePage = loadPage('pages/payment/settle/index.js', {})
   assert.equal(settlePage.onShareAppMessage().path, '/pages/index/index')
   settlePage.onProxyChange({ detail: event.detail })

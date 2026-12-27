@@ -23,3 +23,5 @@
   </view>
   <reception-tabbar active="open"/>
 </view>
+<!-- 支付卡片封面的画布，放在屏幕外 -->
+<canvas type="2d" id="payCardCanvas" style="position: fixed; left: -10000px; top: 0; width: 500px; height: 400px; pointer-events: none;"></canvas>

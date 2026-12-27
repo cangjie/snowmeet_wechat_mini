@@ -18,6 +18,7 @@ const { pickerBrands } = require('../../../../utils/brand_filter.js');
 const foodVoucherSubscribe = require('../../../../utils/food_voucher_subscribe.js');
 const depositPart = require('../../../../utils/care_deposit_part.js');
 const careProxy = require('../../../../utils/care_proxy_deposit.js');
+const cover = require('../../../../utils/pay_card_image.js');
 
 // 临时（用户 2026-11-25）：手头没有打印机没法测试，点「重新打印标签存根」按钮就算重新打印了（清掉「角度改过、标签没重打」）。
 // 有打印机后改成 false：状态只在 print-care 发出 printed（标签真的打完）时才清，见 onLabelPrinted。
@@ -230,6 +231,7 @@ Page({
     const bizDate = order.biz_date ? new Date(order.biz_date) : null;
     order.bizDateStr = bizDate ? util.formatDate(bizDate) : '';
     this._proxyPending = careProxy.isPending(order);
+    if (this._proxyPending) cover.warm(this, cover.fromOrder(order, order.paying_amount));
     const cares = (order.cares || []).map((care) => this._renderCare(care));
     // 首次进入且没有 deep-link 参数时，默认展开第一件装备。
     if (!this._targetCareId && cares.length > 0) {
@@ -720,7 +722,7 @@ Page({
   onShareAppMessage() {
     const order = this.data.order;
     if (!careProxy.isPending(order)) return careProxy.shareHome();
-    return careProxy.shareCard(order.careProxyDeposit.token, order.paying_amount);
+    return cover.withCover(this, careProxy.shareCard(order.careProxyDeposit.token, order.paying_amount), cover.fromOrder(order, order.paying_amount));
   },
 
   onModifyOrder() {

@@ -78,3 +78,5 @@
     <view wx:else class="hint">{{!tables.length ? '选桌号并填应付金额，就会显示收款二维码' : billError ? '应付金额格式不对' : bill ? '点“确定”生成收款二维码' : '请填写顾客应付金额'}}</view>
   </view>
 </view>
+<!-- 支付卡片封面的画布，放在屏幕外 -->
+<canvas type="2d" id="payCardCanvas" style="position: fixed; left: -10000px; top: 0; width: 500px; height: 400px; pointer-events: none;"></canvas>

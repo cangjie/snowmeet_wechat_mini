@@ -4,6 +4,13 @@
 const app = getApp()
 const util = require('../../utils/util.js')
 const proxy = require('../../utils/care_proxy_deposit.js')
+const cover = require('../../utils/pay_card_image.js')
+
+const coverOf = (card) => ({
+  type: '养护', shop: card.shop, code: card.code, date: card.dateStr, amount: card.remaining,
+  lines: (card.cares || []).map((c) => ({ name: c.equipment || '养护装备', note: c.services || '' })),
+  notes: card.depositPaid > 0 ? ['订单 ' + card.totalStr, '已支付 ' + util.showAmount(card.depositPaid)] : []
+})
 
 Page({
   data: { card: null, error: '', busy: false },
@@ -44,6 +51,7 @@ Page({
         payerLines: (card.payers || []).map((p) => ({ name: p.isMe ? '你' : (p.text || '付款人'), amountStr: money(p.amount) }))
       })
     })
+    if (open) cover.warm(this, coverOf(this.data.card))
   },
 
   onPayDeposit() {
@@ -86,6 +94,6 @@ Page({
   onShareAppMessage() {
     const card = this.data.card
     if (!card || !card.open) return proxy.shareHome()
-    return proxy.shareCard(this._token, card.remaining)
+    return cover.withCover(this, proxy.shareCard(this._token, card.remaining), coverOf(card))
   }
 })

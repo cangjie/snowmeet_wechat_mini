@@ -143,7 +143,7 @@ Component({
         if (!careWriteoff) { patch.isZeroAmount = true }
       }
       that.setData(patch)
-      if (patch.proxyPending) that.triggerEvent('proxy', { pending: true, token: order.careProxyDeposit.token, remaining: order.paying_amount })
+      if (patch.proxyPending) that.triggerEvent('proxy', { pending: true, token: order.careProxyDeposit.token, remaining: order.paying_amount, order: order })
       if (order.careCardSale && order.paidAmount >= order.total_amount) that.markPaid(order)
     },
 
@@ -587,7 +587,7 @@ Component({
       var order = this.data.order
       if (this.data.payMethod !== 'wechat' || !(target.code || target.paymentId)) return
       this.setData({ payCardReady: true })
-      this.triggerEvent('paycard', Object.assign({ type: order.type, amount: order.paying_amount }, target))
+      this.triggerEvent('paycard', Object.assign({ type: order.type, amount: order.paying_amount, order: order }, target))
     },
     onSendPayCard() { this._cardSent = true },
 

@@ -1,6 +1,7 @@
 const app = getApp()
 const api = require('../self_pay_api.js')
 const { payCard, homeCard } = require('../../../utils/pay_card.js')
+const cover = require('../../../utils/pay_card_image.js')
 function money(s) { return /^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(s) && Number(s) <= 10000000 }
 Page({
   data: { code: '', stage: 'loading', amount: '', bill: null, hasSubmitted: false, phonePrompt: false, busy: false },
@@ -8,7 +9,10 @@ Page({
   onShow() { if (!this._leaving && !this._paying) this.scan() },
   onHide() { this.stop() }, onUnload() { this.stop() },
   // 还没付的可以转发给别人付
-  onShareAppMessage() { return this.data.stage === 'ready' ? payCard({ type: '餐饮', code: this.data.code }) : homeCard() },
+  onShareAppMessage() {
+    if (this.data.stage !== 'ready') return homeCard()
+    return cover.withCover(this, payCard({ type: '餐饮', code: this.data.code }), this.data.bill ? cover.fromBill(this.data.bill) : null)
+  },
   stop() { if (this._timer) clearInterval(this._timer); this._timer = null },
   start() { if (!this._timer) this._timer = setInterval(() => this.poll(), 2000) },
   async scan() {
@@ -42,6 +46,7 @@ Page({
       if (!this._amountEdited && !this.data.amount) patch.amount = String(v.totalAmount)
     }
     this.setData(patch)
+    if (patch.bill) cover.warm(this, cover.fromBill(patch.bill))
   },
   skipPhone() { this._phoneDecided = true; this.setData({ phonePrompt: false }) },
   async phone(e) {

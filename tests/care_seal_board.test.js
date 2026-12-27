@@ -225,7 +225,7 @@ test('封板按钮：排在刮蜡之后；没选热蜡或非雪季时置灰；�
 test('养护详情、未取板列表、结算页、标签都能看到封板', async t => {
   const detail = read('pages/admin/care/care_order_detail/care_order_detail.js');
   assert.match(detail, /care\.seal_board === 1\) chips\.push\(\{ text: '封板'/);
-  assert.match(read('pages/order/payment_entry.js'), /seal_board == 1\) svcs\.push\('封板'\)/);
+  assert.match(read('utils/order_items.js'), /seal_board == 1\) svcs\.push\('封板'\)/);
   assert.match(read('components/care/print_care_label.wxml'), /care\.seal_board == 1\? '封板 '/);
   const label = read('components/care/print_care_label.js');
   assert.match(label, /care\.seal_board == 1 \? "封板（不刮蜡）" : "刮蜡："/);

@@ -5,6 +5,7 @@ const careCards = require('../../../utils/careCardSale.js')
 const shortfall = require('../../../utils/restaurant_shortfall.js')
 const careProxy = require('../../../utils/care_proxy_deposit.js')
 const { payCard } = require('../../../utils/pay_card.js')
+const cover = require('../../../utils/pay_card_image.js')
 Page({
   data: {
     orderId: 0,
@@ -17,14 +18,21 @@ Page({
     cardCompletionError: ''
   },
   // 养护「他人储值支付」：收款组件里的「发送支付卡片」按钮由页面出卡片
-  onProxyChange(e) { this._proxy = e.detail },
+  onProxyChange(e) {
+    this._proxy = e.detail
+    cover.warm(this, this._coverOf(e.detail, e.detail.remaining))
+  },
+  _coverOf(detail, amount) { return detail.order ? cover.fromOrder(detail.order, amount) : null },
   // 微信收款：二维码下面的「发送支付卡片」
-  onPayCard(e) { this._payCard = e.detail },
+  onPayCard(e) {
+    this._payCard = e.detail
+    cover.warm(this, this._coverOf(e.detail, e.detail.amount))
+  },
   onShareAppMessage(res) {
     const kind = res && res.from === 'button' && res.target && res.target.dataset && res.target.dataset.card
-    if (kind === 'pay' && this._payCard) return payCard(this._payCard)
+    if (kind === 'pay' && this._payCard) return cover.withCover(this, payCard(this._payCard), this._coverOf(this._payCard, this._payCard.amount))
     const p = this._proxy
-    return p && p.pending ? careProxy.shareCard(p.token, p.remaining) : careProxy.shareHome()
+    return p && p.pending ? cover.withCover(this, careProxy.shareCard(p.token, p.remaining), this._coverOf(p, p.remaining)) : careProxy.shareHome()
   },
   onOrderLoaded(e) { this.setData({ isRestaurant: (e.detail && e.detail.type) === '餐饮' }) },
   onRestaurantAppend() { if (this.data.isRestaurant && this.data.orderId) wx.redirectTo({ url: '/pages/restaurant/order_detail/index?id=' + this.data.orderId }) },

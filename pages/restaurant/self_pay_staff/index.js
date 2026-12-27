@@ -4,6 +4,8 @@ const picker = require('../self_pay_table_picker.js')
 const shortfall = require('../../../utils/restaurant_shortfall.js')
 const localQrImage = require('../../../utils/local_qr_image.js')
 const { payCard, homeCard } = require('../../../utils/pay_card.js')
+const util = require('../../../utils/util.js')
+const cover = require('../../../utils/pay_card_image.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
 const selectionOf = tableNo => [{ tableNo, amount: null }]
 const tools = require('../discount_tools.js')
@@ -504,6 +506,7 @@ Page({
       const msg = `请${payFor ? '店员' : '顾客'}用${this.data.payChannel === 'alipay' ? '支付宝' : '微信'}扫码，支付成功后自动打开订单详情`
       if (view && view.orderId) this._unpaidAllCache = null
       this.setData({ qr, loading: false, message: msg, preOrderId: view.orderId || null, preOrderCode: view.orderCode || '' })
+      if (this.data.payChannel !== 'alipay') cover.warm(this, this._coverInfo())
       this._timer = setInterval(() => this.poll(version), 1500)
     } catch (_) { if (version === this._version) this.setData({ loading: false, message: '出码失败，请重新生成' }) }
   },
@@ -539,7 +542,19 @@ Page({
   },
   onShareAppMessage(res) {
     if (!res || res.from !== 'button' || !this.data.qr || !this._code) return homeCard()
-    return payCard({ type: '餐饮', amount: this.data.issued, code: this._code })
+    return cover.withCover(this, payCard({ type: '餐饮', amount: this.data.issued, code: this._code }), this._coverInfo())
+  },
+  // 卡片封面：桌号、匹配到的美团单菜品、优惠；没匹配到美团单的只有桌号和金额
+  _coverInfo() {
+    const { tables, discounts, issued, giftedDishKeys, discountTotalStr } = this.data
+    const lines = []
+    this._matchedOrders().forEach(order => (order.dishes || []).filter(d => !d.isReturned).forEach(d => {
+      const gift = d.isGift || giftedDishKeys[order.orderNo + ':' + d.idx]
+      lines.push({ name: d.name + (gift ? '（赠）' : ''), right: (d.count ? '×' + d.count + '  ' : '') + util.showAmount(d.totalPrice || 0) })
+    }))
+    if (!lines.length) lines.push({ name: '餐饮消费', right: util.showAmount(issued) })
+    return { type: '餐饮', table: tables[0] ? tables[0].tableNo : '', date: util.formatDate(new Date()), code: this.data.preOrderCode, lines, amount: Number(issued),
+      notes: discounts.length && discountTotalStr ? ['已优惠 ' + util.showAmount(discountTotalStr)] : [] }
   },
   // 支付宝收款、顾客不在现场：把二维码图片发到微信。没建订单的码 2 分钟就失效，先让后端延长到 24 小时，没延长成就不分享
   async shareQr() {
