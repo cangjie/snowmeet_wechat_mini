@@ -1,0 +1,11 @@
+@import './payment_entry.wxss';
+
+.empty { padding: 200rpx 40rpx; text-align: center; font-size: 28rpx; color: #666; }
+.tip { padding: 8rpx 24rpx 24rpx; font-size: 26rpx; line-height: 1.6; color: #666; }
+.result { padding: 24rpx; text-align: center; font-size: 34rpx; font-weight: 600; color: #666; }
+.result--ok { color: #07A35A; }
+button.act { width: 100%; min-height: 88rpx; margin: 0 0 20rpx; padding: 0; border-radius: 12rpx;
+  display: flex; align-items: center; justify-content: center; font-size: 30rpx; font-weight: 600; line-height: 1.2; }
+button.act::after { border: none; }
+button.act--main { background: #2EA6D0; color: #fff; }
+button.act--plain { background: #fff; color: #2EA6D0; border: 1px solid #2EA6D0; box-sizing: border-box; }

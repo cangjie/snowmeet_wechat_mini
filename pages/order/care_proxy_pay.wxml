@@ -1,0 +1,34 @@
+<view wx:if="{{error}}" class="empty">{{error}}</view>
+<view wx:elif="{{!card}}" class="empty">请稍候……</view>
+
+<view wx:else class="page">
+  <view class="card">
+    <view class="section-title">养护订单</view>
+    <view class="row"><text class="label">店铺</text><text class="value">{{card.shop}}</text></view>
+    <view class="row"><text class="label">订单号</text><text class="value">{{card.code}}</text></view>
+    <view class="row"><text class="label">日期</text><text class="value">{{card.dateStr}}</text></view>
+    <view wx:if="{{card.customerText}}" class="row"><text class="label">送板顾客</text><text class="value">{{card.customerText}}</text></view>
+  </view>
+
+  <view wx:if="{{card.cares.length}}" class="card">
+    <view class="section-title">养护内容</view>
+    <view wx:for="{{card.cares}}" wx:key="index" class="row"><text class="label">{{item.equipment || '装备'}}</text><text class="value">{{item.services || '-'}}</text></view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">金额</view>
+    <view class="row"><text class="label">订单金额</text><text class="value value--amount">{{card.totalStr}}</text></view>
+    <view wx:if="{{card.depositDone}}" class="row"><text class="label">{{card.paidByStr}}已用储值支付</text><text class="value value--amount">{{card.depositPaidStr}}</text></view>
+    <view wx:if="{{card.open}}" class="row"><text class="label">还需支付</text><text class="value value--pay">{{card.remainingStr}}</text></view>
+    <view wx:if="{{card.canDeposit}}" class="row"><text class="label">我的储值余额</text><text class="value value--amount">{{card.balanceStr}}</text></view>
+  </view>
+
+  <view wx:if="{{card.closed}}" class="result">订单已关闭</view>
+  <view wx:elif="{{card.settled}}" class="result result--ok">订单已付清</view>
+
+  <view wx:if="{{card.tip}}" class="tip">{{card.tip}}</view>
+  <button wx:if="{{card.canDeposit}}" class="act act--main" disabled="{{busy}}" bindtap="onPayDeposit">用储值支付 {{card.toPayStr}}</button>
+  <button wx:if="{{card.canWepay && card.depositDone}}" class="act act--main" disabled="{{busy}}" bindtap="onWepay">微信支付 {{card.remainingStr}}</button>
+  <button wx:if="{{card.open}}" class="act {{card.canWepay && !card.depositDone ? 'act--main' : 'act--plain'}}" open-type="share">{{card.depositDone && !card.isOrderMember ? '转发给送板顾客' : '转发给付款人'}}</button>
+  <button wx:if="{{card.canWepay && !card.depositDone}}" class="act act--plain" disabled="{{busy}}" bindtap="onWepay">自己用微信支付</button>
+</view>

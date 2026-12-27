@@ -244,3 +244,13 @@
   border-radius: 999rpx;
   background: #ffffff;
 }
+
+/* 养护·他人储值支付 */
+.proxy-panel { margin: 16rpx 0; padding: 28rpx 24rpx 20rpx; background: #eaf5fb; border-radius: 12rpx; text-align: center; }
+.proxy-title { font-size: 32rpx; font-weight: 600; color: #0b1c30; }
+.proxy-tip { margin: 12rpx 0 24rpx; font-size: 26rpx; line-height: 1.5; color: #3f4850; }
+.proxy-tip--foot { margin: 20rpx 0 0; }
+.proxy-plain-btn { width: 100%; height: 80rpx; margin-top: 16rpx; padding: 0; background: #fff; color: #006495; border-radius: 8rpx;
+                   font-size: 28rpx; line-height: 1.2; display: flex; align-items: center; justify-content: center; }
+.proxy-plain-btn::after { border: none; }
+.proxy-entry { margin-top: 16rpx; }

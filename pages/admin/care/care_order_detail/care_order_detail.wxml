@@ -134,6 +134,8 @@
 
     <!-- 未收款：去结算页收款 / 核销 -->
     <view wx:if="{{payment.depositPartTip}}" class="deposit-part-tip">{{payment.depositPartTip}}</view>
+    <view wx:if="{{payment.proxyTip}}" class="deposit-part-tip">{{payment.proxyTip}}</view>
+    <button wx:if="{{payment.proxyPending}}" class="btn btn--primary btn--block proxy-share-btn" open-type="share">发送支付卡片</button>
     <view wx:if="{{payment.showGoPay}}" class="btn btn--primary btn--block" catchtap="onGoPay">{{payment.goPayLabel}}</view>
     <view wx:if="{{payment.canUndoDepositPart}}" class="btn btn--plain btn--block" catchtap="onUndoDepositPart">{{payment.undoDepositPartLabel}}</view>
     <view wx:if="{{payment.canModifyOrder}}" class="btn btn--plain btn--block" catchtap="onModifyOrder">修改订单</view>
@@ -489,7 +491,10 @@
             </view>
 
             <!-- 发板核销：四方式（正常完成路径，仅终态显示；取消走上方「取消养护」按钮弹窗） -->
-            <view wx:if="{{task.task_name === '发板' && task._current && task.status === '未开始' && !care._canCancel}}" class="task-panel">
+            <view wx:if="{{task.task_name === '发板' && care._unpaidHold}}" class="task-panel">
+              <view class="veri-hint">订单还没付清，不能取板</view>
+            </view>
+            <view wx:if="{{task.task_name === '发板' && task._current && task.status === '未开始' && !care._canCancel && !care._unpaidHold}}" class="task-panel">
               <view class="veri-seg">
                 <view class="btn btn--veri {{care._veriType === '扫码取板' ? 'btn--primary' : 'btn--plain'}}"
                       data-cidx="{{cidx}}" data-type="扫码取板" catchtap="onVeriTypeTap">扫码取板</view>

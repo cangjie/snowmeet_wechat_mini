@@ -3,6 +3,7 @@
 // 租赁 / 养护 / 零售等业务通用，调用方带 orderId 跳入即可。
 const careCards = require('../../../utils/careCardSale.js')
 const shortfall = require('../../../utils/restaurant_shortfall.js')
+const careProxy = require('../../../utils/care_proxy_deposit.js')
 Page({
   data: {
     orderId: 0,
@@ -13,6 +14,12 @@ Page({
     cardPreview: null,
     cardCompletionBusy: false,
     cardCompletionError: ''
+  },
+  // 养护「他人储值支付」：收款组件里的「发送支付卡片」按钮由页面出卡片
+  onProxyChange(e) { this._proxy = e.detail },
+  onShareAppMessage() {
+    const p = this._proxy
+    return p && p.pending ? careProxy.shareCard(p.token, p.remaining) : careProxy.shareHome()
   },
   onOrderLoaded(e) { this.setData({ isRestaurant: (e.detail && e.detail.type) === '餐饮' }) },
   onRestaurantAppend() { if (this.data.isRestaurant && this.data.orderId) wx.redirectTo({ url: '/pages/restaurant/order_detail/index?id=' + this.data.orderId }) },

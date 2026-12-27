@@ -17,6 +17,7 @@ const brandMatch = require('../../../../utils/brand_match.js');
 const { pickerBrands } = require('../../../../utils/brand_filter.js');
 const foodVoucherSubscribe = require('../../../../utils/food_voucher_subscribe.js');
 const depositPart = require('../../../../utils/care_deposit_part.js');
+const careProxy = require('../../../../utils/care_proxy_deposit.js');
 
 // 临时（用户 2026-11-25）：手头没有打印机没法测试，点「重新打印标签存根」按钮就算重新打印了（清掉「角度改过、标签没重打」）。
 // 有打印机后改成 false：状态只在 print-care 发出 printed（标签真的打完）时才清，见 onLabelPrinted。
@@ -228,6 +229,7 @@ Page({
   renderOrder(order) {
     const bizDate = order.biz_date ? new Date(order.biz_date) : null;
     order.bizDateStr = bizDate ? util.formatDate(bizDate) : '';
+    this._proxyPending = careProxy.isPending(order);
     const cares = (order.cares || []).map((care) => this._renderCare(care));
     // 首次进入且没有 deep-link 参数时，默认展开第一件装备。
     if (!this._targetCareId && cares.length > 0) {
@@ -310,7 +312,8 @@ Page({
       && !hasEffectedCare
       && !hasRefundBatch;
     const canCloseOrder = order.type === '养护' && order.valid == 1 && order.recepting != 1
-      && order.dealed != 1 && order.closed != 1 && paid === 0 && !hasPaidOrDebt && !hasEffectedCare && !hasRefundBatch
+      && order.dealed != 1 && order.closed != 1 && paid === 0 && !hasPaidOrDebt && !hasRefundBatch
+      && (!hasEffectedCare || (this._proxyPending && (order.cares || []).every((c) => !c || c.valid == 0 || c.is_cancel)))
       && !(order.careCardSale && (order.careCardSale.completed || order.careCardSale.hasPaymentOrDebt));
     const payingAmount = order.paying_amount || 0;
     let goPayLabel = '去核销';
@@ -351,6 +354,9 @@ Page({
         payRows,
         refundRows,
         showGoPay: unpaid || cardProcessing || depositPending,
+        proxyPending: this._proxyPending,
+        proxyTip: this._proxyPending
+          ? (depositPending ? '差额由送板顾客自己支付，付清之前不能取板。' : '等待他人用储值支付 ' + util.showAmount(payingAmount) + '，付清之前不能取板。') : '',
         depositPartTip: depositPending
           ? '已用储值 ' + util.showAmount(depositState.deposit) + '，还需收款 ' + util.showAmount(depositState.rest) : '',
         canUndoDepositPart: depositPending && depositState.canUndo,
@@ -573,6 +579,9 @@ Page({
     // 可取消：发板本身未完成，且不是"只剩发板没完成"（那个终态走正常发板，不提供取消——
     // 全部养护工作已完成时没有"取消"的业务意义）。已开始的任务同样可取消，不要求"未开始"。
     care._canCancel = !!finishTask && !finishDone && !allNonFinishDone;
+    // 他人储值支付没付清：不能取板；没动工的可以取消，动工了的付清才能取消（后端同样会拦）
+    care._unpaidHold = !!this._proxyPending && !!finishTask && !finishDone && (!care._canCancel || careProxy.workStarted(care._tasks));
+    if (care._unpaidHold) care._canCancel = false;
     if (care._canCancel) {
       // 取消原因草稿跨无关操作重载保留，同 safeCheck 字段的持久化方式
       care._cancelReason = ui.cancelReason[care.id] || '';
@@ -705,6 +714,13 @@ Page({
     wx.navigateTo({ url: sale && sale.retailOrderId
       ? '/pages/payment/settle/index?orderId=' + sale.retailOrderId + '&careOrderId=' + order.id
       : '/pages/payment/settle/index?orderId=' + order.id });
+  },
+
+  // 他人储值支付：「发送支付卡片」
+  onShareAppMessage() {
+    const order = this.data.order;
+    if (!careProxy.isPending(order)) return careProxy.shareHome();
+    return careProxy.shareCard(order.careProxyDeposit.token, order.paying_amount);
   },
 
   onModifyOrder() {

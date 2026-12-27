@@ -767,3 +767,7 @@
   line-height: 1.5;
   color: #9aa3ac;
 }
+
+/* 他人储值支付：发送支付卡片（button 组件默认样式要清掉） */
+button.proxy-share-btn { width: 100%; }
+button.proxy-share-btn::after { border: none; }

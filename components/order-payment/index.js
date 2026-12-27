@@ -6,6 +6,7 @@ const util = require('../../utils/util.js')
 const data = require('../../utils/data.js')
 const localQrImage = require('../../utils/local_qr_image.js')
 const depositPart = require('../../utils/care_deposit_part.js')
+const careProxy = require('../../utils/care_proxy_deposit.js')
 
 Component({
   properties: {
@@ -39,6 +40,8 @@ Component({
     careDepositDeducted: false, // 养护单已经抵扣了储值、还差一部分没收
     depositDeductedStr: '',
     canUndoDepositPart: false,
+    canProxyDeposit: false,   // 养护单可以选「他人储值支付」
+    proxyPending: false,      // 已选他人储值支付、还没付清
     _verifyShow: false,       // 微信身份核验二维码弹层
     _verifyQrUrl: '',
     _verifyTip: ''
@@ -109,7 +112,9 @@ Component({
         careDepositDeducted: deducted.deducted && deducted.rest > 0,
         canUndoDepositPart: deducted.deducted && deducted.rest > 0 && deducted.canUndo,
         depositDeductedStr: deducted.deducted ? util.showAmount(deducted.deposit) : '',
-        payingAmountStr: util.showAmount(order.paying_amount)
+        payingAmountStr: util.showAmount(order.paying_amount),
+        canProxyDeposit: careProxy.canStart(order),
+        proxyPending: careProxy.isPending(order)
       }
       if (careDepositPart) {
         patch.depositPartAmount = split.deposit
@@ -136,6 +141,7 @@ Component({
         if (!careWriteoff) { patch.isZeroAmount = true }
       }
       that.setData(patch)
+      if (patch.proxyPending) that.triggerEvent('proxy', { pending: true, token: order.careProxyDeposit.token, remaining: order.paying_amount })
       if (order.careCardSale && order.paidAmount >= order.total_amount) that.markPaid(order)
     },
 
@@ -236,6 +242,41 @@ Component({
       })
     },
 
+    // ── 他人储值支付：养护先开工，再把小程序卡片发给顾客或付款人 ──
+    onProxyDepositTap() {
+      var that = this
+      var order = that.data.order
+      if (!order || that.data.depositBusy) return
+      if (careProxy.needVerify(order)) { that._openWechatVerify('proxy'); return }
+      wx.showModal({
+        title: '他人储值支付',
+        content: '确定后可以马上开始养护，订单不能再修改。付清之前不能取板。',
+        confirmText: '确定',
+        success: function (res) { if (res.confirm) that._startProxyDeposit() }
+      })
+    },
+    _startProxyDeposit() {
+      var that = this
+      if (that.data.depositBusy) return
+      // 正在展示的收款码由后端作废，这里一起收起来
+      that._paymentQrVersion = (that._paymentQrVersion || 0) + 1
+      that.stopStatusPolling()
+      that.closeSocket()
+      that.setData({ depositBusy: true, payMethod: '', qrCodeUrl: '', paymentId: null, loadingQr: false })
+      wx.showLoading({ title: '处理中…', mask: true })
+      careProxy.startPromise(that.data.order.id).then(function () {
+        wx.hideLoading()
+      }).catch(function () {
+        wx.hideLoading()   // 失败原因 performWebRequest 已提示
+      }).then(function () {
+        that.setData({ depositBusy: false })
+        that.loadOrder()
+      })
+    },
+    onProxyOrderDetail() {
+      wx.redirectTo({ url: '/pages/admin/care/care_order_detail/care_order_detail?id=' + this.data.order.id })
+    },
+
     // ── 微信身份核验二维码 + 轮询（照搬 rent_order_detail 机制，共用 order.wechat_unverified）──
     // purpose: 'writeoff'（0元/储值核销）| 'alipay'（支付宝支付前核验）
     _openWechatVerify(purpose) {
@@ -275,6 +316,8 @@ Component({
               that.onConfirmOtherPaid()
             } else if (that._verifyPurpose === 'depositPart') {
               that._doDepositPart()
+            } else if (that._verifyPurpose === 'proxy') {
+              that.onProxyDepositTap()
             } else {
               that._doWriteoff()
             }

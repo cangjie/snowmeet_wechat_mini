@@ -16,7 +16,7 @@ const WARRANTY_OPTION = 'warranty'
 const STATUS_CLASS = {
   '临时订单': 'temp',
   '支付成功': 'paid', '已下单': 'paid', '已完成': 'paid',
-  '部分支付': 'partial',
+  '部分支付': 'partial', '待他人支付': 'partial',
   '待生成': 'unpaid', '待支付': 'unpaid', '订单关闭': 'unpaid',
   '全额退款': 'refund', '部分退款': 'refund', '退款失败': 'refund',
   '挂账': 'credit'
@@ -304,7 +304,7 @@ Page({
       // 未支付的订单（待生成 / 待支付 / 订单关闭）还没有收到钱，同样不计入。
       // 部分退款的订单：未取消的装备仍在服务，金额 / 减免照常计入（部分退款反映在 totalEarnAmount 里）。
       // 已退款的取消装备保留原金额，其余取消装备不算。
-      var skipOrderAmounts = order.unpaid
+      var skipOrderAmounts = order.unpaid || order.statusLabel === '待他人支付'
       order.skipAmounts = skipOrderAmounts
       if (!skipOrderAmounts) {
         for (var r = 0; r < order.careRows.length; r++) {

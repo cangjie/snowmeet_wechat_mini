@@ -37,6 +37,15 @@
     <view wx:if="{{canUndoDepositPart}}" class="deposit-undo" bindtap="onUndoDepositPart">撤销储值抵扣</view>
   </view>
 
+  <!-- 养护·他人储值支付：已开工，等付款人付；店员也可以在下面直接收款 -->
+  <view wx:if="{{proxyPending}}" class="proxy-panel">
+    <view class="proxy-title">可以开始养护了</view>
+    <view class="proxy-tip">{{careDepositDeducted ? '把卡片发给送板顾客，由顾客自己付剩下的 ' + depositRestStr + '。' : '把卡片发给顾客或付款人，对方打开后用储值支付。'}}付清之前不能取板。</view>
+    <button class="care-writeoff-btn" open-type="share">发送支付卡片</button>
+    <button class="proxy-plain-btn" bindtap="onProxyOrderDetail">查看订单</button>
+    <view class="proxy-tip proxy-tip--foot">也可以由店员直接收款：</view>
+  </view>
+
   <!-- 店员代付：目前只有餐饮 -->
   <pay-for-member wx:if="{{isRestaurant && !isZeroAmount && payMethod !== 'other'}}" phone="{{payFor.phone}}" name="{{payFor.name}}" isNew="{{payFor.isNew}}" orderMemberId="{{order.member_id || 0}}" bind:change="onPayForChange"/>
 
@@ -88,6 +97,17 @@
         <text class="pay-row-text">其他支付（现金 / 刷卡）</text>
       </view>
       <van-icon name="{{payMethod === 'other' ? 'checked' : 'circle'}}" size="20px" color="{{payMethod === 'other' ? '#4aa9e9' : '#bfc7d1'}}"/>
+    </view>
+  </view>
+
+  <!-- 养护·他人储值支付入口 -->
+  <view wx:if="{{canProxyDeposit}}" class="pay-list proxy-entry">
+    <view class="pay-row" bindtap="onProxyDepositTap">
+      <view class="pay-row-left">
+        <view class="pay-icon pay-icon--other"><van-icon name="friends" size="14px" color="#ffffff"/></view>
+        <text class="pay-row-text">他人储值支付</text>
+      </view>
+      <van-icon name="arrow" size="16px" color="#bfc7d1"/>
     </view>
   </view>
 
