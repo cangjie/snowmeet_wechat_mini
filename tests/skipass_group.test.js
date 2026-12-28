@@ -35,15 +35,15 @@ test('解析 25-26 真实商品名：时长、场次、装备', () => {
     assert.equal(p.duration, expect.duration, name)
     assert.equal(p.session, expect.session, name)
     assert.equal(p.gear, expect.gear, name)
-    assert.equal(p.holiday, false, name)
+    assert.equal(p.variant, '', name)
   })
 })
 
 test('节日专享、午连夜、魔毯区、次卡、不含雪具', () => {
   let p = g.parseProductName('【25-26雪季节日专享】1.5天含雪具套票')
-  assert.deepEqual([p.holiday, p.duration, p.session, p.gear], [true, '1.5天', '日场', '含雪具'])
+  assert.deepEqual([p.variant, p.duration, p.session, p.gear], ['节假日', '1.5天', '日场', '含雪具'])
   p = g.parseProductName('【25-26雪季节日专享】午连夜自带板雪票')
-  assert.deepEqual([p.holiday, p.session, p.gear], [true, '午连夜', '自带板'])
+  assert.deepEqual([p.variant, p.session, p.gear], ['节假日', '午连夜', '自带板'])
   p = g.parseProductName('【25-26雪季】夜场新手含全套装备魔毯滑雪票')
   assert.deepEqual([p.area, p.session, p.gear], ['魔毯区', '夜场', '含全套雪具'])
   p = g.parseProductName('【万龙预售2026-27】夜场3次卡(不含雪具)限平日使用')
@@ -55,14 +55,14 @@ test('分组标题和键', () => {
   assert.equal(title('【25-26雪季】1天日场自带板滑雪票'), '1天日场')
   assert.equal(title('【25-26雪季】4小时日场含雪具滑雪票'), '4小时日场')
   assert.equal(title('【25-26雪季】夜场自带板滑雪票'), '夜场')
-  assert.equal(title('【25-26雪季节日专享】午连夜自带板雪票'), '节日专享·午连夜')
-  assert.equal(title('【25-26雪季节日专享】1.5天含雪具套票'), '节日专享·1.5天日场')
+  assert.equal(title('【25-26雪季节日专享】午连夜自带板雪票'), '午连夜')
+  assert.equal(title('【25-26雪季节日专享】1.5天含雪具套票'), '1.5天日场')
   assert.equal(title('【25-26雪季】夜场新手含全套装备魔毯滑雪票'), '魔毯区·夜场')
   assert.equal(title('【万龙预售2026-27】夜场3次卡(不含雪具)限平日使用'), '3次卡·夜场')
   // 同一时长场次、不同装备同组
   const k = n => g.groupKey(g.parseProductName(n))
   assert.equal(k('【25-26雪季】1天日场自带板滑雪票'), k('【25-26雪季】1天日场含全套雪具滑雪票'))
-  assert.notEqual(k('【25-26雪季】1天日场自带板滑雪票'), k('【25-26雪季节日专享】1天自带板雪票'))
+  assert.equal(k('【25-26雪季】1天日场自带板滑雪票'), k('【25-26雪季节日专享】1天自带板雪票'))
 })
 
 test('认不出场次和时长的商品归「其他」，不丢', () => {
@@ -75,7 +75,7 @@ test('认不出场次和时长的商品归「其他」，不丢', () => {
   assert.equal(groups[1].products[0].id, 1)
 })
 
-test('首页顺序：日场按时长，再夜场、午连夜，再节日专享，魔毯区，其他', () => {
+test('首页顺序：日场按时长，再夜场、午连夜，再魔毯区，其他；节日专享不单列', () => {
   const groups = g.buildGroups([
     product(1, '万龙纪念徽章', NOV),
     product(2, '【25-26雪季】夜场魔毯区自带板滑雪票', NOV),
@@ -90,7 +90,7 @@ test('首页顺序：日场按时长，再夜场、午连夜，再节日专享�
   ], MORNING)
   assert.deepEqual(groups.map(x => x.title), [
     '4小时日场', '6小时日场', '1天日场', '1.5天日场', '2天日场',
-    '夜场', '午连夜', '节日专享·1天日场', '魔毯区·夜场', '其他'
+    '夜场', '午连夜', '魔毯区·夜场', '其他'
   ])
 })
 
@@ -260,6 +260,41 @@ test('各雪场的「自带板」都显示成「不含雪具」；同组已有�
   assert.deepEqual(build('万龙', ['日场1天自带板雪票', '日场1天雪票']).products.map(p => p.gearLabel), ['自带板', '不含雪具'])
 })
 
+test('云顶、太舞的平日、周末、节假日和换月编码合成一项，每天用各自的商品；日期重叠时不合并', () => {
+  const now = new Date(2026, 11, 28, 9, 0, 0)
+  const p = (id, name, rows, resort) => Object.assign(product(id, name, rows), { resort, source: '大好河山' })
+  let groups = g.buildGroups([
+    p(831, '【太舞】平日日场1天自带板雪票', [['2026-12-30', 286]], '太舞'),
+    p(844, '【太舞】节假日日场1天自带板雪票', [['2027-01-01', 679]], '太舞'),
+    p(847, '【太舞】平日日场1天自带板雪票', [['2027-01-04', 286]], '太舞'),
+    p(850, '【太舞】周末日场1天自带板雪票', [['2027-01-09', 428]], '太舞')
+  ], now)
+  assert.deepEqual(groups.map(x => [x.title, x.subtitle, x.minPriceStr, x.products.length]), [['1天日场', '不含雪具', '286', 1]])
+  assert.deepEqual(groups[0].products[0].prices.map(x => [x.date, x.price, x.productId]), [
+    ['2026-12-30', 286, 831], ['2027-01-01', 679, 844], ['2027-01-04', 286, 847], ['2027-01-09', 428, 850]
+  ])
+  groups = g.buildGroups([
+    p(816, '【云顶】平日日场1天自带板雪票', [['2027-01-01', 408]], '云顶'),
+    p(852, '【云顶】节假日日场1天自带板雪票', [['2027-01-01', 598]], '云顶')
+  ], now)
+  assert.deepEqual(groups[0].products.map(x => x.gearLabel), ['不含雪具·平日', '不含雪具·节假日'])
+})
+
+test('万龙元旦票并进同一项：选元旦用节假日商品和价格；次卡不合并', () => {
+  const wl = (id, name, rows, source) => Object.assign(product(id, name, rows), { resort: '万龙', source: source || '大好河山' })
+  const now = new Date(2026, 11, 28, 9, 0, 0)
+  const NORMAL = wl(641, '【万龙】全雪区日场4小时雪票', [['2026-12-31', 409]])
+  let groups = g.buildGroups([NORMAL, wl(900, '【万龙】节假日全雪区日场4小时雪票', [['2027-01-01', 509]])], now)
+  assert.deepEqual(groups.map(x => [x.title, x.products.length]), [['4小时日场', 1]])
+  assert.deepEqual(groups[0].products[0].prices.map(x => [x.date, x.price, x.productId]), [['2026-12-31', 409, 641], ['2027-01-01', 509, 900]])
+  // 供应商账号不同：不合并
+  groups = g.buildGroups([NORMAL, wl(900, '【万龙】节假日全雪区日场4小时雪票', [['2027-01-01', 509]], '万龙自我游')], now)
+  assert.equal(groups[0].products.length, 2)
+  // 次卡即使日期不重叠也是不同的票
+  groups = g.buildGroups([wl(1, '【万龙预售2026-27】夜场3次卡(不含雪具)', [['2026-12-30', 600]]), wl(2, '【万龙预售2026-27】夜场3次卡(不含雪具)', [['2026-12-31', 659]])], now)
+  assert.equal(groups[0].products.length, 2)
+})
+
 test('云龙通平日票和节假日票合成一项：按日期取各自的价格和真实商品；日期重叠时不合并', () => {
   const now = new Date(2026, 11, 28, 9, 0, 0)
   const wl = (id, name, rows) => Object.assign(product(id, name, rows), { resort: '万龙', source: '大好河山' })
@@ -283,9 +318,9 @@ test('云龙通平日票和节假日票合成一项：按日期取各自的价�
   // 取票地点不同：不合并
   groups = g.buildGroups([wl(901, NORMAL, [['2026-12-31', 700]]), wl(903, HOLIDAY.replace('万龙取票', '云顶取票'), [['2027-01-01', 850]])], now)
   assert.equal(groups[0].products.length, 2)
-  // 其他票的「节日专享」照旧单独一组
+  // 其他票的「节日专享」也不单列
   groups = g.buildGroups([product(1, '1天日场自带板滑雪票', NOV), product(2, '【节日专享】1天自带板雪票', NOV)], MORNING)
-  assert.deepEqual(groups.map(x => x.title), ['1天日场', '节日专享·1天日场'])
+  assert.deepEqual(groups.map(x => x.title), ['1天日场'])
 })
 
 test('云龙通在万龙里单独成组，不和普通 1 天、2 天票混在一起，列表上写明通滑和万龙取票', () => {
