@@ -46,6 +46,8 @@ Page({
     saving: false,
     historyVisible: false,
     historyList: [],
+    historyTab: 'diff',
+    historyTabs: [],
     diffListVisible: false,
     diffListLoading: false,
     diffListFailed: false,
@@ -647,17 +649,26 @@ Page({
   },
 
   async onOpenHistory() {
-    this.setData({ historyVisible: true })
+    this.setData({ historyVisible: true, historyTab: 'diff' })
     try {
       const start = helper.shiftDate(this.data.today, -30)
       const raw = await api.getHistory(start, this.data.today)
       const list = (Array.isArray(raw) ? raw : []).map(h => Object.assign({}, h, {
         categories: h.categories === 'all' ? '全部' : h.categories,
-        as_of_time_short: String(h.as_of_time || '').slice(11, 16)
+        as_of_time_short: String(h.as_of_time || '').slice(11, 16),
+        group: h.diff_items > 0 ? 'diff' : 'ok'
       }))
-      this.setData({ historyList: list })
+      const count = g => list.filter(h => h.group === g).length
+      this.setData({ historyList: list, historyTabs: [
+        { value: 'diff', label: '有异常', count: count('diff') },
+        { value: 'ok', label: '没异常', count: count('ok') }
+      ] })
     } catch (_) {
     }
+  },
+
+  onHistoryTab(e) {
+    this.setData({ historyTab: e.currentTarget.dataset.val })
   },
 
   onCloseHistory() {
