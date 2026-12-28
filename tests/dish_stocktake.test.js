@@ -708,7 +708,7 @@ test('明细弹窗设置规格：单瓶容量和整件数量可以只填一项�
   assert.deepEqual(listed(), ['15瓶/件', '330ml×24'])
 })
 
-test('没卖过的至少填一格且和结余一致才能点「确认」，空格变 0，随盘点保存', async () => {
+test('填一格就能点「确认」（有差、卖过、没结余都行），空格变 0，随盘点保存', async () => {
   const { loadPage, tap } = require('./reception_harness.js')
   const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
   const saves = []
@@ -724,44 +724,37 @@ test('没卖过的至少填一格且和结余一致才能点「确认」，空�
   let page
   try { page = loadPage('pages/restaurant/dish_stocktake/index.js', {}) } finally { if (old) require.cache[apiPath] = old; else delete require.cache[apiPath] }
   await page.loadSnapshot(false)
-  assert.deepEqual(page.data.visibleItems.map(x => [x.canConfirm, x.confirmOff]), [[true, true], [false, false], [false, false], [true, true]])
-  const a = () => { const x = page.data.visibleItems[0]; return [x.cells.map(c => c.str).join(), x.diffText, x.confirmed, page.data.summary.enteredCount] }
+  const row = n => { const x = page.data.visibleItems[n]; return [x.cells.map(c => c.str).join(), x.diffText, x.confirmOff, x.confirmed] }
   const toggle = key => page.onToggleConfirm(tap({ key }))
-  toggle('b__') // 卖过的不能直接确认
-  assert.equal(page.data.summary.enteredCount, 0)
-  // 盘点过的也一样：一格没填点不了，不会自动填上
+  const fill = (key, place, value) => page.onActualInput(Object.assign(tap({ key, place }), { detail: { value } }))
+  // 一格没填点不了，不会自动填上
   toggle('a__')
-  assert.deepEqual([a(), toasts.pop()], [[',', '0', false, 0], '请先填盘点数量，至少填一格'])
-  page.onActualInput(Object.assign(tap({ key: 'a__', place: 0 }), { detail: { value: '10' } }))
-  assert.deepEqual(a(), ['10,', '-1', false, 1])
-  // 手填的和结余对不上，不能点确认
-  assert.equal(page.data.visibleItems[0].confirmOff, true)
+  assert.deepEqual([row(0), toasts.pop(), page.data.summary.enteredCount], [[',', '0', true, false], '请先填盘点数量，至少填一格', 0])
+  // 和结余对不上也能确认：空着的格变成 0，差照样显示；取消后恢复成空的
+  fill('a__', 0, '10')
+  assert.deepEqual(row(0), ['10,', '-1', false, false])
   toggle('a__')
-  assert.deepEqual([a(), toasts.pop()], [['10,', '-1', false, 1], '填的数量和结余对不上'])
-  // 手填到和结余一致不会自动锁住；点确认时保留自己填的分法
-  page.onActualInput(Object.assign(tap({ key: 'a__', place: 0 }), { detail: { value: '11' } }))
-  assert.deepEqual(a(), ['11,', '0', false, 1])
+  assert.deepEqual(row(0), ['10,0', '-1', false, true])
   toggle('a__')
-  assert.deepEqual(a(), ['11,0', '0', true, 1]) // 空着的格变成 0
+  assert.deepEqual(row(0), ['10,', '-1', false, false])
   toggle('a__')
-  assert.deepEqual(a(), ['11,', '0', false, 1]) // 取消后恢复成空的
-  toggle('a__')
-  // 没盘点过的只有结余：不填点不了，手填到合计一致才能确认；取消后留着手填的
-  const d = () => { const x = page.data.visibleItems[3]; return [x.theoreticalText, x.cells.map(c => c.now + ':' + c.str).join(), x.confirmOff, x.confirmed] }
-  const fillD = (place, value) => page.onActualInput(Object.assign(tap({ key: 'd__', place }), { detail: { value } }))
+  // 卖过的、没有结余的、没盘点过的都一样
+  fill('b__', 1, '11')
+  toggle('b__')
+  assert.deepEqual(row(1), ['0,11', '0', false, true])
+  fill('c__', 0, '2')
+  toggle('c__')
+  assert.deepEqual(row(2), ['2,0', '--', false, true])
   toggle('d__')
-  assert.deepEqual(d(), ['4', '--:,--:', true, false])
-  fillD(0, '1')
+  assert.deepEqual(row(3), [',', '0', true, false])
+  fill('d__', 0, '0') // 填 0 也算填了
   toggle('d__')
-  assert.deepEqual(d(), ['4', '--:1,--:', true, false])
-  fillD(1, '3')
-  assert.deepEqual(d(), ['4', '--:1,--:3', false, false])
-  toggle('d__')
-  assert.deepEqual(d(), ['4', '--:1,--:3', false, true])
-  toggle('d__')
-  assert.deepEqual(d(), ['4', '--:1,--:3', false, false])
+  assert.deepEqual(row(3), ['0,0', '-4', false, true])
+  // 保存前照样列出有差的
   await page.onSave()
-  assert.deepEqual(saves.map(lines => lines.map(l => [l.dish_code, l.actual_qty, l.places.map(p => p.qty).join()])), [[['a', 11, '11,0'], ['d', 4, '1,3']]])
+  assert.deepEqual([page.data.diffRows.map(r => r.name + r.diffText), saves.length], [['a-1', 'd-4'], 0])
+  await page.onConfirmDiffSave()
+  assert.deepEqual(saves.map(lines => lines.map(l => [l.dish_code, l.actual_qty, l.places.map(p => p.qty).join()])), [[['a', 10, '10,0'], ['b', 11, '0,11'], ['c', 2, '2,0'], ['d', 0, '0,0']]])
 })
 
 test('存放位置：增加、改名、上移、删除后列跟着变，没保存的数还在', async () => {

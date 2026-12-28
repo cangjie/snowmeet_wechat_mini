@@ -236,7 +236,6 @@ Page({
         cells: row.cells.map((c, i) => Object.assign({}, c, { now: it.place_qtys ? helper.formatQty(it.place_qtys[i]) : '--' }))
       })
       Object.assign(next, helper.countRow(next))
-      next.confirmed = row.confirmed && next.canConfirm && next.diffNum === 0
       return next
     }
     const allItems = this.data.allItems.map(update)
@@ -340,15 +339,15 @@ Page({
           note: it.saved_note || ''
         })
         Object.assign(row, helper.countRow(row))
-        // 看已保存的盘点单：没卖过、盘的数和结余一致的，就是当时确认过的
-        row.confirmed = row.canConfirm && row.actualNum !== null && row.diffNum === 0
+        // 看已保存的盘点单：没卖过、盘的数和结余一致的，按当时核对无误显示
+        row.confirmed = it.sale_qty === 0 && row.actualNum !== null && row.diffNum === 0
         row.savedKey = this._cellsKey(row)
         const draftRow = typed[key]
         if (draftRow) {
           const strAt = (qtys, c) => { const x = (qtys || []).find(q => q.place_id === c.id); return x ? helper.formatQty(x.qty) : '' }
           row.cells = row.cells.map(c => Object.assign({}, c, { str: strAt(draftRow.qtys, c) }))
           Object.assign(row, helper.countRow(row))
-          row.confirmed = !!draftRow.confirmed && row.canConfirm && row.actualNum !== null && row.diffNum === 0
+          row.confirmed = !!draftRow.confirmed && row.actualNum !== null
           if (draftRow.before) this._beforeConfirm[key] = row.cells.map(c => strAt(draftRow.before, c))
         }
         return row
@@ -515,19 +514,19 @@ Page({
     else this.setData({ kbHeight: height }, lift)
   },
 
-  // 确认：至少填一格、合计和结余一致才能点，点了空着的格变成 0、锁住这一行，先存草稿，随「保存盘点」生效。
-  // 取消：解锁，恢复成点之前填的。只有点按钮才锁，手填到一致时不锁，免得还没输完就填不了
+  // 确认：至少填一格就能点，有差也可以。点了空着的格变成 0、锁住这一行，先存草稿，随「保存盘点」生效。
+  // 取消：解锁，恢复成点之前填的。只有点按钮才锁
   onToggleConfirm(e) {
     const key = e.currentTarget.dataset.key
     const i = this.data.allItems.findIndex(it => it.key === key)
     const it = this.data.allItems[i]
-    if (!it || !it.canConfirm) return
+    if (!it) return
     if (it.confirmed) {
       const strs = this._beforeConfirm[key] || it.cells.map(() => '')
       delete this._beforeConfirm[key]
       this._setCells(i, strs, false, false)
     } else if (it.confirmOff) {
-      wx.showToast({ title: it.actualNum === null ? '请先填盘点数量，至少填一格' : '填的数量和结余对不上', icon: 'none' })
+      wx.showToast({ title: '请先填盘点数量，至少填一格', icon: 'none' })
     } else {
       const strs = this._beforeConfirm[key] = it.cells.map(c => c.str)
       this._setCells(i, strs.map(s => s || '0'), true, false)
@@ -780,7 +779,8 @@ Page({
       await api.savePlaces({ items, removed_ids: this._removedPlaces })
       // 列变了要重新加载，已经填了还没保存的数按位置放回去
       const typed = {}
-      const confirmed = this.data.allItems.filter(it => it.confirmed).map(it => it.key)
+      const confirmed = {}
+      this.data.allItems.forEach(it => { if (it.confirmed) confirmed[it.key] = it.actualNum })
       this.data.allItems.forEach(it => it.cells.forEach(c => { if (c.str) typed[it.key + '|' + c.id] = c.str }))
       this.setData({ placeVisible: false })
       await this.loadSnapshot(false)
@@ -788,7 +788,7 @@ Page({
         allItems: this.data.allItems.map(it => {
           const row = Object.assign({}, it, { cells: it.cells.map(c => Object.assign({}, c, { str: typed[it.key + '|' + c.id] || c.str })) })
           Object.assign(row, helper.countRow(row))
-          row.confirmed = confirmed.includes(row.key) && row.diffNum === 0
+          row.confirmed = row.key in confirmed && row.actualNum === confirmed[row.key] // 删掉有数的位置后总数变了，要重新确认
           return row
         })
       })
