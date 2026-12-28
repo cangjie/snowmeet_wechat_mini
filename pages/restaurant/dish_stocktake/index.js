@@ -233,7 +233,7 @@ Page({
     return val
   },
 
-  // 确认：各位置按推算的数填上（已经填得和结余一致的不动）并锁住这一行，随「保存盘点」一起保存。
+  // 确认：一格没填的按推算的数填上，填了的要和结余一致，然后锁住这一行，随「保存盘点」一起保存。
   // 取消：解锁，恢复成确认前填的。只有点按钮才锁，手填到一致时不锁，免得还没输完就填不了
   onToggleConfirm(e) {
     const key = e.currentTarget.dataset.key
@@ -243,9 +243,11 @@ Page({
     if (it.confirmed) {
       this._setCells(i, this._beforeConfirm[key] || it.cells.map(() => ''), false)
       delete this._beforeConfirm[key]
+    } else if (it.confirmOff) {
+      wx.showToast({ title: it.actualNum === null ? '没盘点过，请先填各位置的数量' : '填的数量和结余对不上', icon: 'none' })
     } else {
       const strs = this._beforeConfirm[key] = it.cells.map(c => c.str)
-      this._setCells(i, it.actualNum !== null && it.diffNum === 0 ? strs : it.place_qtys.map(helper.formatQty), true)
+      this._setCells(i, it.actualNum !== null ? strs : it.place_qtys.map(helper.formatQty), true)
     }
   },
 

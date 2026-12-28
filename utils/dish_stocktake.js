@@ -23,9 +23,11 @@ function countRow(it) {
   const actualNum = entered ? Number(it.cells.reduce((sum, c) => sum + Number(c.str || 0), 0).toFixed(3)) : null
   const diffNum = !known(it.theoretical_qty) ? null
     : Number((entered ? Number(it.theoretical_qty) - actualNum : 0 - Number(it.adjust_qty || 0)).toFixed(3))
-  // 这段时间没卖过的可以直接点确认
-  const canConfirm = it.sale_qty === 0 && diffNum !== null && !!it.place_qtys
-  return { actualNum, diffNum, diffText: formatQty(diffNum), canConfirm }
+  // 这段时间没卖过的可以点「无误」。填了的要和结余对得上才能点；一格没填时按推算的位置填，
+  // 从没盘点过的不知道放在哪（没有 place_qtys），必须先手填
+  const canConfirm = it.sale_qty === 0 && diffNum !== null
+  const confirmOff = canConfirm && (entered ? diffNum !== 0 : !it.place_qtys)
+  return { actualNum, diffNum, diffText: formatQty(diffNum), canConfirm, confirmOff }
 }
 
 // 有简称显示简称，没有显示全称

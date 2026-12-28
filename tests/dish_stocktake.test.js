@@ -599,16 +599,16 @@ test('没卖过的点确认按推算数填上，取消恢复原来填的，随�
   const saves = []
   global.getApp = () => ({ globalData: {} })
   global.wx = { showToast() {} }
-  const item = (code, sale, theo) => ({ dish_code: code, dish_name: code, tracked: true, sale_qty: sale, theoretical_qty: theo, adjust_qty: 0, place_qtys: theo === null ? null : [theo - 4, 4] })
+  const item = (code, sale, theo) => ({ dish_code: code, dish_name: code, tracked: true, sale_qty: sale, theoretical_qty: theo, adjust_qty: 0, place_qtys: theo === null || code === 'd' ? null : [theo - 4, 4] })
   const old = require.cache[apiPath]
   require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
-    getSnapshot: async () => ({ places: [{ id: 1, name: '餐柜' }, { id: 2, name: '餐库' }], items: [item('a', 0, 11), item('b', 2, 11), item('c', null, null)] }),
+    getSnapshot: async () => ({ places: [{ id: 1, name: '餐柜' }, { id: 2, name: '餐库' }], items: [item('a', 0, 11), item('b', 2, 11), item('c', null, null), item('d', 0, 4)] }),
     saveStocktake: async p => { saves.push(p.lines) }
   } }
   let page
   try { page = loadPage('pages/restaurant/dish_stocktake/index.js', {}) } finally { if (old) require.cache[apiPath] = old; else delete require.cache[apiPath] }
   await page.loadSnapshot(false)
-  assert.deepEqual(page.data.visibleItems.map(x => x.canConfirm), [true, false, false])
+  assert.deepEqual(page.data.visibleItems.map(x => [x.canConfirm, x.confirmOff]), [[true, false], [false, false], [false, false], [true, true]])
   const a = () => { const x = page.data.visibleItems[0]; return [x.cells.map(c => c.str).join(), x.diffText, x.confirmed, page.data.summary.enteredCount] }
   const toggle = key => page.onToggleConfirm(tap({ key }))
   toggle('b__') // 卖过的不能直接确认
@@ -619,7 +619,8 @@ test('没卖过的点确认按推算数填上，取消恢复原来填的，随�
   assert.deepEqual(a(), [',', '0', false, 0])
   page.onActualInput(Object.assign(tap({ key: 'a__', place: 0 }), { detail: { value: '10' } }))
   assert.deepEqual(a(), ['10,', '1', false, 1])
-  toggle('a__')
+  // 手填的和结余对不上，不能点确认
+  assert.equal(page.data.visibleItems[0].confirmOff, true)
   toggle('a__')
   assert.deepEqual(a(), ['10,', '1', false, 1])
   // 手填到和结余一致不会自动锁住；点确认时保留自己填的分法
@@ -627,8 +628,22 @@ test('没卖过的点确认按推算数填上，取消恢复原来填的，随�
   assert.deepEqual(a(), ['11,', '0', false, 1])
   toggle('a__')
   assert.deepEqual(a(), ['11,', '0', true, 1])
+  // 没盘点过的只有结余：不填点不了，手填到合计一致才能确认；取消后留着手填的
+  const d = () => { const x = page.data.visibleItems[3]; return [x.theoreticalText, x.cells.map(c => c.opening + ':' + c.str).join(), x.confirmOff, x.confirmed] }
+  const fillD = (place, value) => page.onActualInput(Object.assign(tap({ key: 'd__', place }), { detail: { value } }))
+  toggle('d__')
+  assert.deepEqual(d(), ['4', '--:,--:', true, false])
+  fillD(0, '1')
+  toggle('d__')
+  assert.deepEqual(d(), ['4', '--:1,--:', true, false])
+  fillD(1, '3')
+  assert.deepEqual(d(), ['4', '--:1,--:3', false, false])
+  toggle('d__')
+  assert.deepEqual(d(), ['4', '--:1,--:3', false, true])
+  toggle('d__')
+  assert.deepEqual(d(), ['4', '--:1,--:3', false, false])
   await page.onSave()
-  assert.deepEqual(saves.map(lines => lines.map(l => [l.dish_code, l.actual_qty, l.places.map(p => p.qty).join()])), [[['a', 11, '11,0']]])
+  assert.deepEqual(saves.map(lines => lines.map(l => [l.dish_code, l.actual_qty, l.places.map(p => p.qty).join()])), [[['a', 11, '11,0'], ['d', 4, '1,3']]])
 })
 
 test('存放位置：增加、改名、上移、删除后列跟着变，没保存的数还在', async () => {

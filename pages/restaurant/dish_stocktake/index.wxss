@@ -18,6 +18,7 @@
 .td-check { width: 62rpx; padding-left: 4rpx; }
 .check-btn { height: 52rpx; line-height: 52rpx; border-radius: 8rpx; background: #16a34a; color: #fff; font-size: 22rpx; text-align: center; white-space: nowrap; }
 .check-btn--undo { background: #dc2626; }
+.check-btn--off { background: #d1d5db; }
 /* 盘点表的网格线：格子撑满整行，线才连得上 */
 .table-card.grid-table { padding: 12rpx; }
 .grid-table .tr { align-items: stretch; padding: 0; border-left: 1rpx solid #d5dae1; border-bottom: 1rpx solid #d5dae1; }
