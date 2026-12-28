@@ -3,7 +3,11 @@ const util = require('../../../utils/util.js')
 const api = require('./api.js')
 const helper = require('../../../utils/dish_stocktake.js')
 const DEFAULT_CATEGORY = '饮料'
+const SORT_PLACE_KEY = 'dish_stocktake_sort_place' // 列表按哪个位置的顺序看，记在手机上
+const KB_GAP = 12 // 正在填的那行和键盘之间留的空（px）
+const DRAFT_DELAY = 500 // 停下来这么久没再填，就把草稿存到服务器
 // 打开已保存的盘点单时按它盘的分类显示，不然按「全部」盘的单会缺酒水
+const known = v => v !== null && v !== undefined
 const stocktakeCategory = s => (s && ['饮料', '酒水'].includes(s.categories) ? s.categories : '全部')
 
 Page({
@@ -26,6 +30,7 @@ Page({
     dayStocktakes: [],
     lastSyncAt: '',
     refreshWarning: '',
+    kbHeight: 0, // 填数量时键盘的高度，页面底部垫高这么多才滚得上来
     keyword: '',
     onlyTracked: false,
     onlyDiff: false,
@@ -34,6 +39,8 @@ Page({
     places: [],
     summary: { totalCount: 0, trackedCount: 0, balanceSumText: '0', enteredCount: 0, diffCount: 0 },
     remark: '',
+    draftText: '',
+    draftFailed: false,
     loading: false,
     refreshing: false,
     saving: false,
@@ -51,6 +58,11 @@ Page({
     dishHistoryTitle: '',
     dishHistorySub: '',
     dishHistoryDays: [],
+    sortPlace: 0, // 列表按哪个位置的顺序排；0 只在后端还不支持按位置排、或没有位置时用
+    sortPlaceOn: false, // 后端支持各位置单独排序
+    sortTarget: 0, // 弹层里正在调整哪一套
+    sortPlaces: [],
+    sortOwn: true,
     sortVisible: false,
     sortLoading: false,
     sortMode: 'drag',
@@ -89,6 +101,7 @@ Page({
   },
 
   onLoad() {
+    this._queue = {} // 还没传到服务器的草稿改动，按盘点单分开（0 是新盘点）
     const today = helper.currentBizDate()
     this.setData({ today, startDate: today, endDate: today })
   },
@@ -102,24 +115,199 @@ Page({
     await app.loginPromiseNew
     this.setData({ staff: app.globalData.staff })
     if (app.globalData.staff && app.globalData.staff.title_level >= 100) {
-      await this.loadSnapshot(false)
+      // 第一次进来直接打开自己没保存的草稿；来电话再回来的留在原来那张
+      await this.loadSnapshot(false, !this._opened)
     }
+  },
+
+  onHide() {
+    this._flushDraft()
+  },
+
+  onUnload() {
+    clearTimeout(this._kbTimer)
+    this._flushDraft()
   },
 
   onPullDownRefresh() {
     this.loadSnapshot(false).finally(() => wx.stopPullDownRefresh())
   },
 
-  async loadSnapshot(refresh) {
+  // 草稿只存当天的盘点
+  _draftOn() {
+    return !!this.data.today && this.data.endDate === this.data.today
+  },
+
+  _queueOf(id) {
+    return this._queue[id] || (this._queue[id] = { items: {} })
+  },
+
+  _touchDraft(edit) {
+    if (!this._draftOn()) return
+    const q = this._queueOf(this.data.selectedStocktakeId || 0)
+    q.date = this.data.endDate
+    q.startDate = this.data.startDate
+    q.categories = this.data.categories
+    edit(q)
+    this._showDraft()
+    clearTimeout(this._draftTimer)
+    this._draftTimer = setTimeout(() => this._flushDraft(), DRAFT_DELAY)
+  },
+
+  // 记下这一行的改动。数量变了才记时间，那就是这个商品的盘点时间；只点「无误」、取消不变
+  _draftRow(row, qtyChanged) {
+    const qtys = strs => row.cells.map((c, n) => ({ place_id: c.id, qty: strs[n] })).filter(x => x.qty).map(x => ({ place_id: x.place_id, qty: Number(x.qty) }))
+    this._touchDraft(q => {
+      const old = q.items[row.key]
+      const before = row.confirmed && this._beforeConfirm[row.key]
+      q.items[row.key] = {
+        dish_code: row.dish_code,
+        dish_tag: row.dish_tag || '',
+        category_name: row.category_name || '',
+        qtys: qtys(row.cells.map(c => c.str)),
+        before: before ? qtys(before) : null,
+        confirmed: !!row.confirmed,
+        remove: this._cellsKey(row) === row.savedKey,
+        at: qtyChanged ? Date.now() : old && old.at
+      }
+    })
+  },
+
+  _cellsKey: row => row.cells.map(c => c.str).join() + (row.confirmed ? '|1' : ''),
+
+  // 把没传的改动存到服务器，返回有没有都存上。force 时没有改动也请求一次，取最新的核对数字
+  async _flushDraft(force) {
+    clearTimeout(this._draftTimer)
+    if (this._flushing) await this._flushing
+    if (this.data.saving) return false // 正在保存盘点，存完再传
+    const work = this._sendDraft(force)
+    this._flushing = work
+    const ok = await work
+    if (this._flushing === work) this._flushing = null
+    return ok
+  },
+
+  async _sendDraft(force) {
+    const current = this.data.selectedStocktakeId || 0
+    if (force && this._draftOn()) Object.assign(this._queueOf(current), { date: this.data.endDate, startDate: this.data.startDate, categories: this.data.categories })
+    let ok = true
+    for (const id of Object.keys(this._queue)) {
+      const batch = this._queue[id]
+      delete this._queue[id]
+      const keys = Object.keys(batch.items)
+      try {
+        const now = Date.now()
+        const d = await api.saveDraft({
+          stocktake_date: batch.date,
+          start_date: batch.startDate,
+          stocktake_id: Number(id),
+          categories: batch.categories,
+          remark: batch.remark === undefined ? null : batch.remark,
+          remove_remark: !!batch.removeRemark,
+          items: keys.map(k => {
+            const { at, ...item } = batch.items[k]
+            return Object.assign(item, at ? { age_seconds: Math.max(0, (now - at) / 1000) } : {})
+          })
+        })
+        this._applyDraft(Number(id), d)
+      } catch (_) {
+        ok = false
+        // 没存上的放回去，下次一起传；途中又改过的以新的为准，但数量没再变时盘点时间还是原来的
+        const q = this._queue[id]
+        this._queue[id] = q ? Object.assign({}, batch, q, { items: Object.assign({}, batch.items, q.items) }) : batch
+        if (q) keys.forEach(k => { if (q.items[k] && !q.items[k].at) q.items[k].at = batch.items[k].at })
+      }
+    }
+    if (this.data.draftFailed === ok) this.setData({ draftFailed: !ok })
+    return ok
+  },
+
+  // 存上之后，盘过的行换成按它盘点时刻算的结余、销售；正在填的行不动
+  _applyDraft(id, d) {
+    if (!d || id !== (this.data.selectedStocktakeId || 0) || !this._draftOn()) return
+    this._draft = d.draft
+    const pending = (this._queue[id] || { items: {} }).items
+    const rows = {}
+    ;(d.items || []).forEach(it => { rows[this._keyOf(it)] = it })
+    const update = row => {
+      const it = rows[row.key]
+      if (!it || pending[row.key]) return row
+      const next = Object.assign({}, row, this._numbersOf(it), {
+        cells: row.cells.map((c, i) => Object.assign({}, c, { now: it.place_qtys ? helper.formatQty(it.place_qtys[i]) : '--' }))
+      })
+      Object.assign(next, helper.countRow(next))
+      next.confirmed = row.confirmed && next.canConfirm && next.diffNum === 0
+      return next
+    }
+    const allItems = this.data.allItems.map(update)
+    this.setData({ allItems, visibleItems: this.data.visibleItems.map(update), summary: helper.summarizeItems(allItems) })
+    this._showDraft()
+  },
+
+  _keyOf: it => `${it.dish_code}__${it.dish_tag || ''}`,
+
+  // 一行里会随核对时刻变的数字
+  _numbersOf: it => Object.assign({}, it, {
+    theoreticalText: helper.formatQty(it.theoretical_qty),
+    openingText: helper.formatQty(it.opening_qty),
+    inText: helper.formatQty(it.stock_in_qty),
+    saleText: helper.formatQty(it.sale_qty),
+    countText: it.count_time ? String(it.count_time).slice(11, 16) + ' 盘' : ''
+  }),
+
+  _showDraft() {
+    let text = ''
+    if (this._draftOn()) {
+      const q = this._queue[this.data.selectedStocktakeId || 0] || { items: {} }
+      const items = {}
+      ;((this._draft && this._draft.items) || []).forEach(x => { items[this._keyOf(x)] = x })
+      Object.keys(q.items).forEach(k => { if (q.items[k].remove) delete items[k]; else items[k] = q.items[k] })
+      const hasRemark = q.remark !== undefined || (!q.removeRemark && !!this._draft && known(this._draft.remark))
+      text = helper.draftText(Object.values(items), hasRemark)
+    }
+    if (text !== this.data.draftText) this.setData({ draftText: text })
+  },
+
+  onRetryDraft() {
+    if (this.data.draftFailed) this._flushDraft()
+  },
+
+  onClearDraft() {
+    wx.showModal({
+      title: '清空草稿',
+      content: `${this.data.draftText}，清空后不能恢复`,
+      confirmText: '清空',
+      success: async res => {
+        if (!res.confirm) return
+        const id = this.data.selectedStocktakeId || 0
+        clearTimeout(this._draftTimer)
+        if (this._flushing) await this._flushing
+        try {
+          await api.saveDraft({ stocktake_date: this.data.endDate, stocktake_id: id, clear: true })
+          delete this._queue[id]
+          this.setData({ draftFailed: false })
+          await this.loadSnapshot(false)
+        } catch (_) {
+          wx.showToast({ title: '清空失败，请重试', icon: 'none' })
+        }
+      }
+    })
+  },
+
+  async loadSnapshot(refresh, openDraft) {
     // 加载中又换了条件时，只认最后一次的结果
     const seq = this._loadSeq = (this._loadSeq || 0) + 1
     this.setData({ loading: !refresh, refreshing: !!refresh })
     try {
+      if (Object.keys(this._queue || {}).length) await this._flushDraft()
+      if (seq !== this._loadSeq) return
       const d = await api.getSnapshot({
         startDate: this.data.startDate,
         date: this.data.endDate,
         categories: this.data.categories,
         stocktakeId: this.data.selectedStocktakeId || undefined,
+        draft: this._draftOn() ? 'true' : undefined,
+        openDraft: openDraft ? 'true' : undefined,
         refresh: refresh ? 'true' : undefined
       })
       if (!d || seq !== this._loadSeq) return
@@ -130,26 +318,44 @@ Page({
         as_of_time_short: String(s.as_of_time || '').slice(oneDay ? 11 : 5, 16)
       }))
 
+      this._opened = true
+      const selectedStocktakeId = d.selected_stocktake ? d.selected_stocktake.id : ''
+      const savedRemark = this._savedRemark = (d.selected_stocktake && d.selected_stocktake.remark) || ''
+      this._draft = this._draftOn() ? d.draft : null
+      const typed = {}
+      ;((this._draft && this._draft.items) || []).forEach(x => { typed[this._keyOf(x)] = x })
+      // 加载途中又填的、没传上去的，以手机上的为准
+      const queue = (this._draftOn() && this._queue && this._queue[selectedStocktakeId || 0]) || { items: {} }
+      Object.keys(queue.items).forEach(k => { if (queue.items[k].remove) delete typed[k]; else typed[k] = queue.items[k] })
+      const remark = queue.remark !== undefined ? queue.remark
+        : this._draft && known(this._draft.remark) && !queue.removeRemark ? this._draft.remark : savedRemark
+
       const allItems = (d.items || []).map(it => {
-        const key = `${it.dish_code}__${it.dish_tag || ''}`
-        const row = Object.assign({}, it, {
+        const key = this._keyOf(it)
+        const row = Object.assign(this._numbersOf(it), {
           cells: helper.placeCells(it, d.places),
           key,
           showName: helper.showNameOf(it),
           specShort: helper.specShort(it),
-          theoreticalText: helper.formatQty(it.theoretical_qty),
-          openingText: helper.formatQty(it.opening_qty),
-          inText: helper.formatQty(it.stock_in_qty),
-          saleText: helper.formatQty(it.sale_qty),
           note: it.saved_note || ''
         })
         Object.assign(row, helper.countRow(row))
         // 看已保存的盘点单：没卖过、盘的数和结余一致的，就是当时确认过的
         row.confirmed = row.canConfirm && row.actualNum !== null && row.diffNum === 0
+        row.savedKey = this._cellsKey(row)
+        const draftRow = typed[key]
+        if (draftRow) {
+          const strAt = (qtys, c) => { const x = (qtys || []).find(q => q.place_id === c.id); return x ? helper.formatQty(x.qty) : '' }
+          row.cells = row.cells.map(c => Object.assign({}, c, { str: strAt(draftRow.qtys, c) }))
+          Object.assign(row, helper.countRow(row))
+          row.confirmed = !!draftRow.confirmed && row.canConfirm && row.actualNum !== null && row.diffNum === 0
+          if (draftRow.before) this._beforeConfirm[key] = row.cells.map(c => strAt(draftRow.before, c))
+        }
         return row
       })
 
-      this.setData({
+      const patch = openDraft && d.draft ? { categories: d.draft.categories || this.data.categories } : {}
+      this.setData(Object.assign(patch, {
         asOfTime: asOf,
         periodText: helper.periodText(d.period_start, asOf),
         isRealtime: !!d.is_realtime,
@@ -157,13 +363,17 @@ Page({
         lastSyncAt: d.last_sync_at || '',
         refreshWarning: d.refresh_warning || '',
         dayStocktakes,
-        selectedStocktakeId: d.selected_stocktake ? d.selected_stocktake.id : '',
-        remark: d.selected_stocktake && d.selected_stocktake.remark ? d.selected_stocktake.remark : '',
+        selectedStocktakeId,
+        remark,
         places: d.places || [],
+        sortPlaceOn: allItems.some(it => it.place_sorts),
+        sortPlace: allItems.some(it => it.place_sorts) ? this._sortPlaceIn(d.places) : 0,
         allItems
-      })
+      }))
       this.applyFilter()
-      this._savedPayload = d.selected_stocktake ? this._payloadKey() : ''
+      this._showDraft()
+      // 有草稿就是有改动，要让保存
+      this._savedPayload = d.selected_stocktake && !allItems.some(it => typed[it.key]) && remark === savedRemark ? this._payloadKey() : ''
     } catch (_) {
       if (seq === this._loadSeq) wx.showToast({ title: '网络异常，请重试', icon: 'none' })
     } finally {
@@ -171,12 +381,36 @@ Page({
     }
   },
 
+  // 上次选的位置；没选过、已经删掉的按第一个位置
+  _sortPlaceIn(places) {
+    if (this._sortPlace === undefined) {
+      try { this._sortPlace = Number(wx.getStorageSync(SORT_PLACE_KEY)) || 0 } catch (_) { this._sortPlace = 0 }
+    }
+    return this._placeOr(places, this._sortPlace)
+  },
+
+  _placeOr(places, id) {
+    const list = places || []
+    return list.some(p => p.id === id) ? id : list.length ? list[0].id : 0
+  },
+
+  _setSortPlace(id) {
+    this._sortPlace = id
+    try { wx.setStorageSync(SORT_PLACE_KEY, id) } catch (_) {}
+    this.setData({ sortPlace: id })
+    this.applyFilter()
+  },
+
+  onSelectListOrder(e) {
+    this._setSortPlace(Number(e.currentTarget.dataset.id) || 0)
+  },
+
   applyFilter() {
-    const visibleItems = helper.filterItems(this.data.allItems, {
+    const visibleItems = helper.orderByPlace(helper.filterItems(this.data.allItems, {
       keyword: this.data.keyword,
       onlyTracked: this.data.onlyTracked,
       onlyDiff: this.data.onlyDiff
-    })
+    }), this.data.sortPlace)
     const summary = helper.summarizeItems(this.data.allItems)
     this.setData({ visibleItems, summary })
   },
@@ -233,21 +467,70 @@ Page({
     return val
   },
 
-  // 确认：一格没填的按推算的数填上，填了的要和结余一致，然后锁住这一行，随「保存盘点」一起保存。
-  // 取消：解锁，恢复成确认前填的。只有点按钮才锁，手填到一致时不锁，免得还没输完就填不了
+  // 有些安卓机型系统自己顶页面顶不够，最后几行会被键盘盖住，所以关掉 adjust-position 自己滚
+  onQtyFocus(e) {
+    clearTimeout(this._kbTimer)
+    this._kbRow = e.currentTarget.dataset.row
+    const height = Number(e.detail.height) || this.data.kbHeight
+    if (height > 0) this._liftRow(height)
+    // 有的机型不报键盘高度，等一会儿还没有就按屏幕的 45% 算
+    else this._kbTimer = setTimeout(() => {
+      if (['android', 'ohos'].includes(this._platform())) this._liftRow(Math.round(this._windowHeight() * 0.45))
+    }, 400)
+  },
+
+  onQtyKeyboard(e) {
+    const height = Number(e.detail.height) || 0
+    if (height <= 0 || this._kbRow === undefined) return // 收起由 onQtyBlur 处理
+    clearTimeout(this._kbTimer)
+    this._liftRow(height)
+  },
+
+  // 换到另一格时先失焦再聚焦，等一下再收，免得页面跳
+  onQtyBlur() {
+    clearTimeout(this._kbTimer)
+    this._kbTimer = setTimeout(() => {
+      this._kbRow = undefined
+      this.setData({ kbHeight: 0 })
+    }, 200)
+  },
+
+  _platform: () => (wx.getDeviceInfo ? wx.getDeviceInfo() : wx.getSystemInfoSync()).platform,
+  _windowHeight: () => (wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()).windowHeight,
+
+  // 底部垫高后，把正在填的那行滚到键盘上方；本来就露着的不动
+  _liftRow(height) {
+    const row = this._kbRow
+    const lift = () => {
+      const query = wx.createSelectorQuery()
+      query.select('#row' + row).boundingClientRect()
+      query.selectViewport().scrollOffset()
+      query.exec(([rect, view]) => {
+        if (!rect || !view || row !== this._kbRow) return
+        const over = rect.bottom + KB_GAP - (this._windowHeight() - height)
+        if (over > 0) wx.pageScrollTo({ scrollTop: view.scrollTop + over, duration: 150 })
+      })
+    }
+    if (height === this.data.kbHeight) lift()
+    else this.setData({ kbHeight: height }, lift)
+  },
+
+  // 无误：至少填一格、合计和结余一致才能点，点了锁住这一行，随「保存盘点」一起保存。
+  // 取消：解锁，恢复成点之前填的。只有点按钮才锁，手填到一致时不锁，免得还没输完就填不了
   onToggleConfirm(e) {
     const key = e.currentTarget.dataset.key
     const i = this.data.allItems.findIndex(it => it.key === key)
     const it = this.data.allItems[i]
     if (!it || !it.canConfirm) return
     if (it.confirmed) {
-      this._setCells(i, this._beforeConfirm[key] || it.cells.map(() => ''), false)
+      const strs = this._beforeConfirm[key] || it.cells.map(() => '')
       delete this._beforeConfirm[key]
+      this._setCells(i, strs, false)
     } else if (it.confirmOff) {
-      wx.showToast({ title: it.actualNum === null ? '没盘点过，请先填各位置的数量' : '填的数量和结余对不上', icon: 'none' })
+      wx.showToast({ title: it.actualNum === null ? '请先填盘点数量，至少填一格' : '填的数量和结余对不上', icon: 'none' })
     } else {
       const strs = this._beforeConfirm[key] = it.cells.map(c => c.str)
-      this._setCells(i, it.actualNum !== null ? strs : it.place_qtys.map(helper.formatQty), true)
+      this._setCells(i, strs, true)
     }
   },
 
@@ -261,22 +544,30 @@ Page({
     const v = this.data.visibleItems.findIndex(it => it.key === row.key)
     if (v >= 0) data[`visibleItems[${v}]`] = row
     this.setData(data)
+    this._draftRow(row, old.cells.some((c, n) => c.str !== strs[n]))
   },
 
   onRemarkInput(e) {
-    this.setData({ remark: e.detail.value })
+    const remark = e.detail.value
+    this.setData({ remark })
+    this._touchDraft(q => {
+      q.removeRemark = remark === this._savedRemark
+      q.remark = q.removeRemark ? undefined : remark
+    })
   },
 
   _buildPayload() {
     const payload = helper.buildSavePayload({
       date: this.data.endDate,
-      asOfTime: this.data.asOfTime,
+      // 新盘点单的时刻是第一个商品的盘点时间，各商品另有自己的时间
+      asOfTime: (!this.data.selectedStocktakeId && this._draftOn() && this._draft && this._draft.as_of_time) || this.data.asOfTime,
       categories: this.data.categories,
       remark: this.data.remark,
       items: this.data.allItems
     })
     // 打开着盘点单时，备注清空就是要清掉
     if (this.data.selectedStocktakeId && !payload.remark) payload.remark = ''
+    if (this._draftOn()) payload.draft_stocktake_id = Number(this.data.selectedStocktakeId) || 0
     return payload
   },
 
@@ -287,7 +578,7 @@ Page({
 
   // 保存填过数和点了「无误」的；有差不为 0 的先列出来确认
   async onSave() {
-    if (this.data.saving) return
+    if (this.data.saving || this._checking) return
     if (!this.data.canStocktake) {
       wx.showToast({ title: '只能盘点当天的库存', icon: 'none' })
       return
@@ -295,6 +586,16 @@ Page({
     if (this.data.selectedStocktakeId && this._savedPayload === this._payloadKey()) {
       wx.showToast({ title: '没有改动，不用重复保存', icon: 'none' })
       return
+    }
+    if (this._draftOn()) {
+      // 先把草稿存全，顺便按最新的美团数据核对一遍
+      this._checking = true
+      const ok = await this._flushDraft(true)
+      this._checking = false
+      if (!ok) {
+        wx.showToast({ title: '网络异常，请重试', icon: 'none' })
+        return
+      }
     }
     const diffRows = this.data.allItems.filter(it => it.actualNum !== null && it.diffNum).map(it => ({
       key: it.key,
@@ -330,8 +631,14 @@ Page({
     try {
       const saved = await api.saveStocktake(payload)
       if (!saved) return
+      // 保存途中又填的，接着记在刚存的这张单下
+      const id = this.data.selectedStocktakeId || 0
+      if (this._queue && this._queue[id] && id !== saved.id) {
+        this._queue[saved.id] = this._queue[id]
+        delete this._queue[id]
+      }
       wx.showToast({ title: '盘点已保存', icon: 'success' })
-      this.setData({ selectedStocktakeId: saved.id, diffConfirmVisible: false })
+      this.setData({ selectedStocktakeId: saved.id, diffConfirmVisible: false, saving: false })
       await this.loadSnapshot(false)
     } catch (_) {
     } finally {
@@ -585,7 +892,10 @@ Page({
   noop() {},
 
   async onOpenSort() {
+    this._sortSets = {} // 各套改过的顺序，换位置时先记在这里，保存时一起存
+    this._sortFrom = {}
     this.setData({
+      sortPlaces: [],
       sortVisible: true,
       sortLoading: true,
       sortMode: 'drag',
@@ -618,11 +928,13 @@ Page({
         short_name: it.short_name || '',
         showName: helper.showNameOf(it),
         category_name: it.category_name || '',
-        sort_order: it.sort_order
+        sort_order: it.sort_order,
+        place_sorts: it.place_sorts
       }))
-      this.setData({ sortItems, sortLoading: false })
-      this._refreshSortRows()
-      this._refreshPickVisible()
+      this._sortBase = sortItems
+      const sortPlaces = sortItems.some(it => it.place_sorts) ? (d.places || []).map(p => ({ id: p.id, name: p.name })) : []
+      this.setData({ sortPlaces, sortLoading: false })
+      this._showSortSet(this._placeOr(sortPlaces, this.data.sortPlace))
     } catch (_) {
       wx.showToast({ title: '加载全店菜品失败，请重试', icon: 'none' })
       this.setData({ sortVisible: false, sortLoading: false })
@@ -721,6 +1033,35 @@ Page({
     } finally {
       this.setData({ shortSaving: false })
     }
+  },
+
+  // 换到某一套顺序：改过还没保存的接着用，没排过的位置从后端返回的默认顺序开始
+  _showSortSet(id) {
+    const own = !id || this._sortBase.some(it => it.place_sorts[id])
+    if (!this._sortSets[id]) {
+      this._sortSets[id] = helper.orderByPlace(this._sortBase, id)
+        .map(it => (id && own ? Object.assign({}, it, { sort_order: it.place_sorts[id] || null }) : it))
+      this._sortFrom[id] = this._sortKey(this._sortSets[id])
+    }
+    this.setData({ sortTarget: id, sortOwn: own, sortItems: this._sortSets[id], sortNums: {}, sortNumCount: 0, pickedKeys: [], dragIndex: -1, dragOffset: 0 })
+    this._refreshSortRows()
+    this._refreshPickVisible()
+  },
+
+  _sortKey: items => items.map(it => it.key).join('|'),
+
+  // 把正在调的这一套记下来，填了序号、点选了还没应用的也算上
+  _keepSortSet() {
+    this._applyNumbers()
+    const picking = this.data.sortMode === 'pick' && this.data.pickedKeys.length > 0
+    this._sortSets[this.data.sortTarget] = picking ? this._pickedOrder() : this.data.sortItems
+  },
+
+  onSelectSortPlace(e) {
+    const id = Number(e.currentTarget.dataset.id) || 0
+    if (id === this.data.sortTarget || this.data.sortLoading || this.data.sortSaving) return
+    this._keepSortSet()
+    this._showSortSet(id)
   },
 
   onCloseSort() {
@@ -894,36 +1235,41 @@ Page({
 
   async onSaveSort() {
     if (this.data.sortSaving || this.data.sortLoading) return
-    this._applyNumbers()
-    const picking = this.data.sortMode === 'pick' && (this.data.pickedKeys || []).length > 0
-    const itemsToSave = picking ? this._pickedOrder() : this.data.sortItems
-    if (!itemsToSave.length) {
+    this._keepSortSet()
+    const target = this.data.sortTarget
+    if (!this._sortSets[target].length) {
       this.setData({ sortVisible: false })
       return
     }
+    // 改过的几套一起存；都没改时存正在看的这一套
+    const changed = Object.keys(this._sortSets).map(Number).filter(id => this._sortKey(this._sortSets[id]) !== this._sortFrom[id])
     this.setData({ sortSaving: true })
     try {
-      const payload = {
-        items: itemsToSave.map((it, idx) => ({
-          dish_code: it.dish_code,
-          dish_tag: it.dish_tag || '',
-          sort_order: idx + 1
-        }))
-      }
-      await api.saveSort(payload)
-      const orderMap = {}
-      payload.items.forEach(p => { orderMap[`${p.dish_code}__${p.dish_tag}`] = p.sort_order })
-      const reordered = (this.data.allItems || []).map(it => Object.assign({}, it, {
-        sort_order: orderMap[it.key] != null ? orderMap[it.key] : it.sort_order
-      })).sort((a, b) => (a.sort_order ?? 999999) - (b.sort_order ?? 999999))
-      this.setData({ allItems: reordered, sortVisible: false, dragIndex: -1, dragOffset: 0 })
-      this.applyFilter()
+      for (const id of changed.length ? changed : [target]) await this._saveSortSet(id)
+      this.setData({ sortVisible: false, dragIndex: -1, dragOffset: 0 })
+      // 列表换成刚调的这一套，马上能看到结果
+      this._setSortPlace(target)
       wx.showToast({ title: '排序已保存', icon: 'success' })
     } catch (_) {
       wx.showToast({ title: '保存排序失败，请重试', icon: 'none' })
     } finally {
       this.setData({ sortSaving: false })
     }
+  },
+
+  async _saveSortSet(id) {
+    const items = this._sortSets[id].map((it, idx) => ({ dish_code: it.dish_code, dish_tag: it.dish_tag || '', sort_order: idx + 1 }))
+    await api.saveSort(id ? { place_id: id, items } : { items })
+    this._sortFrom[id] = this._sortKey(this._sortSets[id]) // 后面的没存上时，重试不再存这一套
+    const orders = {}
+    items.forEach(p => { orders[`${p.dish_code}__${p.dish_tag}`] = p.sort_order })
+    const allItems = this.data.allItems.map(it => {
+      const order = orders[it.key]
+      if (!order) return it
+      return Object.assign({}, it, id ? { place_sorts: Object.assign({}, it.place_sorts, { [id]: order }) } : { sort_order: order })
+    })
+    if (!id) allItems.sort((a, b) => (a.sort_order || 999999) - (b.sort_order || 999999))
+    this.setData({ allItems })
   },
 
   noop() {}

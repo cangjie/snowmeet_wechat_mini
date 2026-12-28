@@ -16,6 +16,16 @@ module.exports = {
   getSnapshot(params) {
     return util.performWebRequest(buildUrl('DishStockSnapshot', params), undefined)
   },
+  // 边盘边在后台存，失败由页面提示，不弹「网络不通」打断填数
+  saveDraft(payload) {
+    return new Promise((resolve, reject) => wx.request({
+      url: buildUrl('SaveDishStocktakeDraft'),
+      data: payload,
+      method: 'POST',
+      success: res => (res.statusCode === 200 && res.data && res.data.code === 0 ? resolve(res.data.data) : reject(res.data)),
+      fail: reject
+    }))
+  },
   saveStocktake(payload) {
     return util.performWebRequest(buildUrl('SaveDishStocktake'), payload)
   },

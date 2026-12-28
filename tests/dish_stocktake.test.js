@@ -8,7 +8,7 @@ test('formatQty strips trailing zeros and handles null', () => {
   assert.equal(helper.formatQty('7.500'), '7.5')
 })
 
-test('差 = 结余 − 各位置盘点数；空着的按 0；没盘的显示期内已保存盘点的差', () => {
+test('差 = 各位置盘点数 − 结余，盘多为正；空着的按 0；没盘的显示期内已保存盘点的差', () => {
   const row = (strs, extra) => {
     const it = Object.assign({ theoretical_qty: 20, adjust_qty: 0 }, extra)
     it.cells = strs.map(str => ({ str }))
@@ -16,15 +16,15 @@ test('差 = 结余 − 各位置盘点数；空着的按 0；没盘的显示期�
     return [r.actualNum, r.diffText]
   }
   assert.deepEqual(row(['', '', '']), [null, '0'])
-  assert.deepEqual(row(['', '', ''], { adjust_qty: -2 }), [null, '2'])
-  assert.deepEqual(row(['12', '5', '']), [17, '3'])
-  assert.deepEqual(row(['12', '0', '9'], { adjust_qty: -2 }), [21, '-1'])
+  assert.deepEqual(row(['', '', ''], { adjust_qty: -2 }), [null, '-2'])
+  assert.deepEqual(row(['12', '5', '']), [17, '-3'])
+  assert.deepEqual(row(['12', '0', '9'], { adjust_qty: -2 }), [21, '1'])
   assert.deepEqual(row(['', '20', '']), [20, '0'])
   assert.deepEqual(row(['', '', ''], { theoretical_qty: null, adjust_qty: null }), [null, '--'])
   assert.deepEqual(row(['', '4', ''], { theoretical_qty: null }), [4, '--'])
-  const cells = it => helper.placeCells(it, [{ id: 1 }, { id: 2 }]).map(c => [c.opening, c.str])
-  assert.deepEqual(cells({ opening_place_qtys: [15, 5] }), [['15', ''], ['5', '']])
-  assert.deepEqual(cells({ opening_place_qtys: null, saved_place_qtys: [3, 0] }), [['--', '3'], ['--', '0']])
+  const cells = it => helper.placeCells(it, [{ id: 1 }, { id: 2 }]).map(c => [c.now, c.str])
+  assert.deepEqual(cells({ opening_place_qtys: [2, 3], place_qtys: [15, 5] }), [['15', ''], ['5', '']])
+  assert.deepEqual(cells({ place_qtys: null, saved_place_qtys: [3, 0] }), [['--', '3'], ['--', '0']])
 })
 
 test('filterItems and summarizeItems work together', () => {
@@ -216,7 +216,7 @@ test('页面默认查当天，换时间段重查；表格数字和实际清点',
   global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { staff: { title_level: 100 } } })
   global.wx = { showToast() {} }
   const reply = q => ({ period_start: q.startDate + ' 09:00:00', as_of_time: q.date + ' 21:00:00', is_realtime: true, day_stocktakes: [], places: [{ id: 1, name: '餐柜' }, { id: 2, name: '餐库' }, { id: 3, name: '便柜' }], items: [
-    { dish_code: '1', dish_name: '可乐', tracked: true, opening_qty: 1, stock_in_qty: 8, sale_qty: 3, adjust_qty: 0, theoretical_qty: 6, opening_place_qtys: [1, 0, 0] },
+    { dish_code: '1', dish_name: '可乐', tracked: true, opening_qty: 1, stock_in_qty: 8, sale_qty: 3, adjust_qty: 0, theoretical_qty: 6, opening_place_qtys: [1, 0, 0], place_qtys: [6, 0, 0] },
     { dish_code: '2', dish_name: '面', tracked: false, opening_qty: null, stock_in_qty: null, sale_qty: null, adjust_qty: null, theoretical_qty: null, opening_place_qtys: null }] })
   const old = require.cache[apiPath]
   require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
@@ -230,7 +230,7 @@ test('页面默认查当天，换时间段重查；表格数字和实际清点',
   page.onLoad()
   await page.onShow()
   assert.deepEqual([calls[0].startDate, calls[0].date, calls[0].categories], [today, today, '饮料'])
-  assert.deepEqual(page.data.visibleItems.map(x => [x.dish_name, x.openingText, x.inText, x.saleText, x.diffText, ...x.cells.map(c => c.opening), x.theoreticalText].join(' ')), ['可乐 1 8 3 0 1 0 0 6', '面 -- -- -- -- -- -- -- --'])
+  assert.deepEqual(page.data.visibleItems.map(x => [x.dish_name, x.openingText, x.inText, x.saleText, x.diffText, ...x.cells.map(c => c.now), x.theoreticalText].join(' ')), ['可乐 1 8 3 0 6 0 0 6', '面 -- -- -- -- -- -- -- --'])
 
   // 先发的请求后返回，不能盖掉新的时间段
   let slow
@@ -247,10 +247,10 @@ test('页面默认查当天，换时间段重查；表格数字和实际清点',
   assert.equal(input('1__', 0, '3.'), '3')
   input('1__', 1, '2')
   input('2__', 2, '0')
-  assert.deepEqual([page.data.visibleItems[0].theoreticalText, page.data.visibleItems[0].diffText, page.data.summary.enteredCount, page.data.summary.balanceSumText], ['6', '1', 2, '6'])
+  assert.deepEqual([page.data.visibleItems[0].theoreticalText, page.data.visibleItems[0].diffText, page.data.summary.enteredCount, page.data.summary.balanceSumText], ['6', '-1', 2, '6'])
   await page.onSave()
   // 差不为 0 的先列出来，没有结余的不算；返回修改时不保存
-  assert.deepEqual([page.data.diffConfirmVisible, saves.length, page.data.diffRows.map(r => [r.name, r.balanceText, r.actualText, r.diffText, r.diffNum].join())], [true, 0, ['可乐,6,5,1,1']])
+  assert.deepEqual([page.data.diffConfirmVisible, saves.length, page.data.diffRows.map(r => [r.name, r.balanceText, r.actualText, r.diffText, r.diffNum].join())], [true, 0, ['可乐,6,5,-1,-1']])
   page.onCloseDiffConfirm()
   assert.deepEqual([page.data.diffConfirmVisible, page.data.visibleItems[0].cells[0].str], [false, '3'])
   await page.onSave()
@@ -272,6 +272,7 @@ test('后端不让盘以前的日期时只能查看，旧后端没说的照常�
   const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
   require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
     getSnapshot: async () => ({ can_stocktake: can, places: [{ id: 1, name: '餐柜' }], items: [{ dish_code: 'a', dish_name: 'a', tracked: true, theoretical_qty: 5, adjust_qty: 0 }] }),
+    saveDraft: async () => ({ draft: null, items: [] }),
     saveStocktake: async p => { saves.push(p); return { id: 1 } }
   } }
   delete require.cache[require.resolve('../pages/restaurant/dish_stocktake/index.js')]
@@ -302,6 +303,7 @@ test('存过的盘点单没改动不再保存；改了、清空了才提交', as
     getSnapshot: async q => (q.stocktakeId
       ? { places: [{ id: 1, name: '餐柜' }], as_of_time: 'T', selected_stocktake: { id: 7, remark: '早班' }, items: [item('a', [5]), item('b', [5]), item('c', null)] }
       : { places: [{ id: 1, name: '餐柜' }], as_of_time: 'T', items: [item('a', null), item('b', null), item('c', null)] }),
+    saveDraft: async () => ({ draft: null, items: [] }),
     saveStocktake: async p => { saves.push(p); return { id: 7 } }
   } }
   delete require.cache[require.resolve('../pages/restaurant/dish_stocktake/index.js')]
@@ -351,7 +353,7 @@ test('盘点后从实盘数接着算：盘点单独成条，前后的扣减分�
   const rows = helper.buildDailyHistory([delta('2026-12-15 21:00:00', 2, 0, 18, 16), count(20, 18), delta('2026-12-15 12:00:00', 1, 0, 21, 20)], '', [orderLine('A', '2026-12-15 21:01:00', 2)])
   assert.deepEqual(rows.map(r => [r.dateText, r.badgeText || '', r.outText, r.balanceText, r.subText, r.orders.length]), [
     ['12-15 20:00 后', '', '2', '16', '', 1],
-    ['12-15 20:00', '盘点', '0', '18', '实盘 18，差 2 · 苍杰', 0],
+    ['12-15 20:00', '盘点', '0', '18', '实盘 18，差 -2 · 苍杰', 0],
     ['12-15 20:00 前', '', '1', '20', '', 0]
   ])
   assert.equal(helper.buildDailyHistory([count(null, 5)])[0].subText, '实盘 5 · 苍杰')
@@ -372,6 +374,119 @@ test('展开订单后按时间逐单显示出库、退库、结余，最后一�
   assert.equal(row.balanceText, '15')
   // 订单比美团扣减还多，对不上，不写结余
   assert.deepEqual(cells(run([line('A', '厅7', '18:00:00', 9)], null))[0], ['18:00 厅7', 'QJ_A', '9', '0', '--'])
+})
+
+test('每个存放位置各排各的顺序：默认第一个位置，几套一起保存，列表按选的位置显示', async () => {
+  const { loadPage, tap } = require('./reception_harness.js')
+  const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
+  const saves = [], store = {}
+  let failOn = 0, places = [{ id: 1, name: '餐柜' }, { id: 2, name: '餐库' }]
+  global.getApp = () => ({ globalData: {} })
+  global.wx = { showToast() {}, getStorageSync: k => store[k], setStorageSync: (k, v) => { store[k] = v } }
+  const item = (code, i, place_sorts) => ({ dish_code: code, dish_name: code, category_name: '饮料', sort_order: i, place_sorts })
+  const old = require.cache[apiPath]
+  require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
+    getSnapshot: async () => ({ places, items: [item('a', 1, { 1: 3 }), item('b', 2, { 1: 1 }), item('c', 3, { 1: 2 }), item('d', null, {})] }),
+    saveSort: async p => {
+      if (failOn && p.place_id === failOn) throw 500
+      saves.push((p.place_id || 0) + ':' + p.items.map(i => i.dish_code).join(''))
+    }
+  } }
+  const open = () => { try { return loadPage('pages/restaurant/dish_stocktake/index.js', {}) } finally { if (old) require.cache[apiPath] = old; else delete require.cache[apiPath] } }
+  const mock = require.cache[apiPath]
+  let page = open()
+  const list = () => page.data.visibleItems.map(i => i.dish_code).join('')
+  const rows = () => page.data.sortRows.map(i => i.dish_code + (i.sort_order ? '' : '*')).join('')
+  await page.loadSnapshot(false)
+  assert.deepEqual([page.data.sortPlaceOn, page.data.sortPlace, list()], [true, 1, 'bcad']) // 默认第一个位置，没排过的新菜在最后
+  page.onSelectListOrder(tap({ id: 2 }))
+  assert.equal(list(), 'abcd') // 没排过，用后端的默认顺序
+  page.onSelectListOrder(tap({ id: 1 }))
+
+  await page.onOpenSort() // 从列表正在用的那一套开始
+  assert.deepEqual([page.data.sortTarget, rows(), page.data.sortOwn], [1, 'bcad*', true])
+  page.onStepMove(tap({ index: 0, dir: 1 }))
+  page.onSelectSortPlace(tap({ id: 2 }))
+  assert.deepEqual([rows(), page.data.sortOwn], ['abcd*', false])
+  page.onSortNumInput(Object.assign(tap({ key: 'c__' }), { detail: { value: '1' } }))
+  page.onSelectSortPlace(tap({ id: 1 }))
+  assert.equal(rows(), 'cbad*') // 换回来，改过的还在
+  page.onSelectSortPlace(tap({ id: 2 }))
+  assert.equal(rows(), 'cabd*')
+  failOn = 2
+  await page.onSaveSort()
+  assert.deepEqual([saves, page.data.sortVisible], [['1:cbad'], true])
+  failOn = 0
+  await page.onSaveSort() // 重试只存没存上的
+  assert.deepEqual([saves, page.data.sortVisible, page.data.sortPlace, list()], [['1:cbad', '2:cabd'], false, 2, 'cabd'])
+  page.onSelectListOrder(tap({ id: 1 }))
+  assert.equal(list(), 'cbad')
+
+  // 下次进来还是上次选的；位置删掉后换成第一个位置
+  page.onSelectListOrder(tap({ id: 2 }))
+  require.cache[apiPath] = mock
+  page = open()
+  await page.loadSnapshot(false)
+  assert.deepEqual([page.data.sortPlace, list()], [2, 'abcd'])
+  places = [{ id: 1, name: '餐柜' }]
+  await page.loadSnapshot(false)
+  assert.deepEqual([page.data.sortPlace, list()], [1, 'bcad'])
+})
+
+test('填数量时把那行滚到键盘上方：不报高度的安卓机按屏幕估，换格不跳、收起后复原', async () => {
+  const { loadPage, tap } = require('./reception_harness.js')
+  const scrolls = []
+  let platform = 'android', bottom = 780
+  global.getApp = () => ({ globalData: {} })
+  global.wx = {
+    showToast() {}, getDeviceInfo: () => ({ platform }), getWindowInfo: () => ({ windowHeight: 800 }), pageScrollTo: o => scrolls.push(o.scrollTop),
+    createSelectorQuery: () => ({ select: () => ({ boundingClientRect() {} }), selectViewport: () => ({ scrollOffset() {} }), exec: cb => cb([{ bottom }, { scrollTop: 1000 }]) })
+  }
+  const page = loadPage('pages/restaurant/dish_stocktake/index.js', {})
+  const setData = page.setData
+  page.setData = function (data, done) { setData.call(this, data); if (done) done() }
+  const ev = (row, height) => Object.assign(tap({ row }), { detail: { height } })
+  const wait = ms => new Promise(r => setTimeout(r, ms))
+  page.onQtyFocus(ev(20, 300))
+  assert.deepEqual([page.data.kbHeight, scrolls], [300, [1292]]) // 780+12 滚到 500
+  page.onQtyKeyboard(ev(20, 340)) // 键盘高度变了（多出一条工具栏）
+  assert.deepEqual([page.data.kbHeight, scrolls.pop()], [340, 1332])
+  // 换到上面露着的一行：不收、不滚
+  page.onQtyBlur()
+  bottom = 200
+  page.onQtyFocus(ev(3, 0))
+  await wait(250)
+  assert.deepEqual([page.data.kbHeight, scrolls.length], [340, 1])
+  page.onQtyBlur()
+  await wait(250)
+  assert.equal(page.data.kbHeight, 0)
+  // 一直不报高度：安卓按 45% 估，开发者工具里没有键盘，不动
+  bottom = 780
+  page.onQtyFocus(ev(20, 0))
+  await wait(450)
+  assert.deepEqual([page.data.kbHeight, scrolls.pop()], [360, 1352])
+  page.onQtyBlur()
+  await wait(250)
+  platform = 'devtools'
+  page.onQtyFocus(ev(20, 0))
+  await wait(450)
+  assert.deepEqual([page.data.kbHeight, scrolls.length], [0, 1])
+})
+
+test('卖出和退菜隔着设总数、盘点时，退菜那行写明什么时候卖的', () => {
+  const notes = (events, line, minDate) => helper.buildDailyHistory(events, minDate || '', [line]).map(r => (r.rows || []).map(x => [x.outText, x.retText, x.saleNote].join('/')).join())
+  const ret = delta('2026-12-27 20:43:30', 0, 1, 0, 1)
+  const line = orderLine('A', '2026-12-27 20:42:37', 1, '2026-12-27 20:45:23')
+  // 设总数之前卖的，没算出库
+  assert.deepEqual(notes([ret, opSet('2026-12-27 20:43:30', 0, 0), opSet('2026-12-27 20:43:18', 0, null)], line), ['0/1/20:42 卖出，在设总数之前，未计出库', '', '', '1/0/'])
+  // 本来就在跟踪：出库在前面那段算过了
+  assert.deepEqual(notes([ret, opSet('2026-12-27 20:43:30', 0, 4), delta('2026-12-27 20:40:00', 1, 0, 5, 4)], line), ['0/1/20:42 卖出，出库记在前面那段', '', '1/0/'])
+  // 同一段里卖了又退，不写
+  assert.deepEqual(notes([delta('2026-12-27 20:40:00', 1, 1, 5, 5)], line), ['1/1/'])
+  // 前一天卖的；查询范围以外的不知道当时算没算，不写
+  const old = orderLine('A', '2026-12-26 21:00:00', 1, '2026-12-27 20:45:23')
+  assert.match(notes([ret, opSet('2026-12-27 20:43:30', 0, null)], old)[0], /\/12-26 21:00 卖出，在设总数之前，未计出库$/)
+  assert.equal(notes([ret, opSet('2026-12-27 20:43:30', 0, null)], old, '2026-12-27')[0], '0/1/')
 })
 
 test('调整排序：按分类筛选，填序号后排序，只动这个分类', async () => {
@@ -593,12 +708,13 @@ test('明细弹窗设置规格：单瓶容量和整件数量可以只填一项�
   assert.deepEqual(listed(), ['15瓶/件', '330ml×24'])
 })
 
-test('没卖过的点确认按推算数填上，取消恢复原来填的，随盘点保存', async () => {
+test('没卖过的至少填一格且和结余一致才能点「无误」，随盘点保存', async () => {
   const { loadPage, tap } = require('./reception_harness.js')
   const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
   const saves = []
   global.getApp = () => ({ globalData: {} })
-  global.wx = { showToast() {} }
+  const toasts = []
+  global.wx = { showToast: o => toasts.push(o.title) }
   const item = (code, sale, theo) => ({ dish_code: code, dish_name: code, tracked: true, sale_qty: sale, theoretical_qty: theo, adjust_qty: 0, place_qtys: theo === null || code === 'd' ? null : [theo - 4, 4] })
   const old = require.cache[apiPath]
   require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
@@ -608,28 +724,27 @@ test('没卖过的点确认按推算数填上，取消恢复原来填的，随�
   let page
   try { page = loadPage('pages/restaurant/dish_stocktake/index.js', {}) } finally { if (old) require.cache[apiPath] = old; else delete require.cache[apiPath] }
   await page.loadSnapshot(false)
-  assert.deepEqual(page.data.visibleItems.map(x => [x.canConfirm, x.confirmOff]), [[true, false], [false, false], [false, false], [true, true]])
+  assert.deepEqual(page.data.visibleItems.map(x => [x.canConfirm, x.confirmOff]), [[true, true], [false, false], [false, false], [true, true]])
   const a = () => { const x = page.data.visibleItems[0]; return [x.cells.map(c => c.str).join(), x.diffText, x.confirmed, page.data.summary.enteredCount] }
   const toggle = key => page.onToggleConfirm(tap({ key }))
   toggle('b__') // 卖过的不能直接确认
   assert.equal(page.data.summary.enteredCount, 0)
+  // 盘点过的也一样：一格没填点不了，不会自动填上
   toggle('a__')
-  assert.deepEqual(a(), ['7,4', '0', true, 1])
-  toggle('a__')
-  assert.deepEqual(a(), [',', '0', false, 0])
+  assert.deepEqual([a(), toasts.pop()], [[',', '0', false, 0], '请先填盘点数量，至少填一格'])
   page.onActualInput(Object.assign(tap({ key: 'a__', place: 0 }), { detail: { value: '10' } }))
-  assert.deepEqual(a(), ['10,', '1', false, 1])
+  assert.deepEqual(a(), ['10,', '-1', false, 1])
   // 手填的和结余对不上，不能点确认
   assert.equal(page.data.visibleItems[0].confirmOff, true)
   toggle('a__')
-  assert.deepEqual(a(), ['10,', '1', false, 1])
+  assert.deepEqual([a(), toasts.pop()], [['10,', '-1', false, 1], '填的数量和结余对不上'])
   // 手填到和结余一致不会自动锁住；点确认时保留自己填的分法
   page.onActualInput(Object.assign(tap({ key: 'a__', place: 0 }), { detail: { value: '11' } }))
   assert.deepEqual(a(), ['11,', '0', false, 1])
   toggle('a__')
   assert.deepEqual(a(), ['11,', '0', true, 1])
   // 没盘点过的只有结余：不填点不了，手填到合计一致才能确认；取消后留着手填的
-  const d = () => { const x = page.data.visibleItems[3]; return [x.theoreticalText, x.cells.map(c => c.opening + ':' + c.str).join(), x.confirmOff, x.confirmed] }
+  const d = () => { const x = page.data.visibleItems[3]; return [x.theoreticalText, x.cells.map(c => c.now + ':' + c.str).join(), x.confirmOff, x.confirmed] }
   const fillD = (place, value) => page.onActualInput(Object.assign(tap({ key: 'd__', place }), { detail: { value } }))
   toggle('d__')
   assert.deepEqual(d(), ['4', '--:,--:', true, false])
@@ -677,7 +792,7 @@ test('存放位置：增加、改名、上移、删除后列跟着变，没保�
   await page.onSavePlaces()
   assert.deepEqual(saves, [{ items: [{ id: 3, name: '便柜' }, { id: 1, name: '餐柜' }, { id: null, name: '冰箱' }], removed_ids: [2] }])
   assert.deepEqual([page.data.placeVisible, page.data.places.map(p => p.name)], [false, ['便柜', '餐柜', '冰箱']])
-  assert.deepEqual([page.data.visibleItems[0].cells.map(c => c.str), page.data.visibleItems[0].diffText], [['3', '1', ''], '5'])
+  assert.deepEqual([page.data.visibleItems[0].cells.map(c => c.str), page.data.visibleItems[0].diffText], [['3', '1', ''], '-5'])
   page.onOpenPlaces()
   page.onRemovePlace(at(0)); page.onRemovePlace(at(0)); page.onRemovePlace(at(0))
   assert.deepEqual([page.data.placeRows.length, toasts[2]], [1, '至少要留一个位置'])
@@ -718,8 +833,8 @@ test('盘点异常列表：按盘点单分组，仓位用当时的名字，有�
   assert.deepEqual(calls, [['2026-11-25', '2026-12-25']])
   assert.deepEqual([page.data.diffListVisible, page.data.diffListLoading, page.data.diffListCount], [true, false, 3])
   assert.deepEqual(page.data.diffGroups.map(show), [
-    ['2026-12-25 21:49', '小王', '餐柜,餐库', ['鹅 14/6 0/7 14/13 1', '施泰克 --/-- --/-- 1.1/1.4 -0.3']],
-    ['2026-12-24 22:00', '店员', '冰箱', ['可乐 --/5 3/5 -2']]
+    ['2026-12-25 21:49', '小王', '餐柜,餐库', ['鹅 14/6 0/7 14/13 -1', '施泰克 --/-- --/-- 1.1/1.4 0.3']],
+    ['2026-12-24 22:00', '店员', '冰箱', ['可乐 --/5 3/5 2']]
   ])
   fail = true
   await page.onOpenDiffList()
@@ -728,7 +843,149 @@ test('盘点异常列表：按盘点单分组，仓位用当时的名字，有�
   assert.deepEqual([page.data.diffListVisible, page.data.historyVisible], [false, true])
 })
 
-test('盘点异常列表的差带正负，页面据此正红负绿', () => {
+test('盘点异常列表的差带正负，页面据此正绿负红', () => {
   const rows = helper.groupStocktakeDiffs([{ id: 1, stocktake_id: 1, dish_name: '可乐', theoretical_qty: 6, actual_qty: 5 }, { id: 2, stocktake_id: 1, dish_name: '雪碧', theoretical_qty: 3, actual_qty: 5 }])[0].rows
-  assert.deepEqual(rows.map(r => [r.diffNum, r.diffText]), [[1, '1'], [-2, '-2']])
+  assert.deepEqual(rows.map(r => [r.diffNum, r.diffText]), [[-1, '-1'], [2, '2']])
+})
+
+test('盘点草稿存服务器：自动恢复、各商品记自己的盘点时间、保存后清掉', async () => {
+  const { loadPage, tap } = require('./reception_harness.js')
+  const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
+  const today = helper.currentBizDate()
+  const cats = { a: '饮料', b: '饮料', c: '酒水' }
+  const saves = [], drafts = {}, posts = [], queries = [], toasts = []
+  let now = '12:05:00', sheet = null, offline = false, hold = null
+  const stock = (code, time) => (code === 'a' && time >= '12:30:00' ? 4 : 5) // a 在 12:30 卖了 1
+  const rowOf = (code, id) => {
+    const line = id && sheet && sheet.lines.find(l => l.dish_code === code)
+    const dr = drafts[id] && drafts[id].items.find(x => x.dish_code === code)
+    const time = line ? line.count_time.slice(11) : dr ? dr.count_time : ''
+    const n = stock(code, time || now)
+    return { dish_code: code, dish_name: code, dish_tag: '', category_name: cats[code], tracked: true, sale_qty: 5 - n, theoretical_qty: n, adjust_qty: 0, place_qtys: [n, 0],
+      saved_place_qtys: line ? line.places.map(p => p.qty) : null, count_time: time ? `${today} ${time}` : null }
+  }
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { staff: { id: 1, title_level: 200 } } })
+  global.wx = { showToast: o => toasts.push(o.title), showModal: o => o.success({ confirm: true }) }
+  const old = require.cache[apiPath]
+  require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
+    getSnapshot: async q => {
+      queries.push([q.categories, q.stocktakeId || '', q.draft || '', q.openDraft || ''].join())
+      let id = q.stocktakeId || 0
+      let categories = q.categories
+      const last = q.openDraft && Object.keys(drafts).pop()
+      if (last) { id = Number(last); categories = drafts[last].categories }
+      return { places: [{ id: 1, name: '餐柜' }, { id: 2, name: '餐库' }], as_of_time: id ? sheet.as_of_time : `${today} ${now}`, selected_stocktake: id ? { id, remark: sheet.remark } : null, draft: drafts[id] || null,
+        items: Object.keys(cats).filter(k => categories === '全部' || cats[k] === categories).map(k => rowOf(k, id)) }
+    },
+    saveDraft: async p => {
+      posts.push(p)
+      if (hold) await hold
+      if (offline) throw new Error('offline')
+      const id = p.stocktake_id
+      const d = drafts[id] || (drafts[id] = { items: [], remark: null, as_of_time: `${today} ${now}` })
+      if (p.clear) { delete drafts[id]; return { draft: null, items: [] } }
+      d.categories = p.categories
+      if (p.remark !== null) d.remark = p.remark
+      p.items.forEach(x => {
+        const before = d.items.find(y => y.dish_code === x.dish_code)
+        d.items = d.items.filter(y => y !== before)
+        if (!x.remove) d.items.push(Object.assign({}, x, { count_time: x.age_seconds === undefined && before ? before.count_time : now }))
+      })
+      const codes = d.items.map(x => x.dish_code).concat(p.items.map(x => x.dish_code))
+      if (!d.items.length && d.remark === null) delete drafts[id]
+      return { draft: drafts[id] || null, items: [...new Set(codes)].map(k => rowOf(k, id)) }
+    },
+    saveStocktake: async p => {
+      saves.push(p)
+      sheet = Object.assign({}, p, { lines: ((sheet && sheet.lines) || []).concat(p.lines) })
+      const d = drafts[p.draft_stocktake_id]
+      delete drafts[p.draft_stocktake_id]
+      const rest = d.items.filter(x => !p.lines.some(l => l.dish_code === x.dish_code))
+      if (rest.length) drafts[7] = Object.assign(d, { items: rest, remark: null })
+      return { id: 7 }
+    }
+  } }
+  const pages = []
+  const open = async () => {
+    const page = loadPage('pages/restaurant/dish_stocktake/index.js', {})
+    pages.push(page)
+    page.onLoad()
+    await page.onShow()
+    return page
+  }
+  const fill = (page, key, place, value) => page.onActualInput(Object.assign(tap({ key: key + '__', place }), { detail: { value } }))
+  const toggle = (page, key) => page.onToggleConfirm(tap({ key: key + '__' }))
+  const rows = page => page.data.allItems.map(x => `${x.dish_code}:${x.cells.map(c => c.str).join('+')}${x.confirmed ? '✓' : ''}/${x.theoreticalText}${x.countText && '@' + x.countText}`).join(' ')
+  try {
+    let page = await open()
+    assert.deepEqual([queries.pop(), page.data.draftText], ['饮料,,true,true', ''])
+    fill(page, 'a', 0, '3')
+    fill(page, 'a', 1, '2')
+    toggle(page, 'a')
+    page.onRemarkInput({ detail: { value: '早班' } })
+    assert.equal(page.data.draftText, '饮料 1 项')
+    page.onHide() // 来电话：不等停手，马上存
+    await page._flushing
+    assert.deepEqual([posts.length, posts[0].remark, posts[0].items[0].qtys, posts[0].items[0].age_seconds < 5], [1, '早班', [{ place_id: 1, qty: 3 }, { place_id: 2, qty: 2 }], true])
+
+    // 12:30 卖了 1，13:00 重新进来：a 停在 12:05、仍对得上；接着盘 b
+    now = '13:00:00'
+    page = await open()
+    assert.deepEqual([rows(page), page.data.remark, page.data.draftText], ['a:3+2✓/5@12:05 盘 b:+/5', '早班', '饮料 1 项'])
+    toggle(page, 'a') // 取消「无误」不算重新盘
+    fill(page, 'b', 0, '5')
+    toggle(page, 'b')
+    await page._flushDraft()
+    assert.equal(rows(page), 'a:3+2/5@12:05 盘 b:5+✓/5@13:00 盘')
+    assert.equal(posts[posts.length - 1].items.find(x => x.dish_code === 'a').age_seconds, undefined)
+    // 重新数 a：时间变成现在，结余也按现在的
+    fill(page, 'a', 0, '2')
+    await page._flushDraft()
+    assert.equal(rows(page), 'a:2+2/4@13:00 盘 b:5+✓/5@13:00 盘')
+    assert.deepEqual(page.data.allItems[0].cells.map(c => c.now), ['4', '0']) // 位置上方的数跟着结余变
+
+    // 没网：提示没存上，填的还在，也不能保存；有网后一起补上
+    offline = true
+    page.setData({ categories: '酒水' })
+    await page.loadSnapshot(false)
+    fill(page, 'c', 0, '4')
+    await page._flushDraft()
+    assert.deepEqual([page.data.draftFailed, rows(page)], [true, 'c:4+/5'])
+    await page.onSave()
+    assert.deepEqual([saves.length, toasts.pop()], [0, '网络异常，请重试'])
+    page.setData({ categories: '饮料' })
+    await page.loadSnapshot(false)
+    offline = false
+    await page.onRetryDraft()
+    await page._flushing
+    assert.deepEqual([page.data.draftFailed, page.data.draftText], [false, '饮料 2 项、酒水 1 项'])
+
+    // 存草稿的途中又填了同一行，不会被旧的返回冲掉
+    let release
+    hold = new Promise(r => { release = r })
+    fill(page, 'b', 1, '1') // 已确认的行页面上填不了，这里只看数据
+    const sending = page._flushDraft()
+    fill(page, 'b', 1, '')
+    hold = null
+    release()
+    await sending
+    assert.match(rows(page), /b:5\+\//)
+
+    // 保存只存当前分类，各带自己的盘点时间；酒水的草稿接着记在这张单下
+    await page.onSave()
+    assert.deepEqual([saves.length, saves[0].as_of_time, saves[0].remark, saves[0].draft_stocktake_id, saves[0].lines.map(l => l.dish_code + l.count_time.slice(11))],
+      [1, `${today} 12:05:00`, '早班', 0, ['a13:00:00', 'b13:00:00']])
+    assert.deepEqual([page.data.selectedStocktakeId, page.data.draftText, rows(page)], [7, '酒水 1 项', 'a:2+2/4@13:00 盘 b:5+0✓/5@13:00 盘'])
+    await page.onSave()
+    assert.deepEqual([saves.length, toasts.pop()], [1, '没有改动，不用重复保存'])
+    page = await open()
+    assert.deepEqual([page.data.selectedStocktakeId, page.data.draftText], [7, '酒水 1 项'])
+    page.onClearDraft()
+    await new Promise(r => setTimeout(r, 5))
+    assert.deepEqual([page.data.draftText, Object.keys(drafts)], ['', []])
+  } finally {
+    pages.forEach(p => clearTimeout(p._draftTimer))
+    if (old) require.cache[apiPath] = old
+    else delete require.cache[apiPath]
+  }
 })

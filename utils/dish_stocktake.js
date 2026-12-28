@@ -7,26 +7,25 @@ function formatQty(v) {
 
 const known = v => v !== null && v !== undefined
 
-// 每个存放位置一格，和后端返回的 places 一一对应：opening 是期初在这里的数，str 是盘点填的数
+// 每个存放位置一格，和后端返回的 places 一一对应：now 是现在在这里的数（合计等于结余），str 是盘点填的数
 function placeCells(it, places) {
   return (places || []).map((p, i) => ({
     id: p.id,
-    opening: it.opening_place_qtys ? formatQty(it.opening_place_qtys[i]) : '--',
+    now: it.place_qtys ? formatQty(it.place_qtys[i]) : '--',
     str: it.saved_place_qtys ? formatQty(it.saved_place_qtys[i]) : ''
   }))
 }
 
-// 差 = 结余 − 各位置盘点数之和，少了是正数、多了是负数。填了任何一格就算盘了，空着的格按 0 算；
-// 一格都没填时显示期内已保存盘点的差（adjust_qty 是盈亏，符号相反）。没有结余的不算差
+// 差 = 各位置盘点数之和 − 结余，盘多了是正数、盘少了是负数。填了任何一格就算盘了，空着的格按 0 算；
+// 一格都没填时显示期内已保存盘点的差（adjust_qty）。没有结余的不算差
 function countRow(it) {
   const entered = it.cells.some(c => c.str)
   const actualNum = entered ? Number(it.cells.reduce((sum, c) => sum + Number(c.str || 0), 0).toFixed(3)) : null
   const diffNum = !known(it.theoretical_qty) ? null
-    : Number((entered ? Number(it.theoretical_qty) - actualNum : 0 - Number(it.adjust_qty || 0)).toFixed(3))
-  // 这段时间没卖过的可以点「无误」。填了的要和结余对得上才能点；一格没填时按推算的位置填，
-  // 从没盘点过的不知道放在哪（没有 place_qtys），必须先手填
+    : Number((entered ? actualNum - Number(it.theoretical_qty) : Number(it.adjust_qty || 0)).toFixed(3))
+  // 这段时间没卖过的才有「无误」。至少填一格，而且合计和结余对得上才能点
   const canConfirm = it.sale_qty === 0 && diffNum !== null
-  const confirmOff = canConfirm && (entered ? diffNum !== 0 : !it.place_qtys)
+  const confirmOff = canConfirm && (!entered || diffNum !== 0)
   return { actualNum, diffNum, diffText: formatQty(diffNum), canConfirm, confirmOff }
 }
 
@@ -72,6 +71,13 @@ function summarizeItems(items) {
   }
 }
 
+// 草稿里各分类填了几项：「饮料 5 项、酒水 3 项」；只改了备注时写「备注」
+function draftText(items, hasRemark) {
+  const counts = {}
+  items.forEach(x => { const cat = x.category_name || '未分类'; counts[cat] = (counts[cat] || 0) + 1 })
+  return Object.keys(counts).map(cat => `${cat} ${counts[cat]} 项`).join('、') || (hasRemark ? '备注' : '')
+}
+
 function buildSavePayload({ date, asOfTime, categories, remark, items }) {
   const lines = []
   for (const it of items || []) {
@@ -90,7 +96,8 @@ function buildSavePayload({ date, asOfTime, categories, remark, items }) {
       actual_qty: it.actualNum,
       // 各位置的理论值写盘点异常记录用
       places: (it.cells || []).map((c, i) => ({ place_id: c.id, qty: Number(c.str || 0), theoretical_qty: it.place_qtys ? it.place_qtys[i] : null })),
-      note: (it.note || '').trim() || null
+      note: (it.note || '').trim() || null,
+      count_time: it.count_time || null
     })
   }
   return {
@@ -264,6 +271,9 @@ function buildDailyHistory(events, minDate, orderLines, unlinkedLines) {
   }
   Object.keys(days).forEach(date => {
     moveLateDeducts(days[date], segOf)
+  })
+  noteEarlierSales(days, minDate)
+  Object.keys(days).forEach(date => {
     Object.keys(days[date].segs).forEach(i => groupOrders(days[date].segs[i]))
   })
 
@@ -301,17 +311,43 @@ function moveLateDeducts(day, segOf) {
   })
 }
 
+// 这一段有没有在跟踪库存；没有扣减记录时看前面那次（或后面那次）设总数
+function segTracked(day, i) {
+  const seg = day.segs[i]
+  if (seg && seg.balance !== undefined) return known(seg.balance)
+  if (!day.ops.length) return false
+  return i > 0 ? day.ops[i - 1].event_type !== 'op_cancel' : known(day.ops[0].stock_before)
+}
+
+// 卖出和退菜不在同一段时，退菜那行只有退库没有出库，写明是什么时候卖的、出库算没算
+function noteEarlierSales(days, minDate) {
+  const entries = []
+  Object.keys(days).forEach(date => Object.keys(days[date].segs).forEach(i => {
+    days[date].segs[i].lines.forEach(l => entries.push({ l, date, i: Number(i) }))
+  }))
+  const sales = new Map(entries.filter(e => e.l.field === 'deduct').map(e => [e.l.line, e]))
+  for (const { l, date, i } of entries) {
+    const time = l.line.item_time
+    if (l.field !== 'ret' || !time || (minDate && bizDateOf(time) < minDate)) continue
+    const sale = sales.get(l.line)
+    if (sale && sale.date === date && sale.i === i) continue
+    const counted = sale && segTracked(days[sale.date], sale.i)
+    l.note = `${bizDateOf(time) === date ? clockOf(time, date) : time.slice(5, 16)} 卖出，${counted ? '出库记在前面那段' : '在设总数之前，未计出库'}`
+  }
+}
+
 // 同一单分几次点的合成一条
 function groupOrders(seg) {
   const byNo = {}
-  for (const { line, time, field, qty } of seg.lines) {
+  for (const { line, time, field, qty, note } of seg.lines) {
     let order = byNo[line.meituan_order_no]
     if (!order) {
-      order = byNo[line.meituan_order_no] = { key: line.meituan_order_no, id: Number(line.order_id) || 0, code: line.order_code || '', table: line.table_name || '', time, deduct: 0, ret: 0 }
+      order = byNo[line.meituan_order_no] = { key: line.meituan_order_no, id: Number(line.order_id) || 0, code: line.order_code || '', table: line.table_name || '', time, deduct: 0, ret: 0, saleNotes: [] }
       ;(line.unlinked ? seg.loose : seg.orders).push(order)
     }
     if (time < order.time) order.time = time
     order[field] += qty
+    if (note && !order.saleNotes.includes(note)) order.saleNotes.push(note)
   }
 }
 
@@ -335,6 +371,7 @@ function detailRowsOf(seg, rest, balance, date) {
     name: `${clockOf(o.time, date)} ${o.table || (o.id ? '' : '未知桌台')}`.trim(),
     code: o.code,
     sub: o.code ? '' : '没有关联的小程序订单',
+    saleNote: o.saleNotes.join('；'),
     deduct: o.deduct,
     ret: o.ret
   }))
@@ -364,8 +401,7 @@ function restTextOf(seg, rest) {
 
 function countOpRow(day, i, op) {
   const note = formatStocktakeNote(op, day.date)
-  // 和列表一样按 结余 − 实盘 显示，接口给的 diff_qty 是反过来的
-  const diff = known(op.diff_qty) ? `，差 ${formatQty(0 - op.diff_qty)}` : ''
+  const diff = known(op.diff_qty) ? `，差 ${formatQty(op.diff_qty)}` : ''
   const text = `实盘 ${formatQty(op.actual_qty)}${diff}`
   return Object.assign(flowTexts(0, 0, 0, op.balance), {
     subText: [text, note.subText].filter(Boolean).join(' · '),
@@ -450,6 +486,13 @@ function sortRowsOf(items, category, nums, keyword) {
     }))
 }
 
+// 按某个存放位置自己的顺序排；这个位置没排过时原样返回（后端的默认顺序），新菜排在最后
+function orderByPlace(items, placeId) {
+  const at = it => (it.place_sorts || {})[placeId]
+  if (!placeId || !(items || []).some(at)) return items || []
+  return items.slice().sort((a, b) => (at(a) || 999999) - (at(b) || 999999))
+}
+
 // 只重排 rows 里的菜，它们仍占原来那些位置，别的分类不动
 function mergeSortRows(items, rows) {
   const keys = new Set(rows.map(r => r.key))
@@ -486,10 +529,10 @@ function groupStocktakeDiffs(rows) {
       id: r.id,
       name: showNameOf(r),
       slots: g.places.map(p => pair(p.id, (r.places || []).find(x => x.place_id === p.id))).concat(pair('total', r)),
-      diffNum: Number(r.theoretical_qty) - Number(r.actual_qty),
-      diffText: formatQty(Number(r.theoretical_qty) - Number(r.actual_qty))
+      diffNum: Number(r.actual_qty) - Number(r.theoretical_qty),
+      diffText: formatQty(Number(r.actual_qty) - Number(r.theoretical_qty))
     }))
   }))
 }
 
-module.exports = { groupStocktakeDiffs, showNameOf, specText, specShort, formatQty, placeCells, countRow, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, mergeSortRows, sortByNumbers }
+module.exports = { draftText, groupStocktakeDiffs, showNameOf, specText, specShort, formatQty, placeCells, countRow, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, orderByPlace, mergeSortRows, sortByNumbers }
