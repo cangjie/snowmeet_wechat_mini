@@ -15,9 +15,9 @@
       <view class="dt-cols">
         <view wx:for="{{columns}}" wx:for-item="col" wx:key="key" id="col-{{col.key}}" class="dt-col {{col.key === selected ? 'dt-col--on' : ''}}" data-key="{{col.key}}" bindtap="selectColumn">
           <view class="dt-cell dt-head">
-            <text>{{col.title}}</text>
+            <text wx:if="{{col.title}}">{{col.title}}</text>
             <view wx:if="{{col.key === 'custom' && selected === 'custom'}}" class="dt-custom" catchtap="noop"><input class="dt-input dt-input--rate" type="digit" maxlength="5" placeholder="如88" value="{{customInput}}" focus="{{customFocus}}" bindinput="onCustomInput" bindblur="customDone" bindconfirm="customDone"/><text>%</text></view>
-            <text wx:else class="dt-rate">{{col.rateText}}</text>
+            <text wx:else class="{{col.title ? 'dt-rate' : ''}}">{{col.rateText}}</text>
           </view>
           <view class="dt-cell">{{col.total}}</view>
           <view class="dt-cell">{{col.food}}</view>

@@ -1,7 +1,7 @@
 // 打折表格：一列一档折扣，点一列就选中；实减默认等于折扣金额，选中的列可以手动改。
 // 自助收款页、订单详情页共用。只算和显示，改完触发 change { percent, actual }，由页面记到优惠里；actual 为 null 表示没手动改。
 const tools = require('../discount_tools.js')
-const PRESETS = [['不打折', 100], ['九五折', 95], ['九折', 90], ['八五折', 85], ['八折', 80]]
+const PRESETS = [100, 95, 90, 85, 80]
 // 统一两位小数、不带 ¥，右对齐后小数点就对齐
 const money = n => tools.round2(n).toFixed(2)
 
@@ -20,13 +20,15 @@ Component({
     render() {
       const { base, discounts, orders } = this.data
       const now = tools.currentRate(discounts)
-      const isPreset = PRESETS.some(p => p[1] === now.percent)
+      const isPreset = PRESETS.includes(now.percent)
       const selected = this._pickCustom || !isPreset ? 'custom' : String(now.percent)
       let custom = isPreset ? null : now.percent
       if (this._custom != null) { try { custom = tools.parsePercent(this._custom) } catch (_) { custom = null } }
       // 菜品一行是打完折的金额，菜品 + 酒水 = 折后
-      const columns = PRESETS.concat([['自定义', custom]]).map(([title, percent]) => {
-        const key = title === '自定义' ? 'custom' : String(percent)
+      const columns = PRESETS.concat(custom).map((percent, i) => {
+        // 固定的几档表头只写百分比，自定义那列才有名字
+        const isCustom = i === PRESETS.length
+        const key = isCustom ? 'custom' : String(percent), title = isCustom ? '自定义' : ''
         if (percent == null) return { key, title, percent: 0, rateText: '--', total: '--', food: '--', drink: '--', after: '--', auto: '--', autoNum: '', paid: '--' }
         let actual = null
         if (key === selected) {

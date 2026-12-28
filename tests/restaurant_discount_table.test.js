@@ -21,10 +21,10 @@ function table(base = '200', discounts = [], orders = ORDERS) {
 
 test('六列金额：酒水不打折，实减默认等于折扣金额', () => {
   const { c, col } = table()
-  assert.deepEqual(c.data.columns.map(x => x.title + x.rateText), ['不打折100%', '九五折95%', '九折90%', '八五折85%', '八折80%', '自定义--'])
+  assert.deepEqual(c.data.columns.map(x => x.title + x.rateText), ['100%', '95%', '90%', '85%', '80%', '自定义--'])
   assert.equal(c.data.selected, '100')
   assert.equal(c.data.small, false); assert.equal(table('1000').c.data.small, true)
-  assert.deepEqual({ ...col('85') }, { key: '85', title: '八五折', percent: 85, rateText: '85%', total: '200.00', food: '144.50', drink: '30.00', after: '174.50', auto: '25.50', autoNum: '25.50', paid: '174.50' })
+  assert.deepEqual({ ...col('85') }, { key: '85', title: '', percent: 85, rateText: '85%', total: '200.00', food: '144.50', drink: '30.00', after: '174.50', auto: '25.50', autoNum: '25.50', paid: '174.50' })
 })
 
 test('选一列、手动改实减、清空恢复', () => {
