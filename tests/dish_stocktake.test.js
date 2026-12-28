@@ -708,7 +708,7 @@ test('明细弹窗设置规格：单瓶容量和整件数量可以只填一项�
   assert.deepEqual(listed(), ['15瓶/件', '330ml×24'])
 })
 
-test('没卖过的至少填一格且和结余一致才能点「无误」，随盘点保存', async () => {
+test('没卖过的至少填一格且和结余一致才能点「确认」，空格变 0，随盘点保存', async () => {
   const { loadPage, tap } = require('./reception_harness.js')
   const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
   const saves = []
@@ -742,7 +742,10 @@ test('没卖过的至少填一格且和结余一致才能点「无误」，随�
   page.onActualInput(Object.assign(tap({ key: 'a__', place: 0 }), { detail: { value: '11' } }))
   assert.deepEqual(a(), ['11,', '0', false, 1])
   toggle('a__')
-  assert.deepEqual(a(), ['11,', '0', true, 1])
+  assert.deepEqual(a(), ['11,0', '0', true, 1]) // 空着的格变成 0
+  toggle('a__')
+  assert.deepEqual(a(), ['11,', '0', false, 1]) // 取消后恢复成空的
+  toggle('a__')
   // 没盘点过的只有结余：不填点不了，手填到合计一致才能确认；取消后留着手填的
   const d = () => { const x = page.data.visibleItems[3]; return [x.theoreticalText, x.cells.map(c => c.now + ':' + c.str).join(), x.confirmOff, x.confirmed] }
   const fillD = (place, value) => page.onActualInput(Object.assign(tap({ key: 'd__', place }), { detail: { value } }))
@@ -932,17 +935,28 @@ test('盘点草稿存服务器：自动恢复、各商品记自己的盘点时�
     now = '13:00:00'
     page = await open()
     assert.deepEqual([rows(page), page.data.remark, page.data.draftText], ['a:3+2✓/5@12:05 盘 b:+/5', '早班', '饮料 1 项'])
-    toggle(page, 'a') // 取消「无误」不算重新盘
+    toggle(page, 'a') // 取消「确认」不算重新盘
     fill(page, 'b', 0, '5')
     toggle(page, 'b')
     await page._flushDraft()
-    assert.equal(rows(page), 'a:3+2/5@12:05 盘 b:5+✓/5@13:00 盘')
+    assert.equal(rows(page), 'a:3+2/5@12:05 盘 b:5+0✓/5@13:00 盘')
     assert.equal(posts[posts.length - 1].items.find(x => x.dish_code === 'a').age_seconds, undefined)
     // 重新数 a：时间变成现在，结余也按现在的
     fill(page, 'a', 0, '2')
     await page._flushDraft()
-    assert.equal(rows(page), 'a:2+2/4@13:00 盘 b:5+✓/5@13:00 盘')
+    assert.equal(rows(page), 'a:2+2/4@13:00 盘 b:5+0✓/5@13:00 盘')
     assert.deepEqual(page.data.allItems[0].cells.map(c => c.now), ['4', '0']) // 位置上方的数跟着结余变
+
+    // 确认时补的 0 进草稿，但不算重新盘，时间不变；取消后恢复成空的
+    now = '13:20:00'
+    toggle(page, 'b')
+    await page._flushDraft()
+    assert.match(rows(page), /b:5\+\/5@13:00 盘$/)
+    toggle(page, 'b')
+    await page._flushDraft()
+    assert.match(rows(page), /b:5\+0✓\/5@13:00 盘$/)
+    assert.deepEqual(posts[posts.length - 1].items.map(x => [x.qtys, x.before, x.confirmed, x.age_seconds]), [[[{ place_id: 1, qty: 5 }, { place_id: 2, qty: 0 }], [{ place_id: 1, qty: 5 }], true, undefined]])
+    now = '13:00:00'
 
     // 没网：提示没存上，填的还在，也不能保存；有网后一起补上
     offline = true

@@ -154,7 +154,7 @@ Page({
     this._draftTimer = setTimeout(() => this._flushDraft(), DRAFT_DELAY)
   },
 
-  // 记下这一行的改动。数量变了才记时间，那就是这个商品的盘点时间；只点「无误」、取消不变
+  // 记下这一行的改动。数量变了才记时间，那就是这个商品的盘点时间；只点「确认」、取消不变
   _draftRow(row, qtyChanged) {
     const qtys = strs => row.cells.map((c, n) => ({ place_id: c.id, qty: strs[n] })).filter(x => x.qty).map(x => ({ place_id: x.place_id, qty: Number(x.qty) }))
     this._touchDraft(q => {
@@ -515,7 +515,7 @@ Page({
     else this.setData({ kbHeight: height }, lift)
   },
 
-  // 无误：至少填一格、合计和结余一致才能点，点了锁住这一行，随「保存盘点」一起保存。
+  // 确认：至少填一格、合计和结余一致才能点，点了空着的格变成 0、锁住这一行，先存草稿，随「保存盘点」生效。
   // 取消：解锁，恢复成点之前填的。只有点按钮才锁，手填到一致时不锁，免得还没输完就填不了
   onToggleConfirm(e) {
     const key = e.currentTarget.dataset.key
@@ -525,16 +525,17 @@ Page({
     if (it.confirmed) {
       const strs = this._beforeConfirm[key] || it.cells.map(() => '')
       delete this._beforeConfirm[key]
-      this._setCells(i, strs, false)
+      this._setCells(i, strs, false, false)
     } else if (it.confirmOff) {
       wx.showToast({ title: it.actualNum === null ? '请先填盘点数量，至少填一格' : '填的数量和结余对不上', icon: 'none' })
     } else {
       const strs = this._beforeConfirm[key] = it.cells.map(c => c.str)
-      this._setCells(i, strs, true)
+      this._setCells(i, strs.map(s => s || '0'), true, false)
     }
   },
 
-  _setCells(i, strs, confirmed) {
+  // counted：是不是重新盘了（改变盘点时间），确认、取消时补 0、恢复空格不算
+  _setCells(i, strs, confirmed, counted) {
     const old = this.data.allItems[i]
     const row = Object.assign({}, old, { cells: old.cells.map((c, n) => Object.assign({}, c, { str: strs[n] })), confirmed: !!confirmed })
     Object.assign(row, helper.countRow(row))
@@ -544,7 +545,7 @@ Page({
     const v = this.data.visibleItems.findIndex(it => it.key === row.key)
     if (v >= 0) data[`visibleItems[${v}]`] = row
     this.setData(data)
-    this._draftRow(row, old.cells.some((c, n) => c.str !== strs[n]))
+    this._draftRow(row, counted !== false && old.cells.some((c, n) => c.str !== strs[n]))
   },
 
   onRemarkInput(e) {
@@ -576,7 +577,7 @@ Page({
     return JSON.stringify([p.remark, p.lines, p.cleared])
   },
 
-  // 保存填过数和点了「无误」的；有差不为 0 的先列出来确认
+  // 保存填过数和点了「确认」的；有差不为 0 的先列出来确认
   async onSave() {
     if (this.data.saving || this._checking) return
     if (!this.data.canStocktake) {

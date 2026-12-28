@@ -29,7 +29,7 @@
 .grid-table .td-num--row { line-height: 50rpx; }
 .grid-table .td-name { padding-left: 8rpx; line-height: 1.25; }
 .grid-table .td-check { padding-left: 3rpx; padding-right: 3rpx; }
-/* 各位置一种浅底色，免得看串列；点了「无误」的行仍整行灰 */
+/* 各位置一种浅底色，免得看串列；点了「确认」的行仍整行灰 */
 .grid-table .place-bg0 { background: #e3f0ff; }
 .grid-table .place-bg1 { background: #fff3d1; }
 .grid-table .place-bg2 { background: #f0e6ff; }

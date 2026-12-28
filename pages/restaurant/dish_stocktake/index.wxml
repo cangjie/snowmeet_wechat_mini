@@ -79,7 +79,7 @@
       </view>
       <text class="td td-num td-num--row td-balance">{{item.theoreticalText}}</text>
       <view class="td td-check">
-        <view wx:if="{{item.canConfirm && canStocktake}}" class="check-btn {{item.confirmed ? 'check-btn--undo' : item.confirmOff ? 'check-btn--off' : ''}}" data-key="{{item.key}}" bindtap="onToggleConfirm">{{item.confirmed ? '取消' : '无误'}}</view>
+        <view wx:if="{{item.canConfirm && canStocktake}}" class="check-btn {{item.confirmed ? 'check-btn--undo' : item.confirmOff ? 'check-btn--off' : ''}}" data-key="{{item.key}}" bindtap="onToggleConfirm">{{item.confirmed ? '取消' : '确认'}}</view>
       </view>
     </view>
   </view>

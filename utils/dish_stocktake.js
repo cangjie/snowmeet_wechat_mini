@@ -23,7 +23,7 @@ function countRow(it) {
   const actualNum = entered ? Number(it.cells.reduce((sum, c) => sum + Number(c.str || 0), 0).toFixed(3)) : null
   const diffNum = !known(it.theoretical_qty) ? null
     : Number((entered ? actualNum - Number(it.theoretical_qty) : Number(it.adjust_qty || 0)).toFixed(3))
-  // 这段时间没卖过的才有「无误」。至少填一格，而且合计和结余对得上才能点
+  // 这段时间没卖过的才有「确认」。至少填一格，而且合计和结余对得上才能点
   const canConfirm = it.sale_qty === 0 && diffNum !== null
   const confirmOff = canConfirm && (!entered || diffNum !== 0)
   return { actualNum, diffNum, diffText: formatQty(diffNum), canConfirm, confirmOff }
