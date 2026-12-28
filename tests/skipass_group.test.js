@@ -241,3 +241,69 @@ test('含全套雪具的商品整个不出现；只有含全套雪具的分组�
   assert.deepEqual(only, [])
   assert.equal(g.COMING_SOON_TEXT, '含雪具暂未上线，请过几天再看')
 })
+
+test('万龙夜场排第三位（4 小时、6 小时之后），其他雪场的夜场仍在日场之后', () => {
+  const titles = resort => g.buildGroups([
+    product(1, '夜场-自带板雪票', NOV),
+    product(2, '全雪区日场1天雪票', NOV),
+    product(3, '全雪区日场6小时雪票', NOV),
+    product(4, '全雪区日场4小时雪票', NOV)
+  ].map(p => Object.assign(p, { resort })), MORNING).map(x => x.title)
+  assert.deepEqual(titles('万龙'), ['4小时日场', '6小时日场', '夜场', '1天日场'])
+  assert.deepEqual(titles('富龙'), ['4小时日场', '6小时日场', '1天日场', '夜场'])
+})
+
+test('万龙的「自带板」显示成「不含雪具」；其他雪场不变；同组已有「不含雪具」时不改', () => {
+  const build = (resort, names) => g.buildGroups(names.map((n, i) => Object.assign(product(i + 1, n, NOV), { resort })), MORNING)[0]
+  assert.equal(build('万龙', ['夜场-自带板雪票']).subtitle, '不含雪具')
+  assert.equal(build('南山', ['夜场-自带板雪票']).subtitle, '自带板')
+  assert.deepEqual(build('万龙', ['日场1天自带板雪票', '日场1天雪票']).products.map(p => p.gearLabel), ['自带板', '不含雪具'])
+})
+
+test('云龙通平日票和节假日票合成一项：按日期取各自的价格和真实商品；日期重叠时不合并', () => {
+  const now = new Date(2026, 11, 28, 9, 0, 0)
+  const wl = (id, name, rows) => Object.assign(product(id, name, rows), { resort: '万龙', source: '大好河山' })
+  const NORMAL = '【万龙】云龙通(云顶+万龙通滑)日场1天自带板雪票（万龙取票）'
+  const HOLIDAY = '【万龙】节假日云龙通(云顶+万龙通滑)日场1天自带板雪票（万龙取票）'
+  // 节假日票排在接口返回的前面也一样
+  let groups = g.buildGroups([
+    wl(903, HOLIDAY, [['2027-01-01', 850]]),
+    wl(901, NORMAL, [['2026-12-31', 700], ['2027-01-04', 700]])
+  ], now)
+  assert.deepEqual(groups.map(x => [x.title, x.minPriceStr, x.subtitle]), [['云龙通·1天日场', '700', '云顶+万龙通滑，万龙取票·不含雪具']])
+  assert.equal(groups[0].products.length, 1)
+  assert.deepEqual(groups[0].products[0].prices.map(p => [p.date, p.price, p.productId, p.productName]), [
+    ['2026-12-31', 700, 901, NORMAL], ['2027-01-01', 850, 903, HOLIDAY], ['2027-01-04', 700, 901, NORMAL]
+  ])
+  assert.equal(g.findGroupByProductId(groups, 901), groups[0])
+  assert.equal(g.findGroupByProductId(groups, 903), groups[0])
+  // 重叠：两个都留着，能分清
+  groups = g.buildGroups([wl(901, NORMAL, [['2027-01-01', 700]]), wl(903, HOLIDAY, [['2027-01-01', 850]])], now)
+  assert.deepEqual(groups[0].products.map(p => p.gearLabel), ['不含雪具', '不含雪具·节假日'])
+  // 取票地点不同：不合并
+  groups = g.buildGroups([wl(901, NORMAL, [['2026-12-31', 700]]), wl(903, HOLIDAY.replace('万龙取票', '云顶取票'), [['2027-01-01', 850]])], now)
+  assert.equal(groups[0].products.length, 2)
+  // 其他票的「节日专享」照旧单独一组
+  groups = g.buildGroups([product(1, '1天日场自带板滑雪票', NOV), product(2, '【节日专享】1天自带板雪票', NOV)], MORNING)
+  assert.deepEqual(groups.map(x => x.title), ['1天日场', '节日专享·1天日场'])
+})
+
+test('云龙通在万龙里单独成组，不和普通 1 天、2 天票混在一起，列表上写明通滑和万龙取票', () => {
+  const now = new Date(2026, 11, 28, 15, 0, 0)
+  const wl = (id, name, rows) => Object.assign(product(id, name, rows), { resort: '万龙', source: '大好河山' })
+  const groups = g.buildGroups([
+    wl(901, '【万龙】云龙通(云顶+万龙通滑)日场1天自带板雪票（万龙取票）', [['2026-12-28', 700], ['2026-12-29', 700]]),
+    wl(902, '【万龙】云龙通(云顶+万龙通滑)日场2天自带板雪票（万龙取票）', [['2026-12-28', 1310]]),
+    wl(903, '【万龙】节假日云龙通(云顶+万龙通滑)日场1天自带板雪票（万龙取票）', [['2027-01-01', 850]]),
+    wl(647, '【万龙】全雪区日场1天雪票', [['2026-12-28', 539]]),
+    wl(737, '【万龙】夜场-自带板雪票', [['2026-12-28', 233]])
+  ], now)
+  assert.deepEqual(groups.map(x => x.title), ['夜场', '1天日场', '云龙通·1天日场', '云龙通·2天日场'])
+  assert.deepEqual(groups.map(x => x.products.map(p => p.id)), [[737], [647], [901], [902]])
+  assert.equal(groups[1].key, '::' + ':日场:1天')
+  assert.equal(groups[2].subtitle, '云顶+万龙通滑，万龙取票·不含雪具')
+  // 万龙日场全天可订当天：15 点仍有今天
+  assert.equal(groups[2].products[0].prices[0].date, '2026-12-28')
+  assert.equal(g.findGroup(groups, groups[2].key).products[0].id, 901)
+  assert.equal(g.findGroupByProductId(groups, 901).title, '云龙通·1天日场')
+})

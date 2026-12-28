@@ -278,6 +278,25 @@ test('富龙平日周末合并日期，选择和确认时使用当天对应的�
   cleanup()
 })
 
+test('云龙通平日和节假日合并日历：选节假日加入购物车的是节假日商品和价格', async () => {
+  const products = [
+    { product_id: 840, resort: '万龙', source: '大好河山', name: '【万龙】云龙通(云顶+万龙通滑)日场1天自带板雪票（万龙取票）', dailyPrice: rows([['2026-11-03', 700], ['2026-11-09', 700]]) },
+    { product_id: 842, resort: '万龙', source: '大好河山', name: '【万龙】节假日云龙通(云顶+万龙通滑)日场1天自带板雪票（万龙取票）', dailyPrice: rows([['2026-11-07', 850]]) }
+  ]
+  const env = setup({ staff: { id: 28 }, products })
+  const page = await openDetail(env, { id: '842', resort: encodeURIComponent('万龙') })
+  assert.deepEqual(page.data.gearOptions.map(x => x.label), ['不含雪具'])
+  assert.equal(page.data.productId, 840)
+  page.onAddToCart()
+  assert.equal(page.data.confirmDateRange.length, 3)
+  page.onConfirmDateChange({ detail: { value: 1 } })
+  page.onConfirmAdd()
+  const item = env.store.skipass_cart_v1.items[0]
+  assert.deepEqual([item.productId, item.date, item.price], [842, '2026-11-07', 850])
+  assert.match(item.title, /节假日/)
+  cleanup()
+})
+
 test('富龙旧商品链接能找到合并后的票种；同一天商品有冲突时不猜测', async () => {
   const products = [
     { product_id: 101, name: '【富龙】平日日场1天自带板雪票', dailyPrice: rows([['2026-11-02', 515]]) },

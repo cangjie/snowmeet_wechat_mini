@@ -14,6 +14,7 @@ const COMING_SOON_TEXT = '含雪具暂未上线，请过几天再看'
 
 const OTHER_KEY = 'other'
 const OTHER_RANK = 9000
+const WANLONG_NIGHT_RANK = DURATION_ORDER.indexOf('6小时') + 0.5
 
 // 日场过了 14 点、夜场过了 20 点，当天就不能订了，从明天起。午连夜下午就开始，按日场算。
 // 例外：万龙日场全天都能订当天的票，不看时间（2026-12-25 用户定）；万龙夜场、午连夜和其他雪场不变
@@ -24,6 +25,8 @@ function parseProductName(name) {
   const n = String(name || '')
   const holiday = /节日专享|节假日/.test(n)
   const area = /魔毯/.test(n) ? '魔毯区' : ''
+  // 云龙通（云顶+万龙通滑）比同时长的普通票贵，单独成组，不能和普通 1 天、2 天票混在一起
+  const pass = /云龙通/.test(n) ? '云龙通' : ''
   let times = ''
   const t = n.match(/(\d+)\s*次卡/)
   if (t) times = t[1]
@@ -58,7 +61,10 @@ function parseProductName(name) {
   // 富龙、云顶和太舞平日、周末是不同供应商商品，不能当成两种装备。
   else if (/富龙|云顶|太舞/.test(n) && /平日|周末/.test(n)) variant = n.match(/平日|周末/)[0]
 
-  return { holiday, area, times, session, duration, gear, variant }
+  // 云龙通的节假日票和平日票是同一种票，只是日期和价格不同（供应商编码是两个），不单独算「节日专享」（2026-12-28 用户定）
+  if (pass && holiday) variant = '节假日'
+
+  return { holiday: holiday && !pass, area, pass, times, session, duration, gear, variant }
 }
 
 function isOther(p) {
@@ -67,7 +73,8 @@ function isOther(p) {
 
 function groupKey(p) {
   if (isOther(p)) return OTHER_KEY
-  return [p.holiday ? 'H' : '', p.area, p.times, p.session, p.duration].join(':')
+  const key = [p.holiday ? 'H' : '', p.area, p.times, p.session, p.duration].join(':')
+  return p.pass ? p.pass + ':' + key : key
 }
 
 function groupTitle(p) {
@@ -76,16 +83,19 @@ function groupTitle(p) {
   if (p.times) base = p.times + '次卡' + (p.session ? '·' + p.session : '')
   else if (p.session === '日场') base = (p.duration || '') + '日场'
   else base = (p.duration || '') + p.session
-  return (p.holiday ? '节日专享·' : '') + (p.area ? p.area + '·' : '') + base
+  return (p.holiday ? '节日专享·' : '') + (p.pass ? p.pass + '·' : '') + (p.area ? p.area + '·' : '') + base
 }
 
-function groupRank(p) {
+function groupRank(p, wanlong) {
   if (isOther(p)) return OTHER_RANK
+  // 万龙普通夜场排在 4 小时、6 小时日场之后，1 天和云龙通之前，即第三位（2026-12-28 用户定）；其他雪场不变
+  if (wanlong && p.session === '夜场' && !p.area && !p.times && !p.holiday && !p.pass) return WANLONG_NIGHT_RANK
   let rank = p.area ? 3000 : p.times ? 2000 : p.holiday ? 1000 : 0
   const s = SESSION_ORDER.indexOf(p.session)
   rank += (s < 0 ? 9 : s) * 100
   const d = DURATION_ORDER.indexOf(p.duration)
   rank += d < 0 ? 50 : d
+  if (p.pass) rank += 20 // 排在同场次的普通票后面
   return rank
 }
 
@@ -132,6 +142,18 @@ function fmtPrice(n) {
   return Number.isInteger(n) ? String(n) : n.toFixed(2)
 }
 
+// 几个日期不重叠的商品合成一个日历，每一天记着自己对应的真实商品，下单按那个商品走
+function mergeDates(list) {
+  const prices = list.flatMap(q => q.prices.map(x => ({
+    date: x.date, price: x.price, productId: q.id, productName: q.name, source: q.source
+  }))).sort((a, b) => a.date.localeCompare(b.date))
+  const minPrice = Math.min.apply(null, prices.map(x => x.price))
+  return Object.assign({}, list[0], {
+    productIds: list.map(q => q.id), variant: '', gearLabel: list[0].gear,
+    prices, minPrice, minPriceStr: fmtPrice(minPrice)
+  })
+}
+
 // 同一雪场的平日、周末自带板商品合并日历，保留每一天对应的真实商品。
 function combineResortDates(products) {
   const result = []
@@ -149,14 +171,28 @@ function combineResortDates(products) {
     // 同一天存在多个候选或同类型商品时，不猜测该使用哪个商品。
     if (related.length !== matches.length || variants.size !== matches.length || new Set(dates).size !== dates.length) { result.push(p); return }
     matches.forEach(({ j }) => used.add(j))
-    const prices = matches.flatMap(({ q }) => q.prices.map(x => ({
-      date: x.date, price: x.price, productId: q.id, productName: q.name, source: q.source
-    }))).sort((a, b) => a.date.localeCompare(b.date))
-    const minPrice = Math.min.apply(null, prices.map(x => x.price))
-    result.push(Object.assign({}, p, {
-      productIds: matches.map(({ q }) => q.id), variant: '', gearLabel: p.gear,
-      prices, minPrice, minPriceStr: fmtPrice(minPrice)
-    }))
+    result.push(mergeDates(matches.map(({ q }) => q)))
+  })
+  return result
+}
+
+function passPickup(name) {
+  return (String(name).match(/(万龙|云顶)(?:换票|取票)/) || [])[1] || ''
+}
+
+// 云龙通：同一组里装备、供应商账号、取票地点都相同的平日票和节假日票，合成一个日历。
+// 日期有重叠时不猜该用哪个商品，保持分开。
+function combinePassDates(products) {
+  const result = []
+  const used = new Set()
+  products.forEach(p => {
+    if (used.has(p)) return
+    const same = /云龙通/.test(p.name) ? products.filter(q => /云龙通/.test(q.name)
+      && q.gear === p.gear && q.source === p.source && passPickup(q.name) === passPickup(p.name)) : [p]
+    const dates = same.flatMap(q => q.prices.map(x => x.date))
+    if (same.length !== 2 || same[0].variant === same[1].variant || new Set(dates).size !== dates.length) { result.push(p); return }
+    same.forEach(q => used.add(q))
+    result.push(mergeDates(same))
   })
   return result
 }
@@ -171,7 +207,7 @@ function buildGroups(products, now) {
     if (!prices.length) return
     const key = groupKey(parsed)
     if (!groups[key]) {
-      groups[key] = { key, title: groupTitle(parsed), rank: groupRank(parsed), products: [] }
+      groups[key] = { key, title: groupTitle(parsed), rank: groupRank(parsed, isWanlong(item)), wanlong: isWanlong(item), products: [] }
     }
     const minPrice = Math.min.apply(null, prices.map(p => p.price))
     groups[key].products.push({
@@ -191,8 +227,12 @@ function buildGroups(products, now) {
   })
   return Object.keys(groups).map(key => {
     const g = groups[key]
-    g.products = combineResortDates(g.products)
+    g.products = combinePassDates(combineResortDates(g.products))
     g.products.sort((a, b) => gearRank(a.gear) - gearRank(b.gear) || a.minPrice - b.minPrice || a.id - b.id)
+    // 万龙的「自带板」统一显示成「不含雪具」（2026-12-28 用户定）；同组里已有「不含雪具」的票时保留原字，免得两个选项分不清
+    if (g.wanlong && !g.products.some(p => p.gear === '不含雪具')) {
+      g.products.forEach(p => { p.gearLabel = p.gearLabel.replace('自带板', '不含雪具') })
+    }
     g.minPrice = Math.min.apply(null, g.products.map(p => p.minPrice))
     g.minPriceStr = fmtPrice(g.minPrice)
     g.gearCount = g.products.length
@@ -200,6 +240,11 @@ function buildGroups(products, now) {
     g.subtitle = g.gearCount > 1 && distinctGears.length === 1 && g.products.every(p => /富龙|云顶|太舞/.test(p.name))
       ? g.products.map(p => p.variant).filter(Boolean).join('、') || g.products[0].gearLabel
       : g.gearCount > 1 ? g.gearCount + ' 种装备' : g.products[0].gearLabel
+    // 云龙通要让顾客在列表上就看到能滑哪两个雪场、去哪里取票
+    if (g.products.every(p => /云龙通/.test(p.name))) {
+      const pickup = Array.from(new Set(g.products.map(p => passPickup(p.name)).filter(Boolean)))
+      g.subtitle = '云顶+万龙通滑' + (pickup.length === 1 ? '，' + pickup[0] + '取票' : '') + '·' + g.subtitle
+    }
     return g
   }).sort((a, b) => a.rank - b.rank || (a.title < b.title ? -1 : 1))
 }
