@@ -18,6 +18,8 @@ function keepOwnOrder(orders, linkedOrders, ownOrderId) {
   if (!own) return { orders, linkedOrders }
   return { orders: [{ ...own, miniDiscounts: [] }, ...orders], linkedOrders: linkedOrders.filter(o => o !== own) }
 }
+// 码失效后自动换新的次数上限：活不到 RENEW_WINDOW 就又失效的，连续换这么多次就停，等店员手动重新生成
+const MAX_RENEW = 3, RENEW_WINDOW = 60000
 Page({
   // 本页只选一桌（data.tables 最多一项），桌号和应付金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是顾客应付金额（美团应收减去优惠，店员可改）；issued 是当前这个码记下的金额，空串表示没有码
@@ -30,6 +32,7 @@ Page({
     this.loadTableList()
   },
   onShow() {
+    this._hidden = false
     if (!this.data.tables.length) {
       this.preloadMeituanUnpaid()
       return
@@ -38,8 +41,10 @@ Page({
     if (!this._id || !this.data.qr) return this.create()
     this.watch()
   },
-  onHide() { this.stop() },
-  onUnload() { this.stop() },
+  onHide() { this.pause() },
+  onUnload() { this.pause() },
+  // 离开本页后不再出码：没返回的美团查询作废，免得回来后在后台又开始出码，把别的页面刚出的码顶掉
+  pause() { this._hidden = true; this._meituanReqId++; this.stop() },
   stop() { this._version++; if (this._timer) clearInterval(this._timer); this._timer = null },
   watch() {
     const version = this._version
@@ -67,6 +72,7 @@ Page({
   billDone() {
     const table = this.data.tables[0]
     if (!table || this.data.bill === this.data.issued) return
+    this._renewCount = 0
     return this.choose(table.tableNo)
   },
   toggleDiscountPanel() {
@@ -261,6 +267,7 @@ Page({
     const bill = dropAuto ? '' : this.data.bill
     if (dropAuto) this._autoBill = ''
     if (tableChanged) {
+      this._renewCount = 0
       this._meituanOrderNo = ''
       this._issuedMeituanOrderNo = ''
       this._meituanReceivable = null
@@ -477,7 +484,7 @@ Page({
   },
   async create() {
     const table = this.data.tables[0]
-    if (!table) return
+    if (!table || this._hidden) return
     this.stop(); const version = this._version
     this._id = null
     const bill = this.data.bill
@@ -498,6 +505,7 @@ Page({
         return
       }
       this._id = view.id
+      this._issuedAt = Date.now()
       this._neverExpires = !!view.neverExpires
       this._code = view.code
       const url = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
@@ -514,9 +522,33 @@ Page({
     try {
       const view = await api.staff(this._id)
       if (version !== this._version) return
-      if (view.stage === 'expired') { this.create(); return }
+      if (view.stage === 'expired') { await this.renew(); return }
       if (view.stage !== 'waiting_scan') await this.leave(this._id, this.data.tables[0].tableNo, view)
     } catch (_) {}
+  },
+  // 码失效了：多半是美团应收变了，先重新查应收再出码，照旧的应收出会马上又失效
+  async renew() {
+    const table = this.data.tables[0]
+    if (!table || this._hidden) return
+    this.stop(); const version = this._version
+    this._id = null
+    if (Date.now() - (this._issuedAt || 0) > RENEW_WINDOW) this._renewCount = 0
+    this._renewCount = (this._renewCount || 0) + 1
+    if (this._renewCount > MAX_RENEW) {
+      this.setData({ qr: '', loading: false, message: '二维码连续失效，已停止自动生成。请核对应付金额，再点「重新生成二维码」' })
+      return
+    }
+    this.setData({ qr: '', loading: true, message: '正在重新生成二维码' })
+    this._unpaidAllCache = null
+    const before = this._meituanReceivable
+    await this.loadMeituanUnpaid(table.tableNo, false, false)
+    // 应付跟着应收变了的，上面已经重新出过码
+    if (version !== this._version) return
+    const now = this._meituanReceivable
+    if (typeof before === 'number' && typeof now === 'number' && before !== now) {
+      this.setData({ autoBillNote: `美团应收已从 ¥${before} 变为 ¥${now}，请核对应付金额` })
+    }
+    return this.create()
   },
   // 顾客扫码后离开出码页：已付完直接进订单详情，否则进等待支付页（付少了也进等待页，那里有提醒）
   async leave(id, tableNo, view) {
@@ -534,7 +566,10 @@ Page({
         this.watch()
       } })
   },
-  refresh() { this.create() },
+  async refresh() {
+    this._renewCount = 0
+    return this.renew()
+  },
   // 微信收款：把付款页做成小程序卡片发给顾客。没建订单的码 2 分钟就失效，点按钮时让后端延长到 24 小时
   sendCard() {
     if (!this._id || this._neverExpires) return

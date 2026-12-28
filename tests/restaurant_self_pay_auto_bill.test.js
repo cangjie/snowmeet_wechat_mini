@@ -298,3 +298,85 @@ test('续用旧单：恢复出来的打折和赠菜能认回来，再换一档�
   assert.equal(page.data.bill, '100')
   assert.deepEqual(page.data.discounts.map(d => d.reason), ['长寿面', '9折 手动'])
 })
+
+// 2026-12-28 订单 QJ_CY_261228_00002：美团应收 735 减到 500，页面一直带着 735 重新出码，出一个作废一个，共 269 个
+function renewPage({ receivable = () => 500, ...fake } = {}) {
+  const created = [], redirects = []
+  global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { requestPrefix: 'https://example.test/api/' } })
+  global.wx = { showToast() {}, redirectTo(o) { redirects.push(o.url) }, navigateTo() {}, showModal() {} }
+  const exports = {
+    // 第 7 个参数是页面记着的美团应收
+    create: async (tables, mode, bill, channel, orderNo, discounts, mt) => { created.push([bill, mt]); return { id: created.length, qrText: 'q' + created.length } },
+    staff: async () => ({ stage: 'expired' }),
+    meituanUnpaid: async () => ({ collectorOnline: true, orders: [unpaid('0003', receivable())], linkedOrders: [] }),
+    ...fake
+  }
+  const old = require.cache[apiPath]
+  require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports }
+  let page
+  try { page = loadPage('pages/restaurant/self_pay_staff/index.js', {}) } finally { if (old) require.cache[apiPath] = old; else delete require.cache[apiPath] }
+  page.onLoad(); pages.push(page)
+  const pick = async () => { page.areaTap(tap({ area: '卡' })); await page.numberTap(tap({ number: 1 })); await settle(); await settle() }
+  const poll = async () => { await page.poll(page._version); await settle() }
+  return { page, created, redirects, pick, poll }
+}
+
+test('码失效后先重新查美团应收，按新应收只出一个码', async () => {
+  let mt = 735
+  const { page, created, pick, poll } = renewPage({ receivable: () => mt })
+  await pick()
+  assert.deepEqual(created, [[735, 735]])
+  mt = 500
+  await poll()
+  assert.deepEqual(created, [[735, 735], [500, 500]])
+  assert.equal(page.data.issued, '500')
+})
+
+test('店员自己填的金额不改，但带上新应收并提示核对', async () => {
+  let mt = 735
+  const { page, created, pick, poll } = renewPage({ receivable: () => mt })
+  await pick()
+  page.billInput({ detail: { value: '490' } }); await page.billDone(); await settle()
+  mt = 500
+  await poll()
+  assert.deepEqual(created, [[735, 735], [490, 735], [490, 500]])
+  assert.match(page.data.autoBillNote, /735 变为 ¥500/)
+})
+
+test('连续失效三次后停止自动出码，手动重新生成可以恢复', async () => {
+  const { page, created, pick, poll } = renewPage()
+  await pick()
+  for (let i = 0; i < 6; i++) await poll()
+  assert.equal(created.length, 4)
+  assert.equal(page._timer, null)
+  assert.deepEqual([page.data.qr, page.data.loading], ['', false])
+  assert.match(page.data.message, /已停止自动生成/)
+  await page.refresh(); await settle()
+  assert.equal(created.length, 5)
+  assert.match(page.data.qr, /q5/)
+})
+
+test('隔得久的正常过期不算连续失效', async () => {
+  const { page, created, pick, poll } = renewPage()
+  await pick()
+  for (let i = 0; i < 6; i++) { page._issuedAt -= 120000; await poll() }
+  assert.equal(created.length, 7)
+})
+
+for (const leave of ['onHide', 'onUnload']) {
+  test(`${leave} 后没返回的美团查询和失效查询都不再出码`, async () => {
+    let mt = 735
+    const { page, created, pick } = renewPage({ receivable: () => mt, staff: async () => ({ stage: 'waiting_scan' }) })
+    await pick()
+    mt = 500
+    const count = created.length
+    page._unpaidAllCache = null
+    const apiCall = page.loadMeituanUnpaid('卡1', true, true) // 离开时还没返回
+    page[leave]()
+    await apiCall; await settle()
+    await page.renew(); await page.create(); await settle()
+    assert.equal(created.length, count)
+    assert.equal(page._timer, null)
+    if (leave === 'onHide') { page.onShow(); await settle(); assert.notEqual(page._timer, null) }
+  })
+}
