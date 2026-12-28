@@ -114,7 +114,7 @@ test('同组多种装备：自带板在前，最低价取各装备里最低的�
 
 test('只有一种装备时副标题写装备名；没写装备的叫「标准」', () => {
   let groups = g.buildGroups([product(1, '【25-26雪季】夜场自带板滑雪票', NOV)], MORNING)
-  assert.equal(groups[0].subtitle, '自带板')
+  assert.equal(groups[0].subtitle, '不含雪具')
   groups = g.buildGroups([product(2, '【万龙】全雪区下午场+夜场滑雪票-11.6', NOV)], MORNING)
   assert.equal(groups[0].subtitle, '标准')
 })
@@ -253,10 +253,10 @@ test('万龙夜场排第三位（4 小时、6 小时之后），其他雪场的�
   assert.deepEqual(titles('富龙'), ['4小时日场', '6小时日场', '1天日场', '夜场'])
 })
 
-test('万龙的「自带板」显示成「不含雪具」；其他雪场不变；同组已有「不含雪具」时不改', () => {
+test('各雪场的「自带板」都显示成「不含雪具」；同组已有「不含雪具」时不改', () => {
   const build = (resort, names) => g.buildGroups(names.map((n, i) => Object.assign(product(i + 1, n, NOV), { resort })), MORNING)[0]
   assert.equal(build('万龙', ['夜场-自带板雪票']).subtitle, '不含雪具')
-  assert.equal(build('南山', ['夜场-自带板雪票']).subtitle, '自带板')
+  assert.equal(build('南山', ['夜场-自带板雪票']).subtitle, '不含雪具')
   assert.deepEqual(build('万龙', ['日场1天自带板雪票', '日场1天雪票']).products.map(p => p.gearLabel), ['自带板', '不含雪具'])
 })
 

@@ -122,7 +122,7 @@ test('首页：顾客看到分组卡片和价格，没有「仅限店员订票�
   assert.equal(page.data.showTabs, false)
   assert.deepEqual(page.data.groups.map(x => [x.title, x.minPriceStr, x.subtitle]), [
     ['1天日场', '399', '2 种装备'],
-    ['夜场', '249', '自带板']
+    ['夜场', '249', '不含雪具']
   ])
   const call = env.requests.find(u => u.indexOf('GetProductsByResort') >= 0)
   assert.ok(call.indexOf('resort=' + encodeURIComponent('万龙')) >= 0)
@@ -219,7 +219,7 @@ test('太舞平日和周末合并日历，按日期选择对应商品', async ()
   const env = setup({ staff: { id: 28 }, products })
   const groups = require('../utils/skipass_group.js').buildGroups(products, NOW)
   const page = await openDetail(env, { group: groups[0].key, resort: encodeURIComponent('太舞') })
-  assert.deepEqual(page.data.gearOptions.map(x => x.label), ['自带板'])
+  assert.deepEqual(page.data.gearOptions.map(x => x.label), ['不含雪具'])
   page.onSelectDay({ currentTarget: { dataset: { date: '2026-11-07' } } })
   assert.equal(page.data.productId, 302)
   assert.equal(page.data.priceStr, '378')
@@ -237,7 +237,7 @@ test('云顶平日和周末合并日历，按日期选择对应商品', async ()
   const env = setup({ staff: { id: 28 }, products })
   const groups = require('../utils/skipass_group.js').buildGroups(products, NOW)
   const page = await openDetail(env, { group: groups[0].key, resort: encodeURIComponent('云顶') })
-  assert.deepEqual(page.data.gearOptions.map(x => x.label), ['自带板'])
+  assert.deepEqual(page.data.gearOptions.map(x => x.label), ['不含雪具'])
   page.onSelectDay({ currentTarget: { dataset: { date: '2026-11-07' } } })
   assert.equal(page.data.productId, 202)
   assert.equal(page.data.priceStr, '388')
@@ -254,9 +254,9 @@ test('富龙平日周末合并日期，选择和确认时使用当天对应的�
   ]
   const env = setup({ staff: { id: 28 }, products })
   const groups = require('../utils/skipass_group.js').buildGroups(products, NOW)
-  assert.equal(groups[0].subtitle, '自带板')
+  assert.equal(groups[0].subtitle, '不含雪具')
   const page = await openDetail(env, { group: groups[0].key, resort: encodeURIComponent('富龙') })
-  assert.deepEqual(page.data.gearOptions.map(x => x.label), ['自带板'])
+  assert.deepEqual(page.data.gearOptions.map(x => x.label), ['不含雪具'])
   assert.deepEqual(page.data.months[0].cells.filter(x => x.enabled).map(x => x.date), ['2026-11-02', '2026-11-07'])
   page.onSelectDay({ currentTarget: { dataset: { date: '2026-11-07' } } })
   assert.equal(page.data.productId, 102)
@@ -332,7 +332,7 @@ test('详情页：按分组打开，默认选自带板和第一个有价日期�
   assert.equal(page.data.groupTitle, '1天日场')
   // 含全套雪具不出现；含雪具留着但置灰
   assert.deepEqual(page.data.gearOptions.map(x => [x.id, x.label, x.minPriceStr, x.disabled]), [
-    [32, '自带板', '399', false], [33, '含雪具', '579', true]
+    [32, '不含雪具', '399', false], [33, '含雪具', '579', true]
   ])
   assert.equal(page.data.productId, 32)
   assert.equal(page.data.selectedDate, '2026-11-02')

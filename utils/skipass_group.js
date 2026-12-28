@@ -207,7 +207,7 @@ function buildGroups(products, now) {
     if (!prices.length) return
     const key = groupKey(parsed)
     if (!groups[key]) {
-      groups[key] = { key, title: groupTitle(parsed), rank: groupRank(parsed, isWanlong(item)), wanlong: isWanlong(item), products: [] }
+      groups[key] = { key, title: groupTitle(parsed), rank: groupRank(parsed, isWanlong(item)), products: [] }
     }
     const minPrice = Math.min.apply(null, prices.map(p => p.price))
     groups[key].products.push({
@@ -229,8 +229,8 @@ function buildGroups(products, now) {
     const g = groups[key]
     g.products = combinePassDates(combineResortDates(g.products))
     g.products.sort((a, b) => gearRank(a.gear) - gearRank(b.gear) || a.minPrice - b.minPrice || a.id - b.id)
-    // 万龙的「自带板」统一显示成「不含雪具」（2026-12-28 用户定）；同组里已有「不含雪具」的票时保留原字，免得两个选项分不清
-    if (g.wanlong && !g.products.some(p => p.gear === '不含雪具')) {
+    // 各雪场的「自带板」统一显示成「不含雪具」（2026-12-28 用户定）；同组里已有「不含雪具」的票时保留原字，免得两个选项分不清
+    if (!g.products.some(p => p.gear === '不含雪具')) {
       g.products.forEach(p => { p.gearLabel = p.gearLabel.replace('自带板', '不含雪具') })
     }
     g.minPrice = Math.min.apply(null, g.products.map(p => p.minPrice))
