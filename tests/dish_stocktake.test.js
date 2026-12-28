@@ -572,26 +572,24 @@ test('盘点页默认查饮料，打开已保存的盘点单时按那张单的�
   assert.deepEqual(asked, ['饮料', '酒水', '酒水', '全部', '饮料', '全部'])
 })
 
-test('历史盘点分成有异常、没异常两类，默认看有异常', async () => {
+test('历史盘点同一页分两段，有异常在上、无异常在下，空的一段不显示', async () => {
   const { loadPage, tap } = require('./reception_harness.js')
   const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
   global.getApp = () => ({ globalData: {} })
   global.wx = { showToast() {} }
+  let list = [{ id: 8, categories: 'all', diff_items: 5 }, { id: 7, categories: '饮料', diff_items: 0 }, { id: 6, categories: '酒水', diff_items: 1 }]
   const old = require.cache[apiPath]
   require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
-    getHistory: async () => [{ id: 8, categories: 'all', diff_items: 5 }, { id: 7, categories: '饮料', diff_items: 0 }, { id: 6, categories: '酒水', diff_items: 1 }]
+    getHistory: async () => list
   } }
   let page
   try { page = loadPage('pages/restaurant/dish_stocktake/index.js', {}) } finally { if (old) require.cache[apiPath] = old; else delete require.cache[apiPath] }
-  const shown = () => page.data.historyList.filter(h => h.group === page.data.historyTab).map(h => h.id)
+  const shown = () => page.data.historyGroups.map(g => g.title + g.list.map(h => h.id))
   await page.onOpenHistory()
-  assert.deepEqual(page.data.historyTabs.map(t => t.label + t.count), ['有异常2', '没异常1'])
-  assert.deepEqual(shown(), [8, 6])
-  page.onHistoryTab(tap({ val: 'ok' }))
-  assert.deepEqual(shown(), [7])
-  page.onCloseHistory()
+  assert.deepEqual(shown(), ['有异常8,6', '无异常7'])
+  list = list.filter(h => !h.diff_items)
   await page.onOpenHistory()
-  assert.deepEqual(shown(), [8, 6])
+  assert.deepEqual(shown(), ['无异常7'])
 })
 
 test('设置简称：有简称显示简称，清空恢复全称，只提交改过的，不冲掉填好的实盘数', async () => {

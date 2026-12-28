@@ -46,8 +46,7 @@ Page({
     saving: false,
     historyVisible: false,
     historyList: [],
-    historyTab: 'diff',
-    historyTabs: [],
+    historyGroups: [],
     diffListVisible: false,
     diffListLoading: false,
     diffListFailed: false,
@@ -649,26 +648,21 @@ Page({
   },
 
   async onOpenHistory() {
-    this.setData({ historyVisible: true, historyTab: 'diff' })
+    this.setData({ historyVisible: true })
     try {
       const start = helper.shiftDate(this.data.today, -30)
       const raw = await api.getHistory(start, this.data.today)
       const list = (Array.isArray(raw) ? raw : []).map(h => Object.assign({}, h, {
         categories: h.categories === 'all' ? '全部' : h.categories,
-        as_of_time_short: String(h.as_of_time || '').slice(11, 16),
-        group: h.diff_items > 0 ? 'diff' : 'ok'
+        as_of_time_short: String(h.as_of_time || '').slice(11, 16)
       }))
-      const count = g => list.filter(h => h.group === g).length
-      this.setData({ historyList: list, historyTabs: [
-        { value: 'diff', label: '有异常', count: count('diff') },
-        { value: 'ok', label: '没异常', count: count('ok') }
-      ] })
+      // 有异常的在上面，无异常的在下面；没有记录的那段不显示
+      this.setData({ historyList: list, historyGroups: [
+        { key: 'diff', title: '有异常', list: list.filter(h => h.diff_items > 0) },
+        { key: 'ok', title: '无异常', list: list.filter(h => !(h.diff_items > 0)) }
+      ].filter(g => g.list.length) })
     } catch (_) {
     }
-  },
-
-  onHistoryTab(e) {
-    this.setData({ historyTab: e.currentTarget.dataset.val })
   },
 
   onCloseHistory() {

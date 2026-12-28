@@ -83,6 +83,9 @@
 .modal-title { font-size: 30rpx; font-weight: 600; }
 .modal-close { color: #0052d9; font-size: 26rpx; }
 .modal-body { max-height: 60vh; }
+.hist-group { padding: 10rpx 16rpx; border-radius: 8rpx; font-size: 26rpx; font-weight: 600; background: #f0f2f5; color: #4b5563; }
+.hist-group--diff { background: #fff1f0; color: #cf1322; }
+.hist-row + .hist-group { margin-top: 24rpx; }
 .hist-row { padding: 18rpx 0; border-bottom: 1rpx solid #f0f0f0; }
 .hist-top { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 6rpx; }
 .hist-sub { font-size: 23rpx; color: #666; }

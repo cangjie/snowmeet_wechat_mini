@@ -99,22 +99,19 @@
         </view>
         <text class="modal-close" bindtap="onCloseHistory">关闭</text>
       </view>
-      <view wx:if="{{historyList.length}}" class="sort-tabs">
-        <view wx:for="{{historyTabs}}" wx:key="value" class="sort-tab {{historyTab === item.value ? 'active' : ''}}" data-val="{{item.value}}" bindtap="onHistoryTab">{{item.label}}（{{item.count}}）</view>
-      </view>
       <scroll-view scroll-y class="modal-body">
         <view wx:if="{{historyList.length === 0}}" class="empty-tip">暂无历史盘点记录</view>
-        <block wx:for="{{historyTabs}}" wx:key="value">
-          <view wx:if="{{historyList.length && historyTab === item.value && item.count === 0}}" class="empty-tip">近30天没有{{item.label}}的盘点</view>
-        </block>
-        <view wx:for="{{historyList}}" wx:key="id" wx:if="{{item.group === historyTab}}" class="hist-row" data-date="{{item.stocktake_date}}" data-id="{{item.id}}" bindtap="onPickHistory">
-          <view class="hist-top">
-            <text class="hist-date">{{item.stocktake_date}} {{item.as_of_time_short}}</text>
-            <text class="hist-staff">{{item.staff_name || '店员'}}</text>
+        <block wx:for="{{historyGroups}}" wx:for-item="group" wx:key="key">
+          <view class="hist-group hist-group--{{group.key}}">{{group.title}}（{{group.list.length}}）</view>
+          <view wx:for="{{group.list}}" wx:key="id" class="hist-row" data-date="{{item.stocktake_date}}" data-id="{{item.id}}" bindtap="onPickHistory">
+            <view class="hist-top">
+              <text class="hist-date">{{item.stocktake_date}} {{item.as_of_time_short}}</text>
+              <text class="hist-staff">{{item.staff_name || '店员'}}</text>
+            </view>
+            <view class="hist-sub">分类：{{item.categories}} · 已盘 {{item.total_items}} 项 · 差异 {{item.diff_items}} 项</view>
+            <view wx:if="{{item.remark}}" class="hist-remark">备注：{{item.remark}}</view>
           </view>
-          <view class="hist-sub">分类：{{item.categories}} · 已盘 {{item.total_items}} 项 · 差异 {{item.diff_items}} 项</view>
-          <view wx:if="{{item.remark}}" class="hist-remark">备注：{{item.remark}}</view>
-        </view>
+        </block>
       </scroll-view>
     </view>
   </view>
