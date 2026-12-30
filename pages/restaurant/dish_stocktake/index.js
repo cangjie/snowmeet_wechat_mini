@@ -2,6 +2,7 @@ const app = getApp()
 const util = require('../../../utils/util.js')
 const api = require('./api.js')
 const helper = require('../../../utils/dish_stocktake.js')
+const expiry = require('./expiry/helper.js')
 const DEFAULT_CATEGORY = '饮料'
 const SORT_PLACE_KEY = 'dish_stocktake_sort_place' // 列表按哪个位置的顺序看，记在手机上
 const KB_GAP = 12 // 正在填的那行和键盘之间留的空（px）
@@ -37,6 +38,8 @@ Page({
     allItems: [],
     visibleItems: [],
     places: [],
+    expiryOn: false, // 到期日功能，由后端开关决定；没开时到期日相关的都不显示
+    expirySummary: {},
     summary: { totalCount: 0, trackedCount: 0, balanceSumText: '0', enteredCount: 0, diffCount: 0 },
     remark: '',
     draftText: '',
@@ -59,6 +62,7 @@ Page({
     dishHistoryTitle: '',
     dishHistorySub: '',
     dishHistoryDays: [],
+    opExpiry: {}, // 明细里每次设置总数登记的到期日，按时间找
     sortPlace: 0, // 列表按哪个位置的顺序排；0 只在后端还不支持按位置排、或没有位置时用
     sortPlaceOn: false, // 后端支持各位置单独排序
     sortTarget: 0, // 弹层里正在调整哪一套
@@ -86,14 +90,11 @@ Page({
     shortItems: [],
     shortRows: [],
     shortEditCount: 0,
-    dishShortVisible: false,
-    dishShortName: '',
-    dishShortEdit: '',
-    specVisible: false,
-    specSaving: false,
-    specName: '',
-    specMl: '',
-    specCase: '',
+    setVisible: false,
+    setSaving: false,
+    setName: '',
+    setForm: { packs: [] }, // 商品设置弹窗里填的内容，见 helper.settingsForm
+    productNames: [], // 全店用过的商品名
     diffConfirmVisible: false,
     diffRows: [],
     placeVisible: false,
@@ -247,13 +248,13 @@ Page({
   _keyOf: it => `${it.dish_code}__${it.dish_tag || ''}`,
 
   // 一行里会随核对时刻变的数字
-  _numbersOf: it => Object.assign({}, it, {
+  _numbersOf(it) { return Object.assign({}, it, expiry.rowFields(it, this._expiryDay), {
     theoreticalText: helper.formatQty(it.theoretical_qty),
     openingText: helper.formatQty(it.opening_qty),
     inText: helper.formatQty(it.stock_in_qty),
     saleText: helper.formatQty(it.sale_qty),
     countText: it.count_time ? String(it.count_time).slice(11, 16) + ' 盘' : ''
-  }),
+  }) },
 
   _showDraft() {
     let text = ''
@@ -313,6 +314,7 @@ Page({
       if (!d || seq !== this._loadSeq) return
       this._beforeConfirm = {}
       const asOf = String(d.as_of_time || '')
+      this._expiryDay = asOf.slice(0, 10) // 看以前的日期时，按那天算过没过期
       const oneDay = this.data.startDate === this.data.endDate
       const dayStocktakes = (d.day_stocktakes || []).map(s => Object.assign({}, s, {
         as_of_time_short: String(s.as_of_time || '').slice(oneDay ? 11 : 5, 16)
@@ -366,6 +368,9 @@ Page({
         selectedStocktakeId,
         remark,
         places: d.places || [],
+        productNames: d.product_names || [],
+        expiryOn: !!d.expiry_on,
+        expirySummary: d.expiry_on ? expiry.soonSummary(allItems, this._expiryDay) : {},
         sortPlaceOn: allItems.some(it => it.place_sorts),
         sortPlace: allItems.some(it => it.place_sorts) ? this._sortPlaceIn(d.places) : 0,
         allItems
@@ -601,6 +606,7 @@ Page({
     const diffRows = this.data.allItems.filter(it => it.actualNum !== null && it.diffNum).map(it => ({
       key: it.key,
       name: it.showName,
+      spec: it.specShort,
       balanceText: it.theoreticalText,
       actualText: helper.formatQty(it.actualNum),
       diffNum: it.diffNum,
@@ -703,19 +709,74 @@ Page({
       dishHistoryLoading: true,
       dishHistoryKey: key,
       dishHistoryStock: item.theoreticalText,
-      dishHistoryDays: []
+      dishHistoryDays: [],
+      opExpiry: {}
     })
     this._refreshDishHistoryHead()
+    const opExpiry = this._loadOpExpiry()
     try {
       const d = await api.getDishHistory(item.dish_code, item.dish_tag || '', 31)
       // 多取一天再截到 30 天：接口按零点截断，最早那个营业日会不完整
       const days = helper.buildDailyHistory(d && d.events, helper.shiftDate(this.data.today, -30), d && d.order_lines, d && d.unlinked_lines)
       const curText = d && d.tracked ? helper.formatQty(d.current_stock) : '未跟踪'
+      await opExpiry // 一起显示，免得点到还没对上入库的按钮
       this.setData({ dishHistoryStock: curText, dishHistoryDays: days })
       this._refreshDishHistoryHead()
     } catch (_) {
     } finally {
       this.setData({ dishHistoryLoading: false })
+    }
+  },
+
+  onOpenSoonList() {
+    this.selectComponent('#expiry').openList()
+  },
+
+  // 明细里有入库的「设置总数」才有按钮，登记那次入库的到期日
+  onOpenOpExpiry(e) {
+    const item = this._dishHistoryItem()
+    const op = this.data.opExpiry[e.currentTarget.dataset.time]
+    if (item && op) this.selectComponent('#expiry').openEdit(item, op.key)
+  },
+
+  async _loadOpExpiry() {
+    const item = this._dishHistoryItem()
+    if (!item || !this.data.expiryOn) return
+    try {
+      const d = await api.getDishExpiry(item.dish_code, item.dish_tag || '')
+      if (item.key === this.data.dishHistoryKey) this.setData({ opExpiry: expiry.byOpTime(d.inbounds, expiry.dayOf(new Date())) })
+    } catch (_) {
+    }
+  },
+
+  onOpenDishExpiry() {
+    const item = this._dishHistoryItem()
+    if (item) this.selectComponent('#expiry').openDish(item)
+  },
+
+  // 登记过到期日：只换到期日和每件数量（当场填的会加进商品设置），不重新加载，免得冲掉还没保存的实盘数
+  async onExpiryChanged() {
+    if (this.data.dishHistoryVisible) this._loadOpExpiry()
+    const seq = this._loadSeq
+    try {
+      const d = await api.getSnapshot({
+        startDate: this.data.startDate,
+        date: this.data.endDate,
+        categories: this.data.categories,
+        stocktakeId: this.data.selectedStocktakeId || undefined,
+        draft: this._draftOn() ? 'true' : undefined
+      })
+      if (!d || seq !== this._loadSeq) return
+      const rows = {}
+      ;(d.items || []).forEach(it => { rows[this._keyOf(it)] = it })
+      const allItems = this.data.allItems.map(row => {
+        const it = rows[row.key]
+        return it ? Object.assign({}, row, { expiry: it.expiry, pack_sizes: it.pack_sizes }, expiry.rowFields(it, this._expiryDay)) : row
+      })
+      this.setData({ allItems, expiryOn: !!d.expiry_on, expirySummary: d.expiry_on ? expiry.soonSummary(allItems, this._expiryDay) : {} })
+      this.applyFilter()
+      if (this.data.dishHistoryVisible) this._refreshDishHistoryHead()
+    } catch (_) {
     }
   },
 
@@ -805,73 +866,70 @@ Page({
     }
   },
 
-  // 明细弹窗里给当前这一个商品设置简称
-  onOpenDishShort() {
+  // 商品设置：明细弹窗里给当前这一个商品设简称、商品名、规格、每件数量，都可以留空
+  onOpenSettings() {
     const item = this._dishHistoryItem()
-    if (item) this.setData({ dishShortVisible: true, dishShortName: item.dish_name, dishShortEdit: item.short_name || '' })
+    if (item) this.setData({ setVisible: true, setName: item.dish_name, setForm: helper.settingsForm(item) })
   },
 
-  onCloseDishShort() {
-    if (!this.data.shortSaving) this.setData({ dishShortVisible: false })
+  onCloseSettings() {
+    if (!this.data.setSaving) this.setData({ setVisible: false })
   },
 
-  onDishShortInput(e) {
-    this.setData({ dishShortEdit: e.detail.value || '' })
+  onSetInput(e) {
+    const { field } = e.currentTarget.dataset
+    const value = e.detail.value || ''
+    this.setData({ [`setForm.${field}`]: field === 'ml' || field === 'packInput' ? value.replace(/\D/g, '') : value })
   },
 
-  async onSaveDishShort() {
-    if (this.data.shortSaving) return
+  onPickProductName(e) {
+    this.setData({ 'setForm.productName': e.currentTarget.dataset.name })
+  },
+
+  // 填了还没点「添加」就保存的，也算上。返回 false 是填得不对
+  onAddPack() {
+    const { problem, form } = helper.addPack(this.data.setForm)
+    if (problem) wx.showToast({ title: problem, icon: 'none' })
+    else this.setData({ setForm: form })
+    return !problem
+  },
+
+  onRemovePack(e) {
+    this.setData({ 'setForm.packs': this.data.setForm.packs.filter((_, i) => i !== Number(e.currentTarget.dataset.index)) })
+  },
+
+  async onSaveSettings() {
+    if (this.data.setSaving) return
     const item = this._dishHistoryItem()
-    const edit = this.data.dishShortEdit
-    if (!item || edit.trim() === (item.short_name || '')) {
-      this.setData({ dishShortVisible: false })
-      return
-    }
-    if (await this._saveShortNames([Object.assign({}, item, { edit })])) {
-      this.setData({ dishShortVisible: false })
-      this._refreshDishHistoryHead()
-    }
-  },
-
-  // 明细弹窗里给当前这一个商品设置规格：单瓶容量、整件数量，都可以留空
-  onOpenDishSpec() {
-    const item = this._dishHistoryItem()
-    if (item) this.setData({ specVisible: true, specName: item.dish_name, specMl: String(item.bottle_ml || ''), specCase: String(item.bottles_per_case || '') })
-  },
-
-  onCloseDishSpec() {
-    if (!this.data.specSaving) this.setData({ specVisible: false })
-  },
-
-  onSpecInput(e) {
-    this.setData({ [e.currentTarget.dataset.field]: String(e.detail.value || '').replace(/\D/g, '') })
-  },
-
-  async onSaveDishSpec() {
-    if (this.data.specSaving) return
-    const item = this._dishHistoryItem()
-    const { specMl, specCase } = this.data
-    if ((specMl && !Number(specMl)) || (specCase && !Number(specCase))) {
+    if (!item || !this.onAddPack()) return
+    const { setForm } = this.data
+    if (setForm.ml && !Number(setForm.ml)) {
       wx.showToast({ title: '规格不能填 0', icon: 'none' })
       return
     }
-    const spec = { bottle_ml: Number(specMl) || null, bottles_per_case: Number(specCase) || null }
-    if (!item || (spec.bottle_ml === (item.bottle_ml || null) && spec.bottles_per_case === (item.bottles_per_case || null))) {
-      this.setData({ specVisible: false })
+    const set = helper.settingsOf(setForm)
+    if (JSON.stringify(set) === JSON.stringify(helper.settingsOf(helper.settingsForm(item)))) {
+      this.setData({ setVisible: false })
       return
     }
-    this.setData({ specSaving: true })
+    this.setData({ setSaving: true })
     try {
-      await api.saveSpec(Object.assign({ dish_code: item.dish_code, dish_tag: item.dish_tag }, spec))
-      // 只换规格，不重新加载，免得冲掉还没保存的实盘数
-      this.setData({ specVisible: false, allItems: this.data.allItems.map(it => it.key === item.key ? Object.assign({}, it, spec, { specShort: helper.specShort(spec) }) : it) })
+      await api.saveSettings(Object.assign({ dish_code: item.dish_code, dish_tag: item.dish_tag || '' }, set))
+      // 只换这几项，不重新加载，免得冲掉还没保存的实盘数
+      const allItems = this.data.allItems.map(it => {
+        if (it.key !== item.key) return it
+        const next = Object.assign({}, it, set)
+        return Object.assign(next, { showName: helper.showNameOf(next), specShort: helper.specShort(next) })
+      })
+      const productNames = !set.product_name || this.data.productNames.includes(set.product_name) ? this.data.productNames : this.data.productNames.concat(set.product_name)
+      this.setData({ setVisible: false, allItems, productNames })
       this.applyFilter()
       this._refreshDishHistoryHead()
-      wx.showToast({ title: '规格已保存', icon: 'success' })
+      wx.showToast({ title: '已保存', icon: 'success' })
     } catch (_) {
       // 失败原因 performWebRequest 已经提示，填的内容留着
     } finally {
-      this.setData({ specSaving: false })
+      this.setData({ setSaving: false })
     }
   },
 
@@ -932,7 +990,9 @@ Page({
         dish_tag: it.dish_tag || '',
         dish_name: it.dish_name,
         short_name: it.short_name || '',
+        product_name: it.product_name || '',
         showName: helper.showNameOf(it),
+        specShort: helper.specShort(it),
         category_name: it.category_name || '',
         sort_order: it.sort_order,
         place_sorts: it.place_sorts
@@ -959,6 +1019,7 @@ Page({
         dish_name: it.dish_name,
         category_name: it.category_name || '',
         short_name: it.short_name || '',
+        product_name: it.product_name || '',
         edit: it.short_name || ''
       }))
       this.setData({ shortItems, shortLoading: false })
@@ -1016,7 +1077,7 @@ Page({
     if (await this._saveShortNames(edits)) this.setData({ shortVisible: false })
   },
 
-  // 两个设置简称的入口共用，成功返回 true
+  // 成功返回 true
   async _saveShortNames(edits) {
     this.setData({ shortSaving: true })
     try {

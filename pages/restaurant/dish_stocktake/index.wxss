@@ -146,6 +146,8 @@
 .sort-pick-badge.active { background: #006495; border-color: #006495; }
 .sort-info { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
 .sort-name { font-size: 27rpx; color: #111827; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 规格紧跟名称，分类靠右 */
+.sort-spec { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 22rpx; color: #888; white-space: nowrap; }
 .sort-cat { font-size: 22rpx; color: #6b7280; flex-shrink: 0; }
 .sort-ops { display: flex; align-items: center; gap: 8rpx; margin-left: 12rpx; }
 .sort-step { width: 48rpx; height: 48rpx; line-height: 48rpx; text-align: center; background: #f3f4f6; border-radius: 8rpx; color: #374151; font-size: 26rpx; }
@@ -161,7 +163,7 @@
 .short-name { flex: 1; min-width: 0; font-size: 26rpx; color: #111827; word-break: break-all; }
 .short-input { width: 300rpx; height: 64rpx; min-height: 64rpx; flex-shrink: 0; box-sizing: border-box; padding: 0 16rpx; border: 1rpx solid #d9e2ec; border-radius: 8rpx; background: #f8fafc; font-size: 26rpx; }
 
-/* 明细弹窗里设置单个商品的简称 */
+/* 明细弹窗里的商品设置 */
 .dish-hist-head { flex: 1; min-width: 0; padding-right: 20rpx; }
 .dish-hist-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8rpx 16rpx; }
 .dish-short-btn { flex-shrink: 0; padding: 8rpx 18rpx; border-radius: 8rpx; background: #e6f4ff; color: #0958d9; font-size: 24rpx; }
@@ -169,12 +171,15 @@
 .dialog-panel { width: 600rpx; box-sizing: border-box; padding: 36rpx 32rpx 32rpx; background: #fff; border-radius: 20rpx; }
 .dialog-title { font-size: 32rpx; font-weight: 600; text-align: center; }
 .dialog-sub { margin-top: 14rpx; font-size: 26rpx; color: #666; text-align: center; word-break: break-all; }
-.dialog-input { height: 80rpx; min-height: 80rpx; margin: 26rpx 0 30rpx; box-sizing: border-box; padding: 0 20rpx; border: 1rpx solid #d9e2ec; border-radius: 10rpx; background: #f8fafc; font-size: 28rpx; }
 .dialog-actions { display: flex; gap: 20rpx; }
 .spec-list { margin: 26rpx 0 30rpx; }
 .spec-row { display: flex; align-items: center; gap: 16rpx; margin-bottom: 16rpx; font-size: 28rpx; }
-.spec-label { flex-shrink: 0; color: #111827; }
-.spec-unit { width: 84rpx; flex-shrink: 0; color: #666; }
+.spec-label { width: 116rpx; flex-shrink: 0; color: #111827; }
+.set-unit { flex-shrink: 0; color: #666; }
+.set-names { max-height: 190rpx; margin-bottom: 16rpx; }
+.set-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 12rpx; }
+.set-packs { margin: 0 0 16rpx 132rpx; }
+.set-chip { padding: 8rpx 18rpx; border-radius: 8rpx; background: #f1f5f9; color: #334155; font-size: 25rpx; word-break: break-all; }
 .spec-tip { font-size: 23rpx; color: #888; }
 
 /* 存放位置 */
@@ -205,3 +210,10 @@
 .diff-label { width: 62rpx; font-size: 22rpx; line-height: 40rpx; color: #888; text-align: center; }
 .diff-slot { font-size: 24rpx; line-height: 40rpx; color: #555; }
 .diff-actual { color: #222; font-weight: 700; }
+
+/* 到期日：后端开关打开才有 */
+.exp-entry { margin-top: 10rpx; padding: 10rpx 0; font-size: 25rpx; color: #0052d9; }
+.exp-entry .exp-soon, .exp-entry .exp-over { margin-left: 16rpx; font-size: 23rpx; }
+.exp-soon { color: #b45309; }
+.exp-over { color: #dc2626; font-weight: 600; }
+.exp-prompt { display: inline-block; margin-top: 6rpx; padding: 6rpx 12rpx; border-radius: 8rpx; background: #fff7e6; color: #b45309; font-size: 22rpx; }

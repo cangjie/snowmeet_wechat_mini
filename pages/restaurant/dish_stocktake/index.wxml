@@ -15,6 +15,7 @@
 
     <view wx:if="{{periodText}}" class="sync-tip">统计时间：{{periodText}}{{isRealtime ? '（到现在）' : ''}}</view>
     <view wx:if="{{lastSyncAt}}" class="sync-tip">美团最近查询：{{lastSyncAt}}</view>
+    <view wx:if="{{expiryOn}}" class="exp-entry" bindtap="onOpenSoonList">临期商品 ›<text wx:if="{{expirySummary.text}}" class="{{expirySummary.over ? 'exp-over' : 'exp-soon'}}">{{expirySummary.text}}</text></view>
     <view wx:if="{{draftText || draftFailed}}" class="draft-tip">
       <view wx:if="{{draftFailed}}" class="draft-text draft-text--failed" bindtap="onRetryDraft">草稿没存上，点这里重试</view>
       <view wx:else class="draft-text">草稿（还没保存生效）：{{draftText}}</view>
@@ -36,7 +37,7 @@
       <view wx:for="{{catOptions}}" wx:key="value" class="cat-pill {{categories === item.value ? 'active' : ''}}" data-val="{{item.value}}" bindtap="onSelectCategory">{{item.label}}</view>
     </view>
     <view class="search-row">
-      <input class="search-input" placeholder="搜索菜品名称/编码" value="{{keyword}}" bindinput="onKeywordInput" />
+      <input class="search-input" placeholder="搜索名称/简称/商品名/编码" value="{{keyword}}" bindinput="onKeywordInput" />
       <view class="toggle-chip {{onlyTracked ? 'active' : ''}}" bindtap="onToggleTracked">仅看已设总数</view>
       <view class="toggle-chip {{onlyDiff ? 'active' : ''}}" bindtap="onToggleDiff">仅看有差异</view>
     </view>
@@ -68,7 +69,7 @@
       <view class="td td-check"><view class="th-v">核对</view></view>
     </view>
     <view wx:for="{{visibleItems}}" wx:key="key" id="row{{index}}" class="tr {{item.confirmed ? 'tr--confirmed' : ''}}" style="{{places.length > 3 ? 'width:' + (488 + 66 * places.length) + 'rpx' : ''}}">
-      <view class="td td-name td-link" data-key="{{item.key}}" bindtap="onOpenDishHistory"><view><view wx:if="{{item.stock_in_qty < 0}}" class="warn-icon"></view>{{item.showName}}<view wx:if="{{item.specShort}}" class="name-spec">{{item.specShort}}</view><view wx:if="{{item.countText}}" class="name-spec">{{item.countText}}</view></view></view>
+      <view class="td td-name td-link" data-key="{{item.key}}" bindtap="onOpenDishHistory"><view><view wx:if="{{item.stock_in_qty < 0}}" class="warn-icon"></view>{{item.showName}}<view wx:if="{{item.specShort}}" class="name-spec">{{item.specShort}}</view><view wx:if="{{item.countText}}" class="name-spec">{{item.countText}}</view><view wx:if="{{item.expText}}" class="name-spec {{item.expLevel ? 'exp-' + item.expLevel : ''}}">{{item.expText}}</view></view></view>
       <text class="td td-num td-num--row">{{item.openingText}}</text>
       <text class="td td-num td-num--row">{{item.inText}}</text>
       <text class="td td-num td-num--row">{{item.saleText}}</text>
@@ -121,8 +122,8 @@
         <view class="dish-hist-head">
           <view class="dish-hist-title">
             <text class="modal-title">{{dishHistoryTitle}}</text>
-            <view class="dish-short-btn" bindtap="onOpenDishShort">设置简称</view>
-            <view class="dish-short-btn" bindtap="onOpenDishSpec">设置规格</view>
+            <view class="dish-short-btn" bindtap="onOpenSettings">商品设置</view>
+            <view wx:if="{{expiryOn}}" class="dish-short-btn" bindtap="onOpenDishExpiry">到期日</view>
           </view>
           <text class="dish-hist-sub">{{dishHistorySub}}</text>
         </view>
@@ -146,6 +147,11 @@
                 <text wx:if="{{item.isOp}}" class="ev-badge {{item.badgeClass}}">{{item.badgeText}}</text>
               </view>
               <view wx:if="{{item.subText}}" class="ev-sub">{{item.subText}}</view>
+              <block wx:if="{{expiryOn && opExpiry[item.setTime]}}">
+                <view wx:for="{{opExpiry[item.setTime].lines}}" wx:for-item="line" wx:key="key" class="ev-sub {{line.level ? 'exp-' + line.level : ''}}">{{line.dateText}} 到期 {{line.qtyText}}</view>
+                <view wx:if="{{opExpiry[item.setTime].ignored}}" class="ev-sub">不是进货</view>
+                <view class="exp-prompt" data-time="{{item.setTime}}" bindtap="onOpenOpExpiry">{{opExpiry[item.setTime].lines.length ? '修改到期日' : '设到期日'}}</view>
+              </block>
               <view wx:if="{{item.orders.length}}" class="ev-toggle" data-index="{{dayIndex}}" bindtap="onToggleDayOrders">{{item.open ? '收起订单' : '订单 ' + item.orders.length + ' 单'}} {{item.open ? '▴' : '▾'}}</view>
             </view>
             <text class="td ev-num">{{item.inText}}</text>
@@ -202,7 +208,7 @@
             <view class="td td-place"><view class="th-v">差</view></view>
           </view>
           <view wx:for="{{group.rows}}" wx:for-item="row" wx:key="id" class="tr" style="{{group.places.length > 3 ? 'width:' + (450 + 66 * group.places.length) + 'rpx' : ''}}">
-            <text class="td td-name">{{row.name}}</text>
+            <view class="td td-name">{{row.name}}<view wx:if="{{row.spec}}" class="name-spec">{{row.spec}}</view></view>
             <view class="td diff-label"><view>理论</view><view>实际</view></view>
             <view wx:for="{{row.slots}}" wx:for-item="slot" wx:key="id" class="td td-place diff-slot"><view>{{slot.theory}}</view><view class="diff-actual">{{slot.actual}}</view></view>
             <text class="td td-place {{row.diffNum < 0 ? 'text-warn' : 'text-plus'}}">{{row.diffText}}</text>
@@ -235,14 +241,14 @@
 
     <view wx:if="{{sortMode === 'drag'}}" class="sort-pick-bar">
       <view class="sort-search-box">
-        <input class="sort-search" placeholder="搜索菜品名称/编码" value="{{sortKeyword}}" bindinput="onSortKeywordInput" />
+        <input class="sort-search" placeholder="搜索名称/简称/商品名/编码" value="{{sortKeyword}}" bindinput="onSortKeywordInput" />
         <view wx:if="{{sortKeyword}}" class="sort-search-clear" bindtap="onClearSortKeyword">✕</view>
       </view>
       <view class="sort-mini-btn {{sortNumCount ? 'sort-mini-btn--primary' : ''}}" bindtap="onApplyNumbers">按序号排序{{sortNumCount ? '（' + sortNumCount + '）' : ''}}</view>
     </view>
     <view wx:if="{{sortMode === 'pick'}}" class="sort-pick-bar">
       <view class="sort-search-box">
-        <input class="sort-search" placeholder="搜索菜品名称/编码" value="{{sortKeyword}}" bindinput="onSortKeywordInput" />
+        <input class="sort-search" placeholder="搜索名称/简称/商品名/编码" value="{{sortKeyword}}" bindinput="onSortKeywordInput" />
         <view wx:if="{{sortKeyword}}" class="sort-search-clear" bindtap="onClearSortKeyword">✕</view>
       </view>
       <text class="sort-pick-count">已选 {{pickedKeys.length}} / {{sortItems.length}}</text>
@@ -259,6 +265,7 @@
           <input class="sort-idx {{item.num ? 'sort-idx--edited' : ''}}" type="number" maxlength="3" value="{{item.num}}" placeholder="{{index + 1}}" placeholder-class="sort-idx-ph" data-key="{{item.key}}" bindinput="onSortNumInput" bindconfirm="onApplyNumbers" />
           <view class="sort-info">
             <text class="sort-name">{{item.showName}}</text>
+            <text wx:if="{{item.specShort}}" class="sort-spec">{{item.specShort}}</text>
             <text wx:if="{{item.sort_order == null}}" class="sort-new-dot">新</text>
             <text class="sort-cat">{{item.category_name || '未分类'}}</text>
           </view>
@@ -280,6 +287,7 @@
           </view>
           <view class="sort-info">
             <text class="sort-name">{{item.showName}}</text>
+            <text wx:if="{{item.specShort}}" class="sort-spec">{{item.specShort}}</text>
             <text class="sort-cat">{{item.category_name || '未分类'}}</text>
           </view>
         </view>
@@ -305,7 +313,7 @@
       </view>
       <scroll-view scroll-y class="diff-list">
         <view wx:for="{{diffRows}}" wx:key="key" class="tr">
-          <text class="td td-name">{{item.name}}</text>
+          <view class="td td-name">{{item.name}}<view wx:if="{{item.spec}}" class="name-spec">{{item.spec}}</view></view>
           <text class="td diff-num">{{item.balanceText}}</text>
           <text class="td diff-num">{{item.actualText}}</text>
           <text class="td diff-num {{item.diffNum < 0 ? 'text-warn' : 'text-plus'}}">{{item.diffText}}</text>
@@ -338,38 +346,44 @@
     </view>
   </view>
 
-  <view wx:if="{{dishShortVisible}}" class="dialog-mask" catchtouchmove="noop">
+  <view wx:if="{{setVisible}}" class="dialog-mask" catchtouchmove="noop">
     <view class="dialog-panel">
-      <view class="dialog-title">设置简称</view>
-      <view class="dialog-sub">{{dishShortName}}</view>
-      <input class="dialog-input" maxlength="20" focus placeholder="清空就显示全称" value="{{dishShortEdit}}" bindinput="onDishShortInput" />
-      <view class="dialog-actions">
-        <view class="sort-btn sort-btn--cancel {{shortSaving ? 'disabled' : ''}}" bindtap="onCloseDishShort">取消</view>
-        <view class="sort-btn sort-btn--save {{shortSaving ? 'disabled' : ''}}" bindtap="onSaveDishShort">{{shortSaving ? '保存中...' : '保存'}}</view>
-      </view>
-    </view>
-  </view>
-
-  <view wx:if="{{specVisible}}" class="dialog-mask" catchtouchmove="noop">
-    <view class="dialog-panel">
-      <view class="dialog-title">设置规格</view>
-      <view class="dialog-sub">{{specName}}</view>
+      <view class="dialog-title">商品设置</view>
+      <view class="dialog-sub">{{setName}}</view>
       <view class="spec-list">
         <view class="spec-row">
-          <text class="spec-label">单瓶容量</text>
-          <input class="place-input" type="number" maxlength="5" placeholder="如 500" value="{{specMl}}" data-field="specMl" bindinput="onSpecInput" />
-          <text class="spec-unit">毫升</text>
+          <text class="spec-label">简称</text>
+          <input class="place-input" maxlength="20" cursor-spacing="100" placeholder="不填就显示全称" value="{{setForm.shortName}}" data-field="shortName" bindinput="onSetInput" />
         </view>
         <view class="spec-row">
-          <text class="spec-label">整件数量</text>
-          <input class="place-input" type="number" maxlength="4" placeholder="如 15" value="{{specCase}}" data-field="specCase" bindinput="onSpecInput" />
-          <text class="spec-unit">瓶/件</text>
+          <text class="spec-label">商品名</text>
+          <input class="place-input" maxlength="30" cursor-spacing="100" placeholder="如 可口可乐" value="{{setForm.productName}}" data-field="productName" bindinput="onSetInput" />
         </view>
-        <view class="spec-tip">罐装、盒装也按“瓶”填；不确定的可以留空</view>
+        <scroll-view wx:if="{{productNames.length}}" scroll-y class="set-names">
+          <view class="set-chips">
+            <text class="spec-tip">已有：</text>
+            <view wx:for="{{productNames}}" wx:key="*this" class="set-chip" data-name="{{item}}" bindtap="onPickProductName">{{item}}</view>
+          </view>
+        </scroll-view>
+        <view class="spec-row">
+          <text class="spec-label">规格</text>
+          <input class="place-input" type="number" maxlength="5" cursor-spacing="100" placeholder="如 300" value="{{setForm.ml}}" data-field="ml" bindinput="onSetInput" />
+          <text class="set-unit">毫升/瓶</text>
+        </view>
+        <view class="spec-row">
+          <text class="spec-label">每件数量</text>
+          <input class="place-input" type="number" maxlength="4" cursor-spacing="100" placeholder="如 24" value="{{setForm.packInput}}" data-field="packInput" bindinput="onSetInput" />
+          <text>瓶/件</text>
+          <view class="dish-short-btn" bindtap="onAddPack">+ 添加</view>
+        </view>
+        <view wx:if="{{setForm.packs.length}}" class="set-chips set-packs">
+          <view wx:for="{{setForm.packs}}" wx:key="*this" class="set-chip" data-index="{{index}}" bindtap="onRemovePack">{{item}} ✕</view>
+        </view>
+        <view class="spec-tip">每件数量可以加几种，入库时选。罐装、盒装也按“瓶”填；都可以留空</view>
       </view>
       <view class="dialog-actions">
-        <view class="sort-btn sort-btn--cancel {{specSaving ? 'disabled' : ''}}" bindtap="onCloseDishSpec">取消</view>
-        <view class="sort-btn sort-btn--save {{specSaving ? 'disabled' : ''}}" bindtap="onSaveDishSpec">{{specSaving ? '保存中...' : '保存'}}</view>
+        <view class="sort-btn sort-btn--cancel {{setSaving ? 'disabled' : ''}}" bindtap="onCloseSettings">取消</view>
+        <view class="sort-btn sort-btn--save {{setSaving ? 'disabled' : ''}}" bindtap="onSaveSettings">{{setSaving ? '保存中...' : '保存'}}</view>
       </view>
     </view>
   </view>
@@ -384,7 +398,7 @@
     </view>
     <view class="sort-pick-bar">
       <view class="sort-search-box">
-        <input class="sort-search" placeholder="搜索菜品名称/简称/编码" value="{{shortKeyword}}" bindinput="onShortKeywordInput" />
+        <input class="sort-search" placeholder="搜索名称/简称/商品名/编码" value="{{shortKeyword}}" bindinput="onShortKeywordInput" />
         <view wx:if="{{shortKeyword}}" class="sort-search-clear" bindtap="onClearShortKeyword">✕</view>
       </view>
     </view>
@@ -401,5 +415,6 @@
       <view class="sort-btn sort-btn--save {{shortSaving || shortLoading ? 'disabled' : ''}}" bindtap="onSaveShort">{{shortSaving ? '保存中...' : '保存简称' + (shortEditCount ? '（' + shortEditCount + '）' : '')}}</view>
     </view>
   </view>
+  <dish-expiry wx:if="{{expiryOn}}" id="expiry" bind:changed="onExpiryChanged" />
 </view>
 <view wx:else class="empty-tip">仅餐饮/店长及以上员工可访问</view>

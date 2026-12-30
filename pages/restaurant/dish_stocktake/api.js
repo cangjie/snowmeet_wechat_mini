@@ -44,8 +44,16 @@ module.exports = {
   savePlaces(payload) {
     return util.performWebRequest(buildUrl('SaveDishPlaces'), payload)
   },
-  saveSpec(payload) {
-    return util.performWebRequest(buildUrl('SaveDishSpec'), payload)
+  // 简称、商品名、规格、每件数量一起存
+  saveSettings(payload) {
+    return util.performWebRequest(buildUrl('SaveDishSettings'), payload)
+  },
+  // 到期日：开关在后端，没打开时这两个接口会报「没有打开」
+  getDishExpiry(dishCode, dishTag, at) {
+    return util.performWebRequest(buildUrl('DishExpiry', { dishCode, dishTag, at }), undefined)
+  },
+  saveBatches(payload) {
+    return util.performWebRequest(buildUrl('SaveDishBatches'), payload)
   },
   saveShortNames(payload) {
     return util.performWebRequest(buildUrl('SaveDishShortNames'), payload)

@@ -29,11 +29,20 @@ function countRow(it) {
 
 // 有简称显示简称，没有显示全称
 const showNameOf = it => it.short_name || it.dish_name || ''
-// 规格：500毫升 × 15瓶/件，没填的那一项不写
-const specText = it => [it.bottle_ml ? it.bottle_ml + '毫升' : '', it.bottles_per_case ? it.bottles_per_case + '瓶/件' : ''].filter(Boolean).join(' × ')
-// 列表商品名下面的窄列用：500ml×15，只填了整件数量时是 15瓶/件
-const specShort = it => it.bottle_ml ? it.bottle_ml + 'ml' + (it.bottles_per_case ? '×' + it.bottles_per_case : '') : specText(it)
-const matchDish = (it, kw) => [it.dish_name, it.short_name, it.dish_code].some(s => String(s || '').toLowerCase().includes(kw))
+// 列表里商品名下面写的：可口可乐 300ml，没填的那一项不写。每件数量可能有几种，只在明细里写
+const specShort = it => [it.product_name, it.bottle_ml ? it.bottle_ml + 'ml' : ''].filter(Boolean).join(' ')
+const specText = it => [specShort(it), (it.pack_sizes || []).length ? `每件 ${it.pack_sizes.join('/')} 瓶` : ''].filter(Boolean).join(' · ')
+
+// 商品设置：弹窗里填的内容和要保存的内容互相转换。packInput 是输入框里还没点「添加」的
+const settingsForm = it => ({ shortName: it.short_name || '', productName: it.product_name || '', ml: String(it.bottle_ml || ''), packs: (it.pack_sizes || []).slice(), packInput: '' })
+function addPack(form) {
+  if (!form.packInput) return { problem: '', form }
+  const n = Number(form.packInput)
+  const problem = !n ? '每件数量不能填 0' : form.packs.includes(n) ? `每件 ${n} 瓶已经有了` : ''
+  return problem ? { problem, form } : { problem, form: Object.assign({}, form, { packs: form.packs.concat(n).sort((a, b) => a - b), packInput: '' }) }
+}
+const settingsOf = form => ({ short_name: form.shortName.trim(), product_name: form.productName.trim(), bottle_ml: Number(form.ml) || null, pack_sizes: form.packs })
+const matchDish = (it, kw) => [it.dish_name, it.short_name, it.product_name, it.dish_code].some(s => String(s || '').toLowerCase().includes(kw))
 
 function filterItems(items, opts = {}) {
   const kw = String(opts.keyword || '').trim().toLowerCase()
@@ -424,6 +433,7 @@ function opRow(day, i) {
     subText: [isSet ? '' : '不再跟踪库存', op.operator_name || ''].filter(Boolean).join(' · '),
     key: `${day.date}_op${i}`,
     isOp: true,
+    setTime: isSet ? op.event_time : '', // 设到期日时用来对上是哪次设总数
     badgeText: isSet ? '设置总数' : '取消设置',
     badgeClass: isSet ? 'ev-badge-set' : 'ev-badge-cancel',
     dateText: `${day.date.slice(5)} ${clockOf(op.event_time, day.date)}`,
@@ -526,6 +536,7 @@ function groupStocktakeDiffs(rows) {
     rows: g.rows.map(r => ({
       id: r.id,
       name: showNameOf(r),
+      spec: specShort(r),
       slots: g.places.map(p => pair(p.id, (r.places || []).find(x => x.place_id === p.id))).concat(pair('total', r)),
       diffNum: Number(r.actual_qty) - Number(r.theoretical_qty),
       diffText: formatQty(Number(r.actual_qty) - Number(r.theoretical_qty))
@@ -533,4 +544,4 @@ function groupStocktakeDiffs(rows) {
   }))
 }
 
-module.exports = { draftText, groupStocktakeDiffs, showNameOf, specText, specShort, formatQty, placeCells, countRow, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, orderByPlace, mergeSortRows, sortByNumbers }
+module.exports = { draftText, groupStocktakeDiffs, showNameOf, specText, specShort, settingsForm, addPack, settingsOf, formatQty, placeCells, countRow, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, orderByPlace, mergeSortRows, sortByNumbers }

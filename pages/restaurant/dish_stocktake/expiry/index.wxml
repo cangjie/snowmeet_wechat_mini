@@ -1,0 +1,127 @@
+<!-- 临期商品 -->
+<view wx:if="{{view === 'list'}}" class="sort-overlay" catchtouchmove="noop">
+  <view class="sort-header">
+    <text class="sort-title">临期商品</text>
+    <text class="sort-sub">按到期日排，30 天内到期的黄色，已过期的红色。点一行看明细</text>
+  </view>
+  <scroll-view scroll-y class="sort-list">
+    <view wx:if="{{loading}}" class="empty-tip">正在加载...</view>
+    <view wx:elif="{{failed}}" class="empty-tip" bindtap="onRetry">加载失败，点这里重试</view>
+    <block wx:else>
+      <view wx:if="{{!soonRows.length}}" class="empty-tip">还没有登记过到期日的库存</view>
+      <view wx:for="{{soonRows}}" wx:key="key" class="exp-row exp-row--{{item.level}}" data-index="{{index}}" bindtap="onPickSoon">
+        <view class="exp-main">{{item.name}}<view wx:if="{{item.spec}}" class="exp-left">{{item.spec}}</view></view>
+        <view class="exp-date"><view>{{item.expire_date}}</view><view class="exp-left">{{item.leftText}}</view></view>
+        <text class="exp-qty">{{item.qtyText}}</text>
+      </view>
+      <view wx:if="{{unknownText}}" class="exp-tip">{{unknownText}}</view>
+    </block>
+  </scroll-view>
+  <view class="sort-footer"><view class="sort-btn sort-btn--cancel" bindtap="onBack">返回</view></view>
+</view>
+
+<!-- 一个商品的到期日明细 -->
+<view wx:if="{{view === 'detail'}}" class="sort-overlay" catchtouchmove="noop">
+  <view class="sort-header">
+    <view class="exp-head"><text class="sort-title exp-head-name">{{name}}</text></view>
+    <view class="exp-at">
+      <text>截至</text>
+      <picker mode="date" value="{{atDate}}" end="{{today}}" bindchange="onPickDate"><view class="exp-pick">{{atDate}}</view></picker>
+      <picker mode="time" value="{{atTime}}" bindchange="onPickTime"><view class="exp-pick">{{atTime}}</view></picker>
+      <text wx:if="{{isNow}}" class="exp-now">现在</text>
+      <view wx:else class="dish-short-btn" bindtap="onNow">回到现在</view>
+    </view>
+  </view>
+  <scroll-view scroll-y class="sort-list">
+    <view wx:if="{{loading}}" class="empty-tip">正在加载...</view>
+    <view wx:elif="{{failed}}" class="empty-tip" bindtap="onRetry">加载失败，点这里重试</view>
+    <block wx:else>
+      <view class="exp-section">各到期日还剩（按先到期先卖推算）</view>
+      <view wx:if="{{stockText === '--'}}" class="empty-tip">这个时刻没有库存数</view>
+      <block wx:else>
+        <view wx:for="{{lots}}" wx:key="date" class="exp-row exp-row--{{item.level}}">
+          <text class="exp-main">{{item.date}}</text>
+          <text class="exp-left">{{item.leftText}}</text>
+          <text class="exp-qty">{{item.qtyText}}</text>
+        </view>
+        <view wx:if="{{unknownQty !== 0}}" class="exp-row">
+          <text class="exp-main">到期日未知</text>
+          <view wx:if="{{isNow && unknownQty > 0}}" class="dish-short-btn" bindtap="onFix">补登</view>
+          <text class="exp-qty">{{unknownText2}}</text>
+        </view>
+        <view class="exp-row exp-total"><text class="exp-main">合计 = 结余</text><text class="exp-qty">{{stockText}}</text></view>
+      </block>
+
+      <view class="exp-section">入库记录</view>
+      <view wx:if="{{!inbounds.length}}" class="empty-tip">还没有入库记录</view>
+      <view wx:for="{{inbounds}}" wx:key="source_key" class="exp-in">
+        <view class="exp-in-head">
+          <view class="exp-main"><text class="exp-in-title">{{item.timeText}} {{item.title}}</text><text wx:if="{{item.operator_name}}" class="exp-left"> {{item.operator_name}}</text></view>
+          <view wx:if="{{isNow}}" class="dish-short-btn" data-index="{{index}}" bindtap="onEditInbound">{{item.lines.length ? '修改' : '设到期日'}}</view>
+        </view>
+        <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="key" class="exp-line">
+          <text class="exp-main">{{line.dateText}} 到期{{line.text ? ' · ' + line.text : ''}}</text><text class="exp-qty">{{line.qtyText}}</text>
+        </view>
+        <view wx:if="{{item.ignored}}" class="exp-left">不是进货{{item.staff_name ? '（' + item.staff_name + '）' : ''}}</view>
+        <view wx:elif="{{item.restText}}" class="exp-left">{{item.restText}}</view>
+      </view>
+    </block>
+  </scroll-view>
+  <view class="sort-footer"><view class="sort-btn sort-btn--cancel" bindtap="onBack">返回</view></view>
+</view>
+
+<!-- 登记到期日 -->
+<view wx:if="{{view === 'edit'}}" class="sort-overlay" catchtouchmove="noop">
+  <view class="sort-header">
+    <view class="exp-head"><text class="sort-title exp-head-name">设到期日 · {{name}}</text></view>
+    <text class="sort-sub">{{editTitle}}。每种每件数量、每个到期日各填一行，按瓶算，不改库存</text>
+    <view class="exp-fill {{editTotal && editFilled === editTotal ? 'exp-fill--ok' : ''}}">已填 {{editFilled}} 瓶{{editTotal ? ' / ' + editTotalText + (editFilled === editTotal ? '，正好' : '') : ''}}</view>
+  </view>
+  <scroll-view scroll-y class="sort-list">
+    <view wx:for="{{rows}}" wx:key="key" class="exp-in">
+      <view class="exp-form exp-form--wrap">
+        <text class="exp-label">每件</text>
+        <view wx:for="{{packSizes}}" wx:for-item="size" wx:for-index="s" wx:key="*this" class="exp-chip {{!item.custom && item.units == size ? 'exp-chip--on' : ''}}" data-index="{{index}}" data-units="{{size}}" bindtap="onPickUnits">{{size}}</view>
+        <view wx:if="{{packSizes.length}}" class="exp-chip {{item.custom ? 'exp-chip--on' : ''}}" data-index="{{index}}" bindtap="onCustomUnits">其他</view>
+        <input wx:if="{{item.custom}}" class="exp-input" type="number" maxlength="4" cursor-spacing="100" placeholder="如 15" value="{{item.units}}" data-index="{{index}}" bindinput="onUnitsInput" />
+        <text class="exp-main">瓶</text>
+        <view class="sort-mini-btn place-del" data-index="{{index}}" bindtap="onRemoveRow">删除</view>
+      </view>
+      <view class="exp-form">
+        <text class="exp-label">数量</text>
+        <block wx:if="{{item.units > 0}}">
+          <input class="exp-input" type="number" maxlength="4" cursor-spacing="100" placeholder="0" value="{{item.packs}}" data-index="{{index}}" data-field="packs" bindinput="onRowInput" />
+          <text>件 +</text>
+        </block>
+        <text>散</text>
+        <input class="exp-input" type="number" maxlength="4" cursor-spacing="100" placeholder="0" value="{{item.loose}}" data-index="{{index}}" data-field="loose" bindinput="onRowInput" />
+        <text>瓶{{item.units > 0 ? ' = ' + item.qty + ' 瓶' : ''}}</text>
+      </view>
+      <view wx:if="{{!item.byMade}}" class="exp-form">
+        <text class="exp-label">到期日</text>
+        <picker mode="date" class="exp-main" value="{{item.expire || today}}" data-index="{{index}}" data-field="expire" bindchange="onRowDate"><view class="exp-pick {{item.expire ? '' : 'exp-pick--empty'}}">{{item.expire || '点这里选'}}</view></picker>
+      </view>
+      <block wx:else>
+        <view class="exp-form">
+          <text class="exp-label">生产日期</text>
+          <picker mode="date" class="exp-main" end="{{today}}" value="{{item.made || today}}" data-index="{{index}}" data-field="made" bindchange="onRowDate"><view class="exp-pick {{item.made ? '' : 'exp-pick--empty'}}">{{item.made || '点这里选'}}</view></picker>
+        </view>
+        <view class="exp-form">
+          <text class="exp-label">保质期</text>
+          <input class="exp-input" type="number" maxlength="3" cursor-spacing="100" placeholder="12" value="{{item.months}}" data-index="{{index}}" data-field="months" bindinput="onRowInput" />
+          <text>个月{{item.expireText ? '，' + item.expireText + ' 到期' : ''}}</text>
+        </view>
+      </block>
+      <view class="exp-switch" data-index="{{index}}" bindtap="onToggleMade">{{item.byMade ? '改为直接填到期日' : '包装上只有生产日期？'}}</view>
+    </view>
+    <view class="place-add" bindtap="onAddRow">+ 加一行</view>
+    <view wx:if="{{editDiff > 0}}" class="exp-tip exp-tip--warn">多填了 {{editDiff}} 瓶，{{editExact ? '各行合计要等于入库数才能保存' : '不能超过到期日未知的数量'}}</view>
+    <view wx:elif="{{editDiff < 0 && editExact}}" class="exp-tip exp-tip--warn">还差 {{-editDiff}} 瓶，各行合计要等于入库数才能保存</view>
+    <view wx:elif="{{editDiff < 0}}" class="exp-tip">没填完也能保存，差的还算到期日未知</view>
+  </scroll-view>
+  <view class="sort-footer">
+    <view class="sort-btn sort-btn--cancel {{saving ? 'disabled' : ''}}" bindtap="onBack">取消</view>
+    <view wx:if="{{editCanIgnore}}" class="sort-btn sort-btn--cancel {{saving ? 'disabled' : ''}}" bindtap="onIgnore">不是进货</view>
+    <view class="sort-btn sort-btn--save {{saving ? 'disabled' : ''}}" bindtap="onSaveEdit">{{saving ? '保存中...' : '保存'}}</view>
+  </view>
+</view>

@@ -634,48 +634,7 @@ test('设置简称：有简称显示简称，清空恢复全称，只提交改�
   assert.equal(helper.buildSavePayload({ items: page.data.allItems }).lines[0].dish_name, '【山姆】奇异果汁')
 })
 
-test('明细弹窗设置简称：只存这一个商品，标题跟着变，失败保留输入，没改不请求', async () => {
-  const { loadPage, tap } = require('./reception_harness.js')
-  const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
-  const saves = []
-  let fail = true
-  global.getApp = () => ({ globalData: {} })
-  global.wx = { showToast() {} }
-  const old = require.cache[apiPath]
-  require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
-    getSnapshot: async () => ({ places: [{ id: 1, name: '餐柜' }], items: [{ dish_code: 'a', dish_tag: 't', dish_name: '【山姆】山楂汁', category_name: '饮料', unit_name: '份', tracked: true, theoretical_qty: 20 }] }),
-    getDishHistory: async () => ({ tracked: true, current_stock: 19, events: [] }),
-    saveShortNames: async p => { if (fail) throw 404; saves.push(p.items) }
-  } }
-  let page
-  try { page = loadPage('pages/restaurant/dish_stocktake/index.js', {}) } finally { if (old) require.cache[apiPath] = old; else delete require.cache[apiPath] }
-  const head = () => [page.data.dishHistoryTitle, page.data.dishHistorySub]
-  const type = value => page.onDishShortInput({ detail: { value } })
-
-  await page.loadSnapshot(false)
-  page.onActualInput(Object.assign(tap({ key: 'a__t', place: 0 }), { detail: { value: '3' } }))
-  await page.onOpenDishHistory(tap({ key: 'a__t' }))
-  assert.deepEqual(head(), ['【山姆】山楂汁', '饮料 · 份 · 当前结余 19'])
-  page.onOpenDishShort()
-  type(' 山楂汁 ')
-  await page.onSaveDishShort()
-  assert.deepEqual([page.data.dishShortVisible, page.data.dishShortEdit, page.data.shortSaving], [true, ' 山楂汁 ', false])
-  fail = false
-  await page.onSaveDishShort()
-  assert.deepEqual(saves, [[{ dish_code: 'a', dish_tag: 't', short_name: '山楂汁' }]])
-  assert.deepEqual([page.data.dishShortVisible, page.data.dishHistoryVisible, ...head()], [false, true, '山楂汁', '【山姆】山楂汁 · 饮料 · 份 · 当前结余 19'])
-  assert.deepEqual([page.data.visibleItems[0].showName, page.data.visibleItems[0].cells[0].str], ['山楂汁', '3'])
-  page.onOpenDishShort()
-  assert.equal(page.data.dishShortEdit, '山楂汁')
-  await page.onSaveDishShort()
-  assert.deepEqual([saves.length, page.data.dishShortVisible], [1, false])
-  page.onOpenDishShort()
-  type('')
-  await page.onSaveDishShort()
-  assert.deepEqual([saves[1][0].short_name, ...head()], ['', '【山姆】山楂汁', '饮料 · 份 · 当前结余 19'])
-})
-
-test('明细弹窗设置规格：单瓶容量和整件数量可以只填一项，失败保留输入，没改不请求，不冲掉实盘数', async () => {
+test('商品设置：简称、商品名、规格、多种每件数量一起存，失败保留输入，没改不请求，不冲掉实盘数', async () => {
   const { loadPage, tap } = require('./reception_harness.js')
   const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
   const saves = []
@@ -684,48 +643,66 @@ test('明细弹窗设置规格：单瓶容量和整件数量可以只填一项�
   global.getApp = () => ({ globalData: {} })
   global.wx = { showToast: o => { toasts.push(o.title) } }
   const old = require.cache[apiPath]
-  const item = (code, more) => Object.assign({ dish_code: code, dish_tag: 't', dish_name: '东方树叶', category_name: '饮料', unit_name: '份', tracked: true, theoretical_qty: 6 }, more)
+  const item = (code, more) => Object.assign({ dish_code: code, dish_tag: 't', dish_name: '可口可乐【经典】' + code, category_name: '饮料', unit_name: '份', tracked: true, theoretical_qty: 6 }, more)
   require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
-    getSnapshot: async () => ({ places: [{ id: 1, name: '餐柜' }], items: [item('a'), item('b', { bottle_ml: 330, bottles_per_case: 24 })] }),
+    getSnapshot: async () => ({ product_names: ['可口可乐'], places: [{ id: 1, name: '餐柜' }], items: [item('a', { pack_sizes: [] }), item('b', { short_name: '易拉罐', product_name: '可口可乐', bottle_ml: 350, pack_sizes: [15, 24] })] }),
     getDishHistory: async () => ({ tracked: true, current_stock: 6, events: [] }),
-    saveSpec: async p => { if (fail) throw 404; saves.push(p) }
+    saveSettings: async p => { if (fail) throw 404; saves.push(p) }
   } }
   let page
   try { page = loadPage('pages/restaurant/dish_stocktake/index.js', {}) } finally { if (old) require.cache[apiPath] = old; else delete require.cache[apiPath] }
-  const type = (field, value) => assert.equal(page.onSpecInput(Object.assign(tap({ field }), { detail: { value } })), undefined)
-  const sub = () => page.data.dishHistorySub
+  const type = (field, value) => page.onSetInput(Object.assign(tap({ field }), { detail: { value } }))
+  const head = () => [page.data.dishHistoryTitle, page.data.dishHistorySub]
+  const listed = () => page.data.visibleItems.map(it => it.showName + '|' + it.specShort)
 
   await page.loadSnapshot(false)
   page.onActualInput(Object.assign(tap({ key: 'a__t', place: 0 }), { detail: { value: '3' } }))
   await page.onOpenDishHistory(tap({ key: 'b__t' }))
-  assert.equal(sub(), '饮料 · 份 · 330毫升 × 24瓶/件 · 当前结余 6')
-  const listed = () => page.data.visibleItems.map(it => it.specShort)
-  assert.deepEqual(listed(), ['', '330ml×24'])
+  assert.deepEqual(head(), ['易拉罐', '可口可乐【经典】b · 饮料 · 份 · 可口可乐 350ml · 每件 15/24 瓶 · 当前结余 6'])
   await page.onOpenDishHistory(tap({ key: 'a__t' }))
-  assert.equal(sub(), '饮料 · 份 · 当前结余 6')
-  page.onOpenDishSpec()
-  assert.deepEqual([page.data.specName, page.data.specMl, page.data.specCase], ['东方树叶', '', ''])
-  type('specMl', '0')
-  await page.onSaveDishSpec()
-  assert.deepEqual([toasts.pop(), page.data.specVisible], ['规格不能填 0', true])
-  type('specMl', '500')
-  type('specCase', '1.5')
-  assert.equal(page.data.specCase, '15')
-  await page.onSaveDishSpec()
-  assert.deepEqual([page.data.specVisible, page.data.specMl, page.data.specSaving], [true, '500', false])
+  assert.deepEqual(head(), ['可口可乐【经典】a', '饮料 · 份 · 当前结余 6'])
+  page.onOpenSettings()
+  assert.deepEqual([page.data.setName, page.data.productNames], ['可口可乐【经典】a', ['可口可乐']])
+  type('shortName', ' 摩登罐 ')
+  page.onPickProductName(tap({ name: '可口可乐' }))
+  type('ml', '0')
+  await page.onSaveSettings()
+  assert.deepEqual([toasts.pop(), page.data.setVisible], ['规格不能填 0', true])
+  type('ml', '3a00')
+  type('packInput', '24')
+  page.onAddPack()
+  type('packInput', '24')
+  await page.onSaveSettings() // 没点添加的也算，重复了不让存
+  assert.deepEqual([toasts.pop(), saves.length], ['每件 24 瓶已经有了', 0])
+  type('packInput', '0')
+  assert.equal(page.onAddPack(), false)
+  type('packInput', '6')
+  page.onAddPack()
+  page.onRemovePack(tap({ index: 0 }))
+  type('packInput', '12')
+  await page.onSaveSettings()
+  assert.deepEqual([page.data.setVisible, page.data.setForm.shortName, page.data.setForm.packs, page.data.setSaving], [true, ' 摩登罐 ', [12, 24], false])
   fail = false
-  await page.onSaveDishSpec()
-  assert.deepEqual(saves, [{ dish_code: 'a', dish_tag: 't', bottle_ml: 500, bottles_per_case: 15 }])
-  assert.deepEqual([page.data.specVisible, sub(), page.data.visibleItems[0].cells[0].str], [false, '饮料 · 份 · 500毫升 × 15瓶/件 · 当前结余 6', '3'])
-  assert.deepEqual(listed(), ['500ml×15', '330ml×24'])
-  page.onOpenDishSpec()
-  await page.onSaveDishSpec()
-  assert.deepEqual([saves.length, page.data.specVisible], [1, false])
-  page.onOpenDishSpec()
-  type('specMl', '')
-  await page.onSaveDishSpec()
-  assert.deepEqual([saves[1].bottle_ml, sub()], [null, '饮料 · 份 · 15瓶/件 · 当前结余 6'])
-  assert.deepEqual(listed(), ['15瓶/件', '330ml×24'])
+  await page.onSaveSettings()
+  assert.deepEqual(saves, [{ dish_code: 'a', dish_tag: 't', short_name: '摩登罐', product_name: '可口可乐', bottle_ml: 300, pack_sizes: [12, 24] }])
+  assert.deepEqual([page.data.setVisible, ...head()], [false, '摩登罐', '可口可乐【经典】a · 饮料 · 份 · 可口可乐 300ml · 每件 12/24 瓶 · 当前结余 6'])
+  assert.deepEqual([listed(), page.data.visibleItems[0].cells[0].str], [['摩登罐|可口可乐 300ml', '易拉罐|可口可乐 350ml'], '3'])
+  page.onOpenSettings()
+  await page.onSaveSettings()
+  assert.deepEqual([saves.length, page.data.setVisible], [1, false])
+  // 全清空；新写的商品名马上能在「已有」里选
+  page.onOpenSettings()
+  type('shortName', '')
+  type('productName', '雪碧')
+  type('ml', '')
+  page.onRemovePack(tap({ index: 1 }))
+  page.onRemovePack(tap({ index: 0 }))
+  await page.onSaveSettings()
+  assert.deepEqual(saves[1], { dish_code: 'a', dish_tag: 't', short_name: '', product_name: '雪碧', bottle_ml: null, pack_sizes: [] })
+  assert.deepEqual([listed()[0], page.data.productNames], ['可口可乐【经典】a|雪碧', ['可口可乐', '雪碧']])
+  // 按商品名搜
+  page.onKeywordInput({ detail: { value: '雪碧' } })
+  assert.equal(page.data.visibleItems.length, 1)
 })
 
 test('填一格就能点「确认」（有差、卖过、没结余都行），空格变 0，随盘点保存', async () => {
