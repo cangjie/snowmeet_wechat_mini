@@ -1,6 +1,30 @@
 <import src="../self_pay_table_picker.wxml"/>
 <import src="../discount_panel.wxml"/>
 <view class="page">
+  <view class="card table-list-card">
+    <view class="meituan-card-head">
+      <view class="meituan-card-title table-list-title" bindtap="toggleTableList">待收款 {{pendingTables.length}} 桌<text class="table-list-toggle">{{listOpen ? '收起' : '展开'}}</text></view>
+      <button class="meituan-refresh-btn" bindtap="refreshTableList" disabled="{{listRefreshing}}">{{listRefreshing ? '刷新中…' : '刷新'}}</button>
+    </view>
+    <block wx:if="{{listOpen}}">
+      <view wx:if="{{listSyncedAt || listWarning || listFollowing}}" class="meituan-meta-bar"><text wx:if="{{listSyncedAt}}">美团数据更新到 {{listSyncedAt}}</text><text wx:if="{{listFollowing}}">，美团还在抓取，抓完自动更新</text><text wx:if="{{listWarning}}" class="meituan-warn"> {{listWarning}}</text></view>
+      <view wx:if="{{!listLoaded}}" class="hint">正在查询…</view>
+      <view wx:elif="{{!pendingTables.length && !listWarning}}" class="hint">现在没有待收款的桌</view>
+      <view wx:for="{{pendingTables}}" wx:key="orderNo" class="table-list-row" data-order-no="{{item.orderNo}}" bindtap="listRowTap">
+        <view class="table-list-no">{{item.tableNo || '无桌号'}}</view>
+        <view class="table-list-note {{item.older ? 'table-list-note--older' : ''}}">{{item.note}}</view>
+        <view class="table-list-side"><view class="table-list-amount">{{item.amountStr}}</view><view class="table-list-tag">{{item.tag}}</view></view>
+      </view>
+      <view wx:if="{{settledTables.length}}" class="table-list-settled">
+        <view class="table-list-sub">下面 {{settledTables.length}} 桌不用再收款，请在收银机上结账</view>
+        <view wx:for="{{settledTables}}" wx:key="orderNo" class="table-list-row table-list-row--settled" data-order-no="{{item.orderNo}}" bindtap="listRowTap">
+          <view class="table-list-no">{{item.tableNo || '无桌号'}}</view>
+          <view class="table-list-note">{{item.note}}</view>
+          <view class="table-list-side"><view class="table-list-amount">{{item.amountStr}}</view><view class="table-list-tag table-list-tag--settled">{{item.tag}}</view></view>
+        </view>
+      </view>
+    </block>
+  </view>
   <view class="card">
     <template is="tablePicker" data="{{areas, area, numbers, custom, tables, addText: '确定'}}"/>
   </view>

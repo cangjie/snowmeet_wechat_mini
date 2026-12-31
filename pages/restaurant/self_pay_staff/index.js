@@ -1,6 +1,7 @@
 const app = getApp()
 const api = require('../self_pay_api.js')
 const picker = require('../self_pay_table_picker.js')
+const tableLayout = require('../../../utils/restaurant_tables.js')
 const shortfall = require('../../../utils/restaurant_shortfall.js')
 const localQrImage = require('../../../utils/local_qr_image.js')
 const { payCard, homeCard } = require('../../../utils/pay_card.js')
@@ -24,13 +25,39 @@ function formatOlderOrder(item) {
   if (!order) return null
   return { ...order, openedDay: String(item.orderTime || item.businessDate || '').slice(5, 10), collectable: !order.orderId || order.isPreCreatedUnpaid }
 }
+// 桌台列表的顺序和下面「选择区域」一样：先区域、再号码，名单里没有的桌放后面；更早没结的单始终在最后（用户 2026-12-31 定按桌号排）
+function sortByTable(rows, layout) {
+  const rank = r => {
+    const at = tableLayout.locate(layout, r.tableNo)
+    return at ? [layout.areas.indexOf(at.area), at.number === null ? 0 : layout.numbers[at.area].indexOf(at.number)] : [layout.areas.length, 0]
+  }
+  return rows.map(r => ({ r, k: [r.older ? 1 : 0, ...rank(r)] }))
+    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2] || (a.r.tableNo < b.r.tableNo ? -1 : a.r.tableNo > b.r.tableNo ? 1 : a.r.at < b.r.at ? 1 : -1))
+    .map(x => x.r)
+}
+// 美团上还没结账的桌台：没收钱的在前；小程序已经收过、只差在收银机结账的单独一组，免得重复收
+const SETTLED = ['已支付', '已挂账', '已招待', '已完成']
+function buildTableList(recent, older, today, layout) {
+  const row = (item, isOlder) => {
+    const order = restaurantOrder.formatMeituanOrder(item)
+    const at = String(item.orderTime || item.businessDate || '')
+    const opened = isOlder ? `${at.slice(5, 10)} 开单，一直未结` : at.slice(0, 10) === today && at.length > 10 ? `${at.slice(11, 16)} 开单` : `${at.slice(5, 10)} 开单`
+    const state = order.orderState, settled = SETTLED.includes(state), paid = Number(item.orderPaid) > 0 ? ' ' + util.showAmount(Number(item.orderPaid)) : '款' // 旧后端不返回金额
+    const extra = state === '已支付' ? `小程序已收${paid}` : state === '部分支付' ? `小程序已收${paid}，还没收齐` : settled ? state : state === '已关闭' ? '小程序订单已关闭' : ''
+    return { orderNo: order.orderNo, tableNo: order.tableNo, amountStr: order.receivableStr, note: [opened, extra].filter(Boolean).join(' · '),
+      tag: state === '已挂账' || state === '已招待' ? state : settled ? '已收款' : state === '部分支付' ? '没收齐' : '未收款',
+      older: isOlder, at, settled, orderId: order.orderId, detailOnly: settled || state === '部分支付' || state === '已关闭' }
+  }
+  const rows = sortByTable(recent.map(o => row(o, false)).concat(older.map(o => row(o, true))), layout)
+  return { pendingTables: rows.filter(r => !r.settled), settledTables: rows.filter(r => r.settled) }
+}
 // 码失效后自动换新的次数上限：活不到 RENEW_WINDOW 就又失效的，连续换这么多次就停，等店员手动重新生成
 const MAX_RENEW = 3, RENEW_WINDOW = 60000
 Page({
   // 本页只选一桌（data.tables 最多一项），桌号和应付金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是顾客应付金额（美团应收减去优惠，店员可改）；issued 是当前这个码记下的金额，空串表示没有码
   // 选好桌号后自动填入这桌美团未结账单的应收（_autoBill 记着自动填的值，店员自己填过、改过就不再覆盖），autoBillNote 是提示
-  data: { ...picker.initialData(), bill: '', billError: false, issued: '', payChannel: 'wechat', payFor: { on: false, phone: '', name: '', isNew: false }, qr: '', sharing: false, loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], meituanOlderOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
+  data: { ...picker.initialData(), pendingTables: [], settledTables: [], listOpen: true, listLoaded: false, listRefreshing: false, listSyncedAt: '', listWarning: '', listFollowing: false, bill: '', billError: false, issued: '', payChannel: 'wechat', payFor: { on: false, phone: '', name: '', isNew: false }, qr: '', sharing: false, loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], meituanOlderOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
   ...picker.methods,
   onLoad() {
     this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = ''; this._meituanOrderNo = ''; this._issuedMeituanOrderNo = ''; this._meituanReceivable = null; this._unpaidAllCache = null; this._preloadInFlight = null; this._olderOrders = []; this._pickedOlder = ''
@@ -38,11 +65,11 @@ Page({
     this.loadTableList()
   },
   onShow() {
+    // 从别的页面回来：可能刚收过款，桌台列表重新查
+    if (this._hidden) this._unpaidAllCache = null
     this._hidden = false
-    if (!this.data.tables.length) {
-      this.preloadMeituanUnpaid()
-      return
-    }
+    this.preloadMeituanUnpaid()
+    if (!this.data.tables.length) return
     this.loadMeituanUnpaid(this.data.tables[0].tableNo, false, false)
     if (!this._id || !this.data.qr) return this.create()
     this.watch()
@@ -50,7 +77,46 @@ Page({
   onHide() { this.pause() },
   onUnload() { this.pause() },
   // 离开本页后不再出码：没返回的美团查询作废，免得回来后在后台又开始出码，把别的页面刚出的码顶掉
-  pause() { this._hidden = true; this._meituanReqId++; this.stop() },
+  pause() { this._hidden = true; this._meituanReqId++; this.stop(); this.unlock(); this.stopFollow() },
+  // 刷新时美团还没抓完：每 10 秒查一次，抓完自动更新，最多跟 1 分钟。排队等的那一轮和自己这一轮都抓完就停
+  followRefresh(withTable) {
+    this.stopFollow()
+    let ticks = 0, rounds = 0, last = this.data.listSyncedAt, busy = false
+    this.setData({ listFollowing: true })
+    this._followTimer = setInterval(async () => {
+      if (busy) return
+      busy = true
+      const timer = this._followTimer
+      this._unpaidAllCache = null
+      await this.preloadMeituanUnpaid()
+      busy = false
+      if (timer !== this._followTimer) return
+      if (this.data.listSyncedAt !== last) {
+        last = this.data.listSyncedAt
+        rounds++
+        const table = this.data.tables[0]
+        if (withTable && table) this.loadMeituanUnpaid(table.tableNo, false, false)
+      }
+      if (++ticks >= 6 || rounds >= 2) this.stopFollow()
+    }, 10000)
+  },
+  stopFollow() {
+    if (!this._followTimer) return
+    clearInterval(this._followTimer)
+    this._followTimer = null
+    this.setData({ listFollowing: false })
+  },
+  // 刷新要等美团抓完（最长约 25 秒）：弹出请等待并盖住页面，等的时候不能点别的
+  lock() {
+    if (this._locked || typeof wx.showLoading !== 'function') return
+    this._locked = true
+    wx.showLoading({ title: '正在刷新，请等待', mask: true })
+  },
+  unlock() {
+    if (!this._locked) return
+    this._locked = false
+    wx.hideLoading()
+  },
   stop() { this._version++; if (this._timer) clearInterval(this._timer); this._timer = null },
   watch() {
     const version = this._version
@@ -281,7 +347,7 @@ Page({
       this._pickedOlder = ''
     }
     const issued = tableNo && picker.money(bill) ? bill : ''
-    const nextData = { tables: tableNo ? [{ tableNo }] : [], billError: !!bill && !picker.money(bill),
+    const nextData = { tables: tableNo ? [{ tableNo }] : [], ...(tableChanged ? { listOpen: !tableNo } : {}), billError: !!bill && !picker.money(bill),
       issued, qr: '', loading: !!issued, message: issued ? '正在生成二维码' : '' }
     if (dropAuto) Object.assign(nextData, { bill: '', autoBillNote: '' })
     if (tableChanged) Object.assign(nextData, { payFor: { on: false, phone: '', name: '', isNew: false }, selectedMeituanOrderNo: '', meituanLinkedOrders: [], meituanOlderOrders: [], discountExpanded: false, discountType: '', discounts: [], giftedDishKeys: {}, discountAmountInput: '', discountReasonInput: '', originalBill: '', discountTotalStr: '', activeOrderTool: '', toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '' })
@@ -301,17 +367,59 @@ Page({
       } catch (_) {}
       if (version !== this._version) return
     }
-    if (tableNo) return this.create()
+    // 查美团时已经填好金额并出了码的，不再出第二次
+    if (tableNo && version === this._version) return this.create()
   },
-  async preloadMeituanUnpaid() {
+  tableLayout() { return { areas: this.data.areas, numbers: this.data.tableNumbers } },
+  // 桌台名单取到最新的以后，列表按新名单重排
+  applyTableList(list) {
+    picker.methods.applyTableList.call(this, list)
+    if (list) this.setData({ pendingTables: sortByTable(this.data.pendingTables, this.tableLayout()), settledTables: sortByTable(this.data.settledTables, this.tableLayout()) })
+  },
+  toggleTableList() { this.setData({ listOpen: !this.data.listOpen }) },
+  async refreshTableList() {
+    if (this.data.listRefreshing) return
+    this.setData({ listRefreshing: true })
+    this.lock()
+    try {
+      if (this._preloadInFlight) await this._preloadInFlight
+      await this.preloadMeituanUnpaid(true)
+    } finally {
+      this.unlock()
+      this.setData({ listRefreshing: false })
+    }
+  },
+  // 点列表里的桌：没收钱的选中这桌（后面和点桌号一样），已收的打开订单明细
+  listRowTap(e) {
+    const { orderNo } = e.currentTarget.dataset
+    const row = this.data.pendingTables.concat(this.data.settledTables).find(r => r.orderNo === orderNo)
+    if (!row) return
+    if (row.detailOnly) return wx.navigateTo({ url: '/pages/restaurant/order_detail/index?id=' + row.orderId })
+    if (!row.tableNo) return wx.showToast({ title: '这张美团单没有桌号', icon: 'none' })
+    this.setData({ area: '', numbers: [], custom: '' })
+    const current = this.data.tables[0]
+    if (!current || current.tableNo !== row.tableNo) return this.add(row.tableNo)
+    // 已经选着这桌：更早的单直接收，今天的单重新匹配
+    this.setData({ listOpen: false })
+    if (row.older) return this.pickOlderOrder(e)
+    if (this.data.selectedMeituanOrderNo !== orderNo) return this.loadMeituanUnpaid(row.tableNo, false, true)
+  },
+  async preloadMeituanUnpaid(refresh) {
     if (typeof api.meituanUnpaidAll !== 'function') return
     if (this._preloadInFlight) return this._preloadInFlight
-    if (this._unpaidAllCache && (Date.now() - this._unpaidAllCache.fetchedAt) < 15000) return
+    if (!refresh && this._unpaidAllCache && (Date.now() - this._unpaidAllCache.fetchedAt) < 15000) return
     this._preloadInFlight = (async () => {
       try {
         await app.loginPromiseNew
-        const res = await api.meituanUnpaidAll()
-        if (!res || res.collectorOnline === false) return
+        const res = await api.meituanUnpaidAll(!!refresh)
+        // 查不到时留着上次的列表，写明没更新
+        if (!res || res.collectorOnline === false) {
+          this.setData({ listLoaded: true, listWarning: '暂时查不到美团账单' })
+          return
+        }
+        this.setData({ ...buildTableList((res.orders || []).concat(res.linkedOrders || []), res.olderOrders || [], util.formatDate(new Date()), this.tableLayout()),
+          listLoaded: true, listSyncedAt: res.lastRoundAt || '', listWarning: res.message || (res.refreshPending ? '' : res.refreshWarning) || '' })
+        if (refresh) res.refreshPending ? this.followRefresh(false) : this.stopFollow()
         const orders = ((res && res.orders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
         const linkedOrders = ((res && res.linkedOrders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
         const meta = {
@@ -323,7 +431,7 @@ Page({
           refreshWarning: (res && res.refreshWarning) || ''
         }
         this._unpaidAllCache = { fetchedAt: Date.now(), orders, linkedOrders, meta }
-      } catch (_) {}
+      } catch (_) { this.setData({ listLoaded: true, listWarning: '暂时查不到美团账单' }) }
       finally { this._preloadInFlight = null }
     })()
     return this._preloadInFlight
@@ -354,9 +462,12 @@ Page({
       this.setData({ meituanLoading: !refresh, meituanRefreshing: !!refresh })
     }
     try {
+      if (refresh) this.lock()
       await app.loginPromiseNew
       const res = await api.meituanUnpaid(tableNo, !!refresh)
+      if (refresh) this.unlock()
       if (reqId !== this._meituanReqId) return
+      if (refresh && res && res.refreshPending) this.followRefresh(true)
       this._olderOrders = ((res && res.olderOrders) || []).map(formatOlderOrder).filter(Boolean)
       const { orders: recentOrders, linkedOrders } = keepOwnOrder(
         ((res && res.orders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean),
@@ -378,6 +489,7 @@ Page({
       this.setData({ meituanOrders: orders, meituanLinkedOrders: linkedOrders, meituanOlderOrders: this._olderOrders.filter(o => o !== picked), meituanMeta, meituanLoading: false, meituanRefreshing: false })
       return this.applyAutoBill(orders, linkedOrders, recentLinkedOrder, tableNo, !!promptOnNoMatch, meituanMeta)
     } catch (_) {
+      if (refresh) this.unlock()
       if (reqId === this._meituanReqId) {
         this.setData({ meituanLoading: false, meituanRefreshing: false, meituanMeta: { collectorOnline: false, message: '暂未获取到美团账单' } })
       }

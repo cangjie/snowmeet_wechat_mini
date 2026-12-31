@@ -17,7 +17,7 @@ function unpaid(orderNo, receivable, tableNo = '卡2') {
 }
 
 // byTable: 桌号 → 美团未结账单数组或 { orders, linkedOrders, recentLinkedOrder }
-function staffPage(byTable, preOrder = null) {
+function staffPage(byTable, preOrder = null, all = null) {
   const created = [], unpaidCalls = [], modals = [], navigated = []
   global.getApp = () => ({ loginPromiseNew: Promise.resolve(), globalData: { requestPrefix: 'https://example.test/api/' } })
   global.wx = {
@@ -45,6 +45,7 @@ function staffPage(byTable, preOrder = null) {
       return { collectorOnline: true, lastRoundAt: '2026-12-12 18:10:00', orders: [], linkedOrders: [], recentLinkedOrder: null }
     }
   }
+  if (all) fake.meituanUnpaidAll = all
   const old = require.cache[apiPath]
   require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: fake }
   let page
@@ -449,4 +450,124 @@ test('没有未结单时说明数据更新到几点；旧后端不返回更早�
   await select('散', 1)
   assert.match(modals[0].content, /2026-12-12 18:10:00/)
   assert.deepEqual(page.data.meituanOlderOrders, [])
+})
+
+// 用户 2026-12-31：打开自助收款就列出待收款的桌台；钱收过、只差在收银机结账的单独一组，免得重复收
+const todayAt = time => require('../utils/util.js').formatDate(new Date()) + ' ' + time
+const board = () => ({ collectorOnline: true, lastRoundAt: '2026-12-31 14:51:27',
+  orders: [{ ...unpaid('T6', 257, '厅6'), orderTime: todayAt('13:56') }],
+  linkedOrders: [
+    { ...unpaid('Q1', 138, '前门桌1A'), orderTime: todayAt('13:31'), orderId: 1, orderState: '已支付', orderPaid: 138 },
+    { ...unpaid('GZ', 60, '卡1'), orderTime: todayAt('12:00'), orderId: 2, orderState: '已挂账' },
+    { ...unpaid('HALF', 90, '厅1'), orderTime: todayAt('14:00'), orderId: 3, orderState: '部分支付', orderPaid: 40 }],
+  olderOrders: [older('OLD', 500), older('PAIDOLD', 10, { orderId: 4, orderState: '已支付', orderPaid: 10 })] })
+
+test('桌台列表：没收钱的在前、按桌号排，更早的放最后，已收款的单独一组', async () => {
+  const { page } = staffPage({}, null, async () => board())
+  await settle()
+  assert.deepEqual(page.data.pendingTables.map(r => [r.tableNo, r.note]), [
+    ['厅1', '14:00 开单 · 小程序已收 ¥40.00，还没收齐'], ['厅6', '13:56 开单'], ['散1', '12-28 开单，一直未结']])
+  assert.deepEqual(page.data.settledTables.map(r => [r.tableNo, r.note]), [
+    ['卡1', '12:00 开单 · 已挂账'], ['前门桌1A', '13:31 开单 · 小程序已收 ¥138.00'], ['散1', '12-28 开单，一直未结 · 小程序已收 ¥10.00']])
+  assert.deepEqual(page.data.pendingTables.map(r => r.tag), ['没收齐', '未收款', '未收款'])
+  assert.deepEqual(page.data.settledTables.map(r => r.tag), ['已挂账', '已收款', '已收款'])
+  assert.equal(page.data.listSyncedAt, '2026-12-31 14:51:27')
+  assert.equal(page.data.listOpen, true)
+})
+
+test('桌台列表按「选择区域」的顺序：先区域再号码，10 号在 2 号后面，名单里没有的放后面，更早的最后', async () => {
+  const names = ['后门冷柜', '临时桌', '前门桌1B', '散2', '卡10', '卡2', '前门桌1A', '厅8', '厅1']
+  const { page } = staffPage({}, null, async () => ({ collectorOnline: true, linkedOrders: [], orders: names.map((n, i) => ({ ...unpaid('N' + i, 10, n), orderTime: todayAt('1' + i + ':00') })),
+    olderOrders: [older('O2', 5, { tableNo: '厅2' }), older('O1', 5, { tableNo: '厅1' })] }))
+  await settle()
+  page.applyTableList(require('../utils/restaurant_tables.js').layout(['厅1', '厅2', '厅8', '卡2', '卡10', '散2', '前门桌1A', '前门桌1B', '后门冷柜'].map(name => ({ name, pinyin: '' }))))
+  assert.deepEqual(page.data.pendingTables.map(r => r.tableNo), ['厅1', '厅8', '卡2', '卡10', '散2', '前门桌1A', '前门桌1B', '后门冷柜', '临时桌', '厅1', '厅2'])
+})
+
+test('旧后端不返回已收金额时只写已收款，不显示 ¥0.00', async () => {
+  const { page } = staffPage({}, null, async () => ({ collectorOnline: true, orders: [], linkedOrders: [{ ...unpaid('A', 248, '厅4'), orderId: 1, orderState: '已支付' }] }))
+  await settle()
+  assert.match(page.data.settledTables[0].note, /小程序已收款$/)
+})
+
+test('两个刷新都弹出请等待并锁住页面，查完、出错或离开页面都解锁', async () => {
+  let release, fail = false
+  const wait = async () => { await new Promise(r => { release = r }); if (fail) throw new Error('x'); return board() }
+  let slow = false
+  const { page, select } = staffPage({ '厅6': () => { if (fail) throw new Error('x'); return [unpaid('T6', 257, '厅6')] } }, null, async () => slow ? wait() : board())
+  await settle()
+  const log = []
+  global.wx.showLoading = o => log.push(['锁', o.mask, o.title]); global.wx.hideLoading = () => log.push(['解'])
+  slow = true
+  for (const bad of [false, true]) {
+    fail = bad; log.length = 0
+    const p = page.refreshTableList(); await settle()
+    assert.deepEqual(log, [['锁', true, '正在刷新，请等待']])
+    release(); await p
+    assert.deepEqual(log[1], ['解'])
+    assert.equal(log.length, 2)
+  }
+  fail = false; log.length = 0
+  const p = page.refreshTableList(); await settle(); page.onHide()
+  assert.equal(log.length, 2)
+  release(); await p
+  assert.equal(log.length, 2) // 离开后不去关别的页面的提示
+  slow = false; page.onShow(); await select('厅', 6); log.length = 0
+  await page.refreshMeituan(); await settle()
+  assert.deepEqual(log.map(x => x[0]), ['锁', '解'])
+  fail = true; log.length = 0
+  await page.refreshMeituan(); await settle()
+  assert.deepEqual(log.map(x => x[0]), ['锁', '解'])
+})
+
+test('刷新时美团还没抓完：不当成连不上，抓完自动更新，离开页面就停', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let at = '15:49:40', pending = false
+  const { page } = staffPage({}, null, async refresh => ({ ...board(), lastRoundAt: at, refreshPending: !!refresh && pending, refreshWarning: refresh && pending ? '美团还在抓取，先显示上一次的数据' : '' }))
+  await settle()
+  pending = true
+  await page.refreshTableList()
+  assert.equal(page.data.listFollowing, true)
+  assert.equal(page.data.listWarning, '')
+  for (const next of ['15:50:32', '15:50:58']) { at = next; t.mock.timers.tick(10000); await settle(); assert.equal(page.data.listSyncedAt, next) }
+  assert.equal(page.data.listFollowing, false) // 两轮都抓完了
+  await page.refreshTableList()
+  for (let i = 0; i < 6; i++) { t.mock.timers.tick(10000); await settle() }
+  assert.equal(page.data.listFollowing, false) // 一直没抓完也只跟 1 分钟
+  await page.refreshTableList(); page.onHide()
+  assert.equal(page.data.listFollowing, false)
+})
+
+test('点待收款的桌就选中并出码、列表收起；更早的先问；已收款的只打开明细', async () => {
+  const { page, created, modals, navigated } = staffPage({ '厅6': [unpaid('T6', 257, '厅6')], '散1': { olderOrders: [older('OLD', 500)] } }, null, async () => board())
+  await settle()
+  await page.listRowTap(tap({ orderNo: 'Q1' })); await page.listRowTap(tap({ orderNo: 'HALF' }))
+  assert.deepEqual(navigated.map(u => u.split('id=')[1]), ['1', '3'])
+  assert.deepEqual(created, [])
+  await page.listRowTap(tap({ orderNo: 'T6' })); await settle(); await settle()
+  assert.deepEqual(created, [['厅6', 257, 'T6']])
+  assert.equal(page.data.listOpen, false)
+  await page.listRowTap(tap({ orderNo: 'OLD' })); await settle(); await settle()
+  assert.equal(page.data.tables[0].tableNo, '散1')
+  assert.equal(created.length, 1)
+  assert.equal(modals[0].title, '这桌有以前未结的单')
+  await page.listRowTap(tap({ orderNo: 'OLD' })); await settle() // 弹窗点了不收，又回来点这一行
+  assert.deepEqual(created[1], ['散1', 500, 'OLD'])
+})
+
+test('桌台列表：手动刷新会让后端即时抓取；查不到时留着上次的并提示；回到本页重新查', async () => {
+  const calls = []; let online = true
+  const { page } = staffPage({}, null, async refresh => { calls.push(refresh); return online ? board() : { collectorOnline: false } })
+  await settle(); page.onShow(); await settle()
+  assert.deepEqual(calls, [false]) // 刚查过，不重复查
+  online = false
+  await page.refreshTableList()
+  assert.deepEqual(calls, [false, true])
+  assert.equal(page.data.listRefreshing, false)
+  assert.equal(page.data.listWarning, '暂时查不到美团账单')
+  assert.equal(page.data.pendingTables.length, 3)
+  online = true
+  page.onHide(); page.onShow(); await settle()
+  assert.equal(calls.length, 3)
+  assert.equal(page.data.listWarning, '')
 })
