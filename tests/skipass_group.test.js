@@ -242,15 +242,18 @@ test('含全套雪具的商品整个不出现；只有含全套雪具的分组�
   assert.equal(g.COMING_SOON_TEXT, '含雪具暂未上线，请过几天再看')
 })
 
-test('万龙夜场排第三位（4 小时、6 小时之后），其他雪场的夜场仍在日场之后', () => {
+test('万龙夜场排在 2 天日场之后、云龙通之前，其他雪场的夜场仍在日场之后', () => {
   const titles = resort => g.buildGroups([
     product(1, '夜场-自带板雪票', NOV),
     product(2, '全雪区日场1天雪票', NOV),
     product(3, '全雪区日场6小时雪票', NOV),
-    product(4, '全雪区日场4小时雪票', NOV)
+    product(4, '全雪区日场4小时雪票', NOV),
+    product(5, '全雪区日场2天雪票', NOV),
+    product(6, '全雪区日场1.5天雪票', NOV),
+    ...(resort === '万龙' ? [product(7, '云龙通(云顶+万龙通滑)日场1天自带板雪票（万龙取票）', NOV)] : [])
   ].map(p => Object.assign(p, { resort })), MORNING).map(x => x.title)
-  assert.deepEqual(titles('万龙'), ['4小时日场', '6小时日场', '夜场', '1天日场'])
-  assert.deepEqual(titles('富龙'), ['4小时日场', '6小时日场', '1天日场', '夜场'])
+  assert.deepEqual(titles('万龙'), ['4小时日场', '6小时日场', '1天日场', '1.5天日场', '2天日场', '夜场', '云龙通·1天日场'])
+  assert.deepEqual(titles('富龙'), ['4小时日场', '6小时日场', '1天日场', '1.5天日场', '2天日场', '夜场'])
 })
 
 test('各雪场的「自带板」都显示成「不含雪具」；同组已有「不含雪具」时不改', () => {
@@ -333,9 +336,9 @@ test('云龙通在万龙里单独成组，不和普通 1 天、2 天票混在一
     wl(647, '【万龙】全雪区日场1天雪票', [['2026-12-28', 539]]),
     wl(737, '【万龙】夜场-自带板雪票', [['2026-12-28', 233]])
   ], now)
-  assert.deepEqual(groups.map(x => x.title), ['夜场', '1天日场', '云龙通·1天日场', '云龙通·2天日场'])
-  assert.deepEqual(groups.map(x => x.products.map(p => p.id)), [[737], [647], [901], [902]])
-  assert.equal(groups[1].key, '::' + ':日场:1天')
+  assert.deepEqual(groups.map(x => x.title), ['1天日场', '夜场', '云龙通·1天日场', '云龙通·2天日场'])
+  assert.deepEqual(groups.map(x => x.products.map(p => p.id)), [[647], [737], [901], [902]])
+  assert.equal(groups[0].key, '::' + ':日场:1天')
   assert.equal(groups[2].subtitle, '云顶+万龙通滑，万龙取票·不含雪具')
   // 万龙日场全天可订当天：15 点仍有今天
   assert.equal(groups[2].products[0].prices[0].date, '2026-12-28')

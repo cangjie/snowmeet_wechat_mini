@@ -14,7 +14,7 @@ const COMING_SOON_TEXT = '含雪具暂未上线，请过几天再看'
 
 const OTHER_KEY = 'other'
 const OTHER_RANK = 9000
-const WANLONG_NIGHT_RANK = DURATION_ORDER.indexOf('6小时') + 0.5
+const WANLONG_NIGHT_RANK = DURATION_ORDER.length // 紧跟在最长的日场票（2 天）后面
 
 // 日场过了 14 点、夜场过了 20 点，当天就不能订了，从明天起。午连夜下午就开始，按日场算。
 // 例外：万龙日场全天都能订当天的票，不看时间（2026-12-25 用户定）；万龙夜场、午连夜和其他雪场不变
@@ -88,7 +88,7 @@ function groupTitle(p) {
 
 function groupRank(p, wanlong) {
   if (isOther(p)) return OTHER_RANK
-  // 万龙普通夜场排在 4 小时、6 小时日场之后，1 天和云龙通之前，即第三位（2026-12-28 用户定）；其他雪场不变
+  // 万龙普通夜场排在 2 天日场之后、云龙通之前（2026-12-29 用户定）；其他雪场不变
   if (wanlong && p.session === '夜场' && !p.area && !p.times && !p.pass) return WANLONG_NIGHT_RANK
   let rank = p.area ? 3000 : p.times ? 2000 : 0
   const s = SESSION_ORDER.indexOf(p.session)
