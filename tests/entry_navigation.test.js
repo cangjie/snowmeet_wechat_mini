@@ -57,6 +57,7 @@ function loadApp({ session, scene = '1089', launchPath = 'pages/index/index', qu
     require(name) {
       if (name === './utils/authSession.js') return authSession
       if (name === './utils/tabbar.js') return tabbar
+      if (name === './utils/auto_relogin.js') return require('../utils/auto_relogin.js')
       if (name === './utils/skipass_staff_scene.js') return require('../utils/skipass_staff_scene.js')
       return util
     },

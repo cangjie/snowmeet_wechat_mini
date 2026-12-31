@@ -48,6 +48,7 @@ function loadApp({ envVersion = 'trial', files = {}, noFileSystem = false } = {}
     require(name) {
       if (name === './utils/authSession.js') return authSession
       if (name === './utils/tabbar.js') return tabbar
+      if (name === './utils/auto_relogin.js') return require('../utils/auto_relogin.js')
       return util
     },
     console: { log() {}, warn() {} }

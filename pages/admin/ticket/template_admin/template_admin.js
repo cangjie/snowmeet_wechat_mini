@@ -33,7 +33,7 @@ Page({
     app.loginPromiseNew.then(function () {
       var staff = app.globalData.staff
       if (!staff || staff.title_level < 200) {
-        wx.showToast({ title: '没有权限', icon: 'none' })
+        wx.showToast({ title: '此功能仅管理员可用', icon: 'none' })
         wx.navigateBack()
         return
       }

@@ -2,6 +2,7 @@ import fuiConfig from './components/firstui/fui-config/index'
 var util = require('./utils/util.js')
 var authSession = require('./utils/authSession.js')
 var tabbar = require('./utils/tabbar.js')
+var autoRelogin = require('./utils/auto_relogin.js')
 
 function containsChinese(str) {
   return /[\u4e00-\u9fff]/.test(str)
@@ -56,7 +57,9 @@ function patchWxRequestPostDataDecoder() {
   if (wx.__snowmeetPostDataDecodedPatched) {
     return
   }
-  var rawRequest = wx.request
+  // 登录过期时自动重新登录再重发，见 utils/auto_relogin.js
+  var nativeRequest = wx.request
+  var rawRequest = autoRelogin.wrap(function (options) { return nativeRequest.call(wx, options) }, getApp)
   wx.request = function (options) {
     try {
       if (options && typeof options === 'object') {
