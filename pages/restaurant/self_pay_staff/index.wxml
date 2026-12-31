@@ -4,7 +4,7 @@
   <view class="card table-list-card">
     <view class="meituan-card-head">
       <view class="meituan-card-title table-list-title" bindtap="toggleTableList">待收款 {{pendingTables.length}} 桌<text class="table-list-toggle">{{listOpen ? '收起' : '展开'}}</text></view>
-      <button class="meituan-refresh-btn" bindtap="refreshTableList" disabled="{{listRefreshing}}">{{listRefreshing ? '刷新中…' : '刷新'}}</button>
+      <button class="meituan-refresh-btn" bindtap="askRefreshList" disabled="{{listRefreshing}}">{{listRefreshing ? '刷新中…' : '刷新'}}</button>
     </view>
     <block wx:if="{{listOpen}}">
       <view wx:if="{{listSyncedAt || listWarning || listFollowing}}" class="meituan-meta-bar"><text wx:if="{{listSyncedAt}}">美团数据更新到 {{listSyncedAt}}</text><text wx:if="{{listFollowing}}">，美团还在抓取，抓完自动更新</text><text wx:if="{{listWarning}}" class="meituan-warn"> {{listWarning}}</text></view>
@@ -26,12 +26,13 @@
     </block>
   </view>
   <view class="card">
-    <template is="tablePicker" data="{{areas, area, numbers, custom, tables, addText: '确定'}}"/>
+    <view class="meituan-card-title table-list-title" bindtap="toggleManual">手动选桌、填金额<text class="table-list-toggle">{{manualOpen ? '收起' : '展开'}}</text></view>
+    <view wx:if="{{manualOpen}}" class="manual-body"><template is="tablePicker" data="{{areas, area, numbers, custom, tables, addText: '确定'}}"/></view>
   </view>
   <view wx:if="{{tables.length}}" class="card meituan-card">
     <view class="meituan-card-head">
       <view class="meituan-card-title">美团未结账订单（{{tables[0].tableNo}}）</view>
-      <button class="meituan-refresh-btn" bindtap="refreshMeituan" disabled="{{meituanRefreshing}}">{{meituanRefreshing ? '刷新中…' : '刷新'}}</button>
+      <button class="meituan-refresh-btn" bindtap="askRefreshMeituan" disabled="{{meituanRefreshing}}">{{meituanRefreshing ? '刷新中…' : '刷新'}}</button>
     </view>
     <view wx:if="{{meituanMeta && (meituanMeta.lastRoundAt || meituanMeta.message || meituanMeta.refreshWarning)}}" class="meituan-meta-bar">
       <text wx:if="{{meituanMeta.lastRoundAt}}">最近同步 {{meituanMeta.lastRoundAt}}</text>
@@ -64,7 +65,7 @@
       </view>
     </view>
   </view>
-  <view class="card pay-card">
+  <view wx:if="{{manualOpen || tables.length}}" class="card pay-card">
     <view class="label">顾客应付金额（必填）</view>
     <view class="custom"><input class="pay-input" type="digit" placeholder="顾客最后要付的金额" maxlength="11" value="{{bill}}" bindinput="billInput" bindblur="billDone" bindconfirm="billDone"/><button class="self-pay-btn self-pay-btn--small" bindtap="billDone">确定</button></view>
     <view wx:if="{{autoBillNote}}" class="auto-bill-note">{{autoBillNote}}，可以改</view>
@@ -110,7 +111,7 @@
       <view wx:if="{{qr}}" class="share-qr-note">{{payFor.on ? '可以发给付款的店员。' : '顾客不在现场时，发给顾客付款。'}}{{payChannel === 'alipay' ? '先保存图片，再用支付宝扫码。' : '对方点开卡片就能付，也可以再转发给别人付。'}}</view>
       <button class="self-pay-btn self-pay-btn--secondary {{loading ? 'self-pay-btn--disabled' : ''}}" bindtap="refresh" disabled="{{loading}}">重新生成二维码</button>
     </block>
-    <view wx:else class="hint">{{!tables.length ? '选桌号并填应付金额，就会显示收款二维码' : billError ? '应付金额格式不对' : bill ? '点“确定”生成收款二维码' : '请填写顾客应付金额'}}</view>
+    <view wx:else class="hint">{{!tables.length ? (manualOpen ? '选桌号并填应付金额，就会显示收款二维码' : '点上面待收款的桌，就会显示收款二维码') : billError ? '应付金额格式不对' : bill ? '点“确定”生成收款二维码' : '请填写顾客应付金额'}}</view>
   </view>
 </view>
 <!-- 支付卡片封面的画布，放在屏幕外 -->

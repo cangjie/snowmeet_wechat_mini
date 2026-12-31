@@ -57,7 +57,7 @@ Page({
   // 本页只选一桌（data.tables 最多一项），桌号和应付金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是顾客应付金额（美团应收减去优惠，店员可改）；issued 是当前这个码记下的金额，空串表示没有码
   // 选好桌号后自动填入这桌美团未结账单的应收（_autoBill 记着自动填的值，店员自己填过、改过就不再覆盖），autoBillNote 是提示
-  data: { ...picker.initialData(), pendingTables: [], settledTables: [], listOpen: true, listLoaded: false, listRefreshing: false, listSyncedAt: '', listWarning: '', listFollowing: false, bill: '', billError: false, issued: '', payChannel: 'wechat', payFor: { on: false, phone: '', name: '', isNew: false }, qr: '', sharing: false, loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], meituanOlderOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
+  data: { ...picker.initialData(), pendingTables: [], settledTables: [], listOpen: true, manualOpen: false, listLoaded: false, listRefreshing: false, listSyncedAt: '', listWarning: '', listFollowing: false, bill: '', billError: false, issued: '', payChannel: 'wechat', payFor: { on: false, phone: '', name: '', isNew: false }, qr: '', sharing: false, loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], meituanOlderOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
   ...picker.methods,
   onLoad() {
     this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = ''; this._meituanOrderNo = ''; this._issuedMeituanOrderNo = ''; this._meituanReceivable = null; this._unpaidAllCache = null; this._preloadInFlight = null; this._olderOrders = []; this._pickedOlder = ''
@@ -376,7 +376,18 @@ Page({
     picker.methods.applyTableList.call(this, list)
     if (list) this.setData({ pendingTables: sortByTable(this.data.pendingTables, this.tableLayout()), settledTables: sortByTable(this.data.settledTables, this.tableLayout()) })
   },
+  // 选区域、填金额默认收着（用户 2026-12-31），一般点上面列表里的桌就行；选好桌后金额自己显示出来
+  toggleManual() { this.setData({ manualOpen: !this.data.manualOpen }) },
   toggleTableList() { this.setData({ listOpen: !this.data.listOpen }) },
+  // 刷新要等比较久，先问一下（用户 2026-12-31）；连点只弹一个
+  askRefresh(run) {
+    if (this._asking) return
+    this._asking = true
+    wx.showModal({ title: '确定刷新吗？', content: '要重新从美团抓取，大约需要半分钟，等待时不能操作页面。', confirmText: '刷新', cancelText: '取消',
+      success: res => { if (res.confirm && !this._hidden) run() }, complete: () => { this._asking = false } })
+  },
+  askRefreshList() { if (!this.data.listRefreshing) this.askRefresh(() => this.refreshTableList()) },
+  askRefreshMeituan() { if (!this.data.meituanRefreshing) this.askRefresh(() => this.refreshMeituan()) },
   async refreshTableList() {
     if (this.data.listRefreshing) return
     this.setData({ listRefreshing: true })

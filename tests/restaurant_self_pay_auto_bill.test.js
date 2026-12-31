@@ -475,6 +475,42 @@ test('桌台列表：没收钱的在前、按桌号排，更早的放最后，�
   assert.equal(page.data.listOpen, true)
 })
 
+test('点刷新先弹确认框：取消不刷新，确定才刷新，连点只弹一个', async () => {
+  const calls = []
+  const { page, modals, unpaidCalls } = staffPage({ 卡1: [unpaid('A', 60, '卡1')] }, null, async refresh => { calls.push(!!refresh); return { collectorOnline: true, orders: [], linkedOrders: [], olderOrders: [] } })
+  await settle()
+  const answer = async confirm => { const m = modals.pop(); m.success({ confirm }); m.complete(); await settle(); await settle() }
+  page.askRefreshList(); page.askRefreshList()
+  assert.equal(modals.length, 1)
+  await answer(false)
+  assert.equal(calls.includes(true), false)
+  page.askRefreshList(); await answer(true)
+  assert.equal(calls.filter(Boolean).length, 1)
+  page.add('卡1'); await settle(); await settle()
+  page.askRefreshMeituan()
+  assert.equal(unpaidCalls.some(c => c[1]), false)
+  await answer(true)
+  assert.deepEqual(unpaidCalls.filter(c => c[1]), [['卡1', true]])
+  const wxml = require('fs').readFileSync(require('path').join(__dirname, '../pages/restaurant/self_pay_staff/index.wxml'), 'utf8')
+  assert.match(wxml, /bindtap="askRefreshList"/)
+  assert.match(wxml, /bindtap="askRefreshMeituan"/)
+})
+
+test('手动选桌默认收起，点一下展开；从列表选桌不用展开，金额照样显示', async () => {
+  const { page } = staffPage({ 卡1: [unpaid('A', 60, '卡1')] }, null, async () => ({ collectorOnline: true, linkedOrders: [], olderOrders: [], orders: [{ ...unpaid('A', 60, '卡1'), orderTime: todayAt('12:00') }] }))
+  await settle()
+  assert.equal(page.data.manualOpen, false)
+  page.toggleManual(); assert.equal(page.data.manualOpen, true)
+  page.toggleManual(); assert.equal(page.data.manualOpen, false)
+  await page.listRowTap(tap({ orderNo: 'A' })); await settle(); await settle()
+  assert.equal(page.data.manualOpen, false)
+  assert.equal(page.data.tables[0].tableNo, '卡1')
+  assert.equal(page.data.bill, '60')
+  const wxml = require('fs').readFileSync(require('path').join(__dirname, '../pages/restaurant/self_pay_staff/index.wxml'), 'utf8')
+  assert.match(wxml, /wx:if="\{\{manualOpen\}\}"[^>]*><template is="tablePicker"/)
+  assert.match(wxml, /wx:if="\{\{manualOpen \|\| tables\.length\}\}" class="card pay-card"/)
+})
+
 test('桌台列表按「选择区域」的顺序：先区域再号码，10 号在 2 号后面，名单里没有的放后面，更早的最后', async () => {
   const names = ['后门冷柜', '临时桌', '前门桌1B', '散2', '卡10', '卡2', '前门桌1A', '厅8', '厅1']
   const { page } = staffPage({}, null, async () => ({ collectorOnline: true, linkedOrders: [], orders: names.map((n, i) => ({ ...unpaid('N' + i, 10, n), orderTime: todayAt('1' + i + ':00') })),
