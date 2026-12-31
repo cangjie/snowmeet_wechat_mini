@@ -15,11 +15,22 @@
       <text wx:if="{{meituanMeta.refreshWarning}}" class="meituan-warn"> {{meituanMeta.refreshWarning}}</text>
     </view>
     <view wx:if="{{meituanLoading}}" class="hint">正在查询美团未结账订单…</view>
-    <view wx:elif="{{!meituanOrders.length}}" class="hint">当前桌号暂无可匹配的美团未结账订单</view>
+    <view wx:elif="{{!meituanOrders.length}}" class="hint">{{meituanOlderOrders.length ? '今天、昨天没有可匹配的未结单' : meituanLinkedOrders.length ? '没有其他待结账的单' : meituanMeta && meituanMeta.collectorOnline && !meituanMeta.waitingLogin ? '这桌没有待结账的单' : '暂时查不到这桌的美团账单'}}</view>
     <view wx:for="{{meituanOrders}}" wx:key="orderNo">
       <meituan-bill bill="{{item}}" fillable matched="{{item.orderNo === selectedMeituanOrderNo}}" gifted-keys="{{giftedDishKeys}}" giftable="{{item.orderNo === selectedMeituanOrderNo}}" bind:gift="toggleDishGift" bind:fill="fillMeituanBill"/>
       <discount-table wx:if="{{item.orderNo === selectedMeituanOrderNo}}" base="{{originalBill}}" discounts="{{discounts}}" orders="{{[item]}}" bind:change="rateTableChange"/>
       <template wx:if="{{item.orderNo === selectedMeituanOrderNo}}" is="discountPanel" data="{{discounts, originalBill, discountTotalStr, bill, activeOrderTool, toolAmountInput, toolReasonInput, onAccountNameInput, onAccountMemoInput, onAccountBusy}}"/>
+    </view>
+    <view wx:if="{{meituanOlderOrders.length}}" class="meituan-linked-box meituan-older-box">
+      <view class="meituan-linked-title">以前未结的单</view>
+      <view wx:for="{{meituanOlderOrders}}" wx:key="orderNo" class="meituan-linked-row">
+        <view class="meituan-linked-info">
+          <view class="meituan-older-day">{{item.openedDay}} 开单，一直未结 · {{item.receivableStr}}</view>
+          <view>美团 {{item.orderNo}}{{item.orderId ? ' → ' + (item.orderCode || ('#' + item.orderId)) + (item.orderState ? '（' + item.orderState + '）' : '') : ''}}</view>
+        </view>
+        <view wx:if="{{item.orderId}}" class="meituan-linked-btn" data-order-id="{{item.orderId}}" bindtap="openLinkedOrder">查看明细</view>
+        <view wx:if="{{item.collectable}}" class="meituan-linked-btn" data-order-no="{{item.orderNo}}" bindtap="pickOlderOrder">收这一单</view>
+      </view>
     </view>
     <view wx:if="{{meituanLinkedOrders.length}}" class="meituan-linked-box">
       <view class="meituan-linked-title">该桌已关联小程序的美团未结账单</view>

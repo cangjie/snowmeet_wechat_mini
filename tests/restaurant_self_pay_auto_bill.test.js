@@ -126,7 +126,7 @@ test('换到没有未结账单的桌：上一桌自动填的金额清掉，并�
   assert.equal(page.data.autoBillNote, '')
   assert.deepEqual(created, [['卡2', 135, '0003']])
   assert.equal(modals.length, 1)
-  assert.equal(modals[0].title, '未匹配到美团订单')
+  assert.equal(modals[0].title, '这桌没有待结账的单')
 })
 
 test('该桌只有已关联过小程序的美团单时弹窗询问是否跳转订单明细', async () => {
@@ -380,3 +380,73 @@ for (const leave of ['onHide', 'onUnload']) {
     if (leave === 'onHide') { page.onShow(); await settle(); assert.notEqual(page._timer, null) }
   })
 }
+
+// 用户 2026-12-31：散1 有张 12-28 的单一直没结，自助收款搜不到。更早的未结单要显示，但店员点了才填金额
+const older = (orderNo, receivable, extra) => ({ ...unpaid(orderNo, receivable, '散1'), orderTime: '2026-12-28 18:00', ...extra })
+
+test('更早的未结单不自动填金额，弹窗确认后才填并出码，再查时仍选着它', async () => {
+  const { page, created, modals, select } = staffPage({ '散1': { olderOrders: [older('OLD', 500, { orderId: 75380, orderCode: 'QJ', orderState: '未支付', isPreCreatedUnpaid: true })] } })
+  await select('散', 1)
+  assert.equal(page.data.bill, '')
+  assert.deepEqual(created, [])
+  assert.equal(page.data.meituanOlderOrders[0].openedDay, '12-28')
+  assert.equal(modals.length, 1)
+  assert.equal(modals[0].title, '这桌有以前未结的单')
+  assert.match(modals[0].content, /12-28/)
+  modals[0].success({ confirm: true })
+  await settle(); await settle()
+  assert.equal(page.data.bill, '500')
+  assert.deepEqual(created, [['散1', 500, 'OLD']])
+  assert.equal(page.data.meituanOlderOrders.length, 0)
+  await page.refreshMeituan(); await settle()
+  assert.equal(page.data.selectedMeituanOrderNo, 'OLD')
+  assert.equal(page.data.bill, '500')
+  assert.equal(created.length, 1)
+})
+
+test('今天有单时照旧自动选今天的；点更早的单会换过去，填回今天的单又换回来', async () => {
+  const { page, created, modals, select } = staffPage({ '散1': { orders: [unpaid('NEW', 80, '散1')], olderOrders: [older('OLD', 500)] } })
+  await select('散', 1)
+  assert.equal(modals.length, 0)
+  assert.equal(page.data.bill, '80')
+  await page.pickOlderOrder(tap({ orderNo: 'OLD' })); await settle()
+  assert.equal(page.data.bill, '500')
+  assert.match(page.data.autoBillNote, /12-28/)
+  await page.fillMeituanBill({ detail: { amount: '80', orderNo: 'NEW' } }); await settle()
+  assert.deepEqual(page.data.meituanOrders.map(o => o.orderNo), ['NEW'])
+  assert.deepEqual(page.data.meituanOlderOrders.map(o => o.orderNo), ['OLD'])
+  assert.deepEqual(created, [['散1', 80, 'NEW'], ['散1', 500, 'OLD'], ['散1', 80, 'NEW']])
+})
+
+test('选更早的单时恢复它原来的优惠，店员手填过的金额也换掉', async () => {
+  const { page, created, select } = staffPage({ '散1': { olderOrders: [older('OLD', 500, { orderId: 9, isPreCreatedUnpaid: true, miniDiscounts: [{ type: '餐饮减免', amount: 50, reason: '' }] })] } })
+  await select('散', 1)
+  page.billInput({ detail: { value: '33' } })
+  await page.pickOlderOrder(tap({ orderNo: 'OLD' })); await settle()
+  assert.equal(page.data.bill, '450')
+  assert.deepEqual(created, [['散1', 450, 'OLD']])
+})
+
+test('更早的单对应的小程序订单已付款时只能看明细，结了账就清掉选择，换桌也清掉', async () => {
+  const table = { '散1': { olderOrders: [older('PAID', 500, { orderId: 9, orderState: '已支付' })] }, '散2': { olderOrders: [older('OLD', 60)] } }
+  const { page, created, modals, select } = staffPage(table)
+  await select('散', 1)
+  await page.pickOlderOrder(tap({ orderNo: 'PAID' }))
+  assert.equal(modals.length, 0)
+  assert.deepEqual(created, [])
+  await select('散', 2)
+  await page.pickOlderOrder(tap({ orderNo: 'OLD' })); await settle()
+  assert.equal(page.data.bill, '60')
+  table['散2'] = []
+  await page.refreshMeituan(); await settle()
+  assert.equal(page.data.bill, '')
+  assert.equal(page.data.selectedMeituanOrderNo, '')
+  assert.deepEqual(page.data.meituanOlderOrders, [])
+})
+
+test('没有未结单时说明数据更新到几点；旧后端不返回更早的单也不报错', async () => {
+  const { page, modals, select } = staffPage({})
+  await select('散', 1)
+  assert.match(modals[0].content, /2026-12-12 18:10:00/)
+  assert.deepEqual(page.data.meituanOlderOrders, [])
+})
