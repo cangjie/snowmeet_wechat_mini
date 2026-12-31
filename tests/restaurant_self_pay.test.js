@@ -338,7 +338,7 @@ test('出码页：默认微信收款，切换支付宝收款后重新出码并�
 })
 const staffPages = []
 // 用例中途失败时也要停掉轮询定时器，否则测试进程退不出来
-test.afterEach(() => staffPages.splice(0).forEach(page => page.stop()))
+test.afterEach(() => staffPages.splice(0).forEach(page => page.pause()))
 function staffPage(fake, bill = '88') {
   const calls = [], redirects = [], toasts = []
   let nextId = 4
