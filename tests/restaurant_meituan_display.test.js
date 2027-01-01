@@ -47,6 +47,9 @@ test('餐厅订单列表格式化美团汇总、赠菜、核销券与收款人',
   assert.equal(row.meituanOrderNoStr, '170549072612080002')
   assert.equal(row.meituanStatusStr, '已结账')
   assert.equal(row.meituanPayedStr, '¥334.00')
+  assert.equal(row.meituanAmountStr, '¥334.00')
+  const unpaid = payed => restaurantOrder.display({ id: 1, meituanSummary: { linkedCount: 1, firstStatusName: '待结账', totalReceivable: 377, totalPayed: payed } }).meituanAmountStr
+  assert.deepEqual([unpaid(0), unpaid(100)], ['¥377.00', '¥277.00'])
   assert.equal(row.meituanHasDiff, true)
   assert.equal(row.meituanDiffStr, '+¥166.00')
 

@@ -98,7 +98,7 @@
         <view wx:if="{{item.meituanLinked}}" class="meituan-wrap">
           <view class="meituan-strip" data-id="{{item.id}}" catchtap="onToggleMeituan">
             <view class="meituan-strip-left">
-              <text class="meituan-strip-text">美团 {{item.meituanOrderNoStr}} · {{item.meituanStatusStr}} · {{item.meituanPayedStr}}</text>
+              <text class="meituan-strip-text">美团 {{item.meituanOrderNoStr}} · {{item.meituanStatusStr}} · {{item.meituanAmountStr}}</text>
               <text wx:if="{{item.meituanHasDiff}}" class="meituan-diff">差额 {{item.meituanDiffStr}}</text>
             </view>
             <view class="meituan-toggle">

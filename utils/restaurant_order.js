@@ -100,6 +100,9 @@ function display(order) {
   result.meituanStatusStr = (ms && ms.firstStatusName) || ''
   result.meituanReceivableStr = ms ? util.showAmount(Number(ms.totalReceivable) || 0) : ''
   result.meituanPayedStr = ms ? util.showAmount(Number(ms.totalPayed) || 0) : ''
+  // 美团那一行的金额：还没结账的显示没结的，结过的显示实收
+  result.meituanAmountStr = ms && result.meituanStatusStr === '待结账'
+    ? util.showAmount(Math.max((Number(ms.totalReceivable) || 0) - (Number(ms.totalPayed) || 0), 0)) : result.meituanPayedStr
   result.meituanHasDiff = !!(ms && ms.hasAmountDiff)
   const mtDiff = ms ? Number(ms.totalAmountDiff) || 0 : 0
   result.meituanDiffStr = Math.abs(mtDiff) > 0.005 ? (mtDiff > 0 ? '+' : '-') + util.showAmount(Math.abs(mtDiff)) : ''
