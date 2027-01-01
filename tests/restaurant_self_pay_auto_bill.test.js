@@ -35,7 +35,7 @@ function staffPage(byTable, preOrder = null, all = null) {
     meituanUnpaid: async (tableNo, refresh) => {
       unpaidCalls.push([tableNo, refresh])
       const raw = byTable[tableNo]
-      const v = typeof raw === 'function' ? raw() : raw
+      const v = typeof raw === 'function' ? await raw() : raw
       if (Array.isArray(v)) {
         return { collectorOnline: true, lastRoundAt: '2026-12-12 18:10:00', orders: v, linkedOrders: [], recentLinkedOrder: null }
       }
@@ -607,6 +607,34 @@ test('后端等不到时接着读秒，正在抓的一轮和自己这一轮都�
   assert.match(page.data.listWarning, /还没抓完/)
   page.refreshTableList(); await flush(); page.onHide()
   assert.equal(page.data.waiting, '')
+})
+
+test('刷新单桌：这桌的单是点之后抓的就恢复，不等别的桌抓完；点之前抓的不算', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: Date.now() })
+  const flush = async () => { for (let i = 0; i < 40; i++) await Promise.resolve() }
+  const since = '2026-12-31 23:34:31', round = '2026-12-31 23:33:46'
+  let captured, other, release, hold
+  const six = () => ({ ...unpaid('T6', 257, '厅6'), capturedAt: captured })
+  const { page } = staffPage({ '厅6': async () => {
+    const pending = hold
+    if (hold) { hold = false; await new Promise(r => { release = r }) }
+    return { orders: [six()], lastRoundAt: round, refreshPending: pending }
+  } }, null, async () => ({ collectorOnline: true, serverNow: since, lastRoundAt: round, linkedOrders: [], olderOrders: [], orders: [six(), { ...unpaid('T4', 90, '厅4'), capturedAt: other }] }))
+  await flush()
+  page.setData({ tables: [{ tableNo: '厅6' }] })
+  for (const backendAnswered of [false, true]) {
+    captured = '2026-12-31 23:33:40'; other = '2026-12-31 23:34:40'; hold = true
+    page.refreshMeituan(); await flush()
+    if (backendAnswered) { release(); await flush() }
+    t.mock.timers.tick(3000); await flush()
+    assert.equal(page.data.waiting, 'table') // 抓到的是别的桌
+    captured = since; t.mock.timers.tick(3000); await flush()
+    assert.equal(page.data.waiting, 'table') // 同一秒分不出先后，不算
+    captured = '2026-12-31 23:34:48'; t.mock.timers.tick(3000); await flush()
+    assert.equal(page.data.waiting, '')
+    assert.equal(page.data.meituanMeta.lastRoundAt, '2026-12-31 23:34:48')
+    if (!backendAnswered) { release(); await flush(); assert.equal(page.data.meituanMeta.lastRoundAt, '2026-12-31 23:34:48') }
+  }
 })
 
 test('点待收款的桌就选中并出码、列表收起；更早的先问；已收款的只打开明细', async () => {

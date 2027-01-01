@@ -75,6 +75,12 @@ function buildTableList(recent, older, today, layout) {
 }
 // 码失效后自动换新的次数上限：活不到 RENEW_WINDOW 就又失效的，连续换这么多次就停，等店员手动重新生成
 const MAX_RENEW = 3, RENEW_WINDOW = 60000
+// 几张单里最早的抓取时间；有一张没有时间就返回空
+function capturedAt(rows) {
+  const times = rows.map(o => o.capturedAt || '').sort()
+  return times[0] || ''
+}
+
 Page({
   // 本页只选一桌（data.tables 最多一项），桌号和应付金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是顾客应付金额（美团应收减去优惠，店员可改）；issued 是当前这个码记下的金额，空串表示没有码
@@ -122,21 +128,28 @@ Page({
     this._waitToken = null
     if (this.data.waiting) this.setData({ waiting: '', waitSeconds: 0 })
   },
-  // 后端只等 25 秒。没抓完时每 3 秒查一次：点刷新时正在抓的那一轮，加上自己这一轮，两轮都完成才算刷新好；最多等 90 秒
-  async waitRounds(token, before) {
+  // 后端只等 25 秒。没抓完时每 3 秒查一次：点刷新时正在抓的那一轮，加上自己这一轮，两轮都完成才算刷新好；最多等 90 秒。
+  // 单桌刷新传 fresh：这桌的单是点刷新之后抓的就够了，不等别的桌（用户 2027-01-01）
+  async waitRounds(token, before, fresh) {
     let last = this.data.listSyncedAt, rounds = last !== before ? 1 : 0
     while (rounds < 2) {
       if (Date.now() - this._waitStart > 90000) {
         this.setData({ listWarning: '美团还没抓完，抓完会自动更新' })
         return
       }
-      await new Promise(r => { this._waitSleep = setTimeout(r, 3000) })
+      await this.waitPause()
       if (token !== this._waitToken) return
       this._unpaidAllCache = null
       await this.preloadMeituanUnpaid()
-      if (token !== this._waitToken) return
+      if (token !== this._waitToken || (fresh && fresh())) return
       if (this.data.listSyncedAt !== last) { last = this.data.listSyncedAt; rounds++ }
     }
+  },
+  waitPause() { return new Promise(r => { this._waitSleep = setTimeout(r, 3000) }) },
+  // 这桌的单是什么时候从美团抓的（几张单取最早的）；没有单，或后端还没给时间，返回空
+  tableCapturedAt(tableNo) {
+    const norm = normalizeTableNo(tableNo)
+    return capturedAt((this._captures || []).filter(o => normalizeTableNo(o.tableNo) === norm && (!o.older || o.orderNo === this._pickedOlder)))
   },
   // 刷新前先记下美团数据当时更新到哪一轮，后面才知道又抓完了几轮
   async syncedNow() {
@@ -474,6 +487,9 @@ Page({
         this.setData({ ...buildTableList((res.orders || []).concat(res.linkedOrders || []), res.olderOrders || [], util.formatDate(new Date()), this.tableLayout()),
           listLoaded: true, listSyncedAt: res.lastRoundAt || '', listWarning: res.message || (res.refreshPending ? '' : res.refreshWarning) || '' })
         this.showTiles()
+        this._serverNow = res.serverNow || ''
+        const capture = older => o => ({ tableNo: o.tableNo, orderNo: o.orderNo, capturedAt: o.capturedAt, older })
+        this._captures = [...(res.orders || []).concat(res.linkedOrders || []).map(capture(false)), ...(res.olderOrders || []).map(capture(true))]
         const orders = ((res && res.orders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
         const linkedOrders = ((res && res.linkedOrders) || []).map(restaurantOrder.formatMeituanOrder).filter(Boolean)
         const meta = {
@@ -502,14 +518,15 @@ Page({
       const cachedLinked = this._unpaidAllCache.linkedOrders.filter(o => normalizeTableNo(o.tableNo) === norm)
       if (cachedOrders.length > 0) {
         usedCache = true
+        const meta = this._unpaidAllCache.meta
         this.setData({
           meituanOrders: cachedOrders,
           meituanLinkedOrders: cachedLinked,
-          meituanMeta: this._unpaidAllCache.meta,
+          meituanMeta: { ...meta, lastRoundAt: this.tableCapturedAt(tableNo) || meta.lastRoundAt },
           meituanLoading: false,
           meituanRefreshing: false
         })
-        await this.applyAutoBill(cachedOrders, cachedLinked, null, tableNo, false, this._unpaidAllCache.meta)
+        await this.applyAutoBill(cachedOrders, cachedLinked, null, tableNo, false, meta)
       }
     }
     if (!usedCache) {
@@ -535,11 +552,12 @@ Page({
       if (!picked) this._pickedOlder = ''
       const orders = picked ? [{ ...picked, miniDiscounts: [] }, ...recentOrders] : recentOrders
       const recentLinkedOrder = res && res.recentLinkedOrder ? restaurantOrder.formatMeituanOrder(res.recentLinkedOrder) : null
+      const own = ((res && res.orders) || []).concat((res && res.linkedOrders) || [], picked ? res.olderOrders.filter(o => o.orderNo === picked.orderNo) : [])
       const meituanMeta = {
         collectorOnline: !res || res.collectorOnline !== false,
         waitingLogin: !!(res && res.waitingLogin),
         roundRunning: !!(res && res.roundRunning),
-        lastRoundAt: (res && res.lastRoundAt) || '',
+        lastRoundAt: capturedAt(own) || (res && res.lastRoundAt) || '',
         message: (res && res.message) || '',
         refreshWarning: (res && res.refreshWarning) || ''
       }
@@ -677,9 +695,24 @@ Page({
     try {
       const before = await this.syncedNow()
       if (token !== this._waitToken) return
-      await this.loadMeituanUnpaid(table.tableNo, true, true)
-      if (token !== this._waitToken || !this._refreshPending) return
-      await this.waitRounds(token, before)
+      const since = this._serverNow
+      const fresh = () => !!since && this.tableCapturedAt(table.tableNo) > since
+      let asked = false
+      const ask = this.loadMeituanUnpaid(table.tableNo, true, true).then(() => { asked = true })
+      // 后端要等整轮抓完才回，这桌可能早就抓到了：边等边查
+      while (since && !asked && !fresh()) {
+        await Promise.race([ask, this.waitPause()])
+        if (token !== this._waitToken) return
+        if (asked) break
+        this._unpaidAllCache = null
+        await this.preloadMeituanUnpaid()
+        if (token !== this._waitToken) return
+      }
+      if (!fresh()) {
+        await ask
+        if (token !== this._waitToken || !this._refreshPending) return
+        await this.waitRounds(token, before, fresh)
+      }
       if (token !== this._waitToken) return
       this.stopWait()
       await this.loadMeituanUnpaid(table.tableNo, false, true)

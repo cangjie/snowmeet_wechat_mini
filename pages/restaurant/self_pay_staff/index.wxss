@@ -10,12 +10,12 @@ page{background:#f4f7f9;color:#192b35}.page{padding:28rpx}.card{background:#fff;
 .meituan-meta-bar{font-size:22rpx;color:#647781;margin-bottom:12rpx}
 .meituan-warn{color:#c63333}
 .table-list-title{flex:1}
-.board{background:#2a333b;border-radius:22rpx;padding:16rpx;margin-bottom:24rpx}
-.board-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10rpx}
-.tile{box-sizing:border-box;height:124rpx;min-width:0;padding:12rpx 12rpx 10rpx;border-radius:8rpx;background:#fff;color:#33424c;display:flex;flex-direction:column;border:4rpx solid transparent}
-.tile-name{font-size:27rpx;line-height:34rpx;font-weight:600;white-space:nowrap;overflow:hidden}
-.tile-amount{flex:1;font-size:25rpx;line-height:34rpx;font-weight:600}
-.tile-tag{font-size:20rpx;line-height:26rpx;white-space:nowrap;overflow:hidden}
+.board{background:#2a333b;border-radius:22rpx;padding:16rpx 10rpx;margin-bottom:24rpx}
+.board-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4rpx}
+.tile{box-sizing:border-box;height:90rpx;min-width:0;padding:4rpx 2rpx 3rpx;border-radius:8rpx;background:#fff;color:#33424c;display:flex;flex-direction:column;border:2rpx solid transparent}
+.tile-name{font-size:23rpx;line-height:30rpx;font-weight:600;white-space:nowrap;overflow:hidden}
+.tile-amount{flex:1;font-size:20rpx;line-height:26rpx;font-weight:600;white-space:nowrap}
+.tile-tag{font-size:19rpx;line-height:22rpx;white-space:nowrap;overflow:hidden}
 .tile--unpaid{background:#dd5a3c;color:#fff}
 .tile--paid{background:#fcc42e;color:#3d2f00}
 .tile--picked{border-color:#38b6ff}
