@@ -1,4 +1,5 @@
-// 登录自动续期：后端登录 2 小时过期，过期后店员的接口会回「没有权限」「用户未登录」这类话。
+// 登录自动续期：后端登录 2 小时过期，过期后店员的接口会回「没有权限」「用户未登录」这类话，
+// 美团相关的接口（桌台、未收款、盘点）则直接回状态码 401。
 // 这里包住 wx.request：遇到这种回答先自动重新登录，再用新的登录重发一次，页面和店员都无感（用户 2026-12-31）。
 // 只处理店员的手机；这类回答都是在做事之前返回的，重发不会重复下单、重复收款。
 const REFUSED = ['没有权限', '无权限', '当前店员无权限', '用户未登录', '不能识别用户身份', '请先登录', '会话失效',
@@ -8,6 +9,7 @@ const KEY = /([?&]sessionKey=)([^&]*)/
 const FRESH_MS = 60 * 1000
 
 function isRefused(res) {
+  if (res && res.statusCode === 401) return true
   const d = res && res.data
   return !!d && typeof d === 'object' && !!d.code && REFUSED.indexOf(String(d.message || '').trim()) >= 0
 }
@@ -48,7 +50,10 @@ function wrap(rawRequest, getApp) {
       if (isRefused(res)) {
         const post = String(options.method || 'GET').toUpperCase() !== 'GET'
         const message = !post ? '' : loggedIn ? '此操作仅管理员可用' : '自动登录没有成功，请重试'
-        res = Object.assign({}, res, { data: Object.assign({}, res.data, { message }) })
+        // 401 也换成普通的失败回答，不然页面会弹出「401」
+        res = Object.assign({}, res, res.statusCode === 401
+          ? { statusCode: 200, data: { code: 1, message, data: null } }
+          : { data: Object.assign({}, res.data, { message }) })
       }
       if (options.success) options.success(res)
       if (options.complete) options.complete(res)

@@ -7,7 +7,7 @@ const good = { statusCode: 200, data: { code: 0, message: '', data: 'ok' } }
 const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
 
 // valid：后端现在认哪个登录；loginOk：重新登录能不能成功；level：拒绝时的说法
-function setup({ staff = { id: 1 }, key = 'old%3D', loginOk = true, never = false } = {}) {
+function setup({ staff = { id: 1 }, key = 'old%3D', loginOk = true, never = false, refusal = refused() } = {}) {
   const log = { urls: [], logins: 0 }
   const app = { globalData: { sessionKey: key, staff, member: { id: 7 } }, loginPromiseNew: Promise.resolve({}),
     retryLogin() {
@@ -20,7 +20,7 @@ function setup({ staff = { id: 1 }, key = 'old%3D', loginOk = true, never = fals
     } }
   const request = wrap(o => {
     log.urls.push(o.url)
-    const res = !never && /sessionKey=new%(25)?3D/.test(o.url) ? good : refused()
+    const res = !never && /sessionKey=new%(25)?3D/.test(o.url) ? good : refusal
     queueMicrotask(() => { o.success(res); if (o.complete) o.complete(res) })
     return { abort() {} }
   }, () => app)
@@ -96,4 +96,33 @@ test('顾客的手机、别的错误、没有登录参数的请求都照旧', as
   let failed = 0, done = 0
   wrap(o => { o.fail({}); o.complete({}) }, () => app)({ url: 'https://x?sessionKey=a', fail: () => failed++, complete: () => done++ })
   assert.deepEqual([failed, done], [1, 1])
+})
+
+// 美团相关接口登录过期时回的样子：状态码 401，内容里没有 code
+const http401 = { statusCode: 401, data: { type: 'https://tools.ietf.org/html/rfc9110', title: 'Unauthorized', status: 401 } }
+
+test('状态码 401 也自动重新登录并重发，提交的内容原样带上', async () => {
+  const { log, send } = setup({ refusal: http401 })
+  const all = [send('https://x/api/Tables?sessionKey=old%253D'), send('https://x/api/Draft?sessionKey=old%253D', { method: 'POST', data: { a: 1 } })]
+  await tick()
+  assert.equal(log.logins, 1)
+  assert.ok(all.every(g => g.success.length === 1 && g.success[0].code === 0 && g.complete === 1))
+  assert.equal(log.urls[2], 'https://x/api/Tables?sessionKey=new%253D')
+})
+
+test('重新登录后还是 401：不把 401 交给页面，也不反复登录', async () => {
+  const { log, send } = setup({ refusal: http401, never: true })
+  const codes = []
+  send('https://x/api/A?sessionKey=old%3D', { success: r => codes.push([r.statusCode, r.data.code, r.data.message]) }); await tick()
+  send('https://x/api/A?sessionKey=new%3D', { method: 'POST', success: r => codes.push([r.statusCode, r.data.code, r.data.message]) }); await tick()
+  assert.deepEqual(codes, [[200, 1, ''], [200, 1, '此操作仅管理员可用']])
+  assert.equal(log.logins, 1)
+})
+
+test('顾客的手机收到 401 照旧', async () => {
+  const { log, send } = setup({ staff: null, refusal: http401 })
+  const codes = []
+  send('https://x/api/A?sessionKey=old%3D', { success: r => codes.push(r.statusCode) }); await tick()
+  assert.deepEqual(codes, [401])
+  assert.equal(log.logins, 0)
 })
