@@ -1,4 +1,4 @@
-// 到期日的几个全屏层：临期商品 → 一个商品的到期日明细 → 登记。页面用 selectComponent 调 openDish、openEdit、openList。
+// 入库登记和到期日的几个全屏层：临期商品 → 一个商品的到期日明细 → 入库登记。页面用 selectComponent 调 openDish、openEdit、openList。
 // 后端开关没开时页面不渲染这个组件
 const api = require('../api.js')
 const helper = require('./helper.js')
@@ -27,14 +27,19 @@ Component({
     unknownText2: '',
     inbounds: [],
     packSizes: [], // 商品设置里每件多少瓶，可以有几种
+    category: '',
+    suppliers: [], // 这个分类可选的供应商，最近用过的在前
+    lastSupplier: '', // 这个商品上次登记的
     // 登记
+    supplier: '',
+    supplierNew: false, // 正在填一个名单里没有的
     editKey: '',
     editTitle: '',
     editTotal: 0,
     editTotalText: '',
     editFilled: 0,
     editCanIgnore: false,
-    editExact: false, // 合计必须等于入库数；补登现有库存只是不能超过
+    editExact: false, // 是一次入库：能选供应商，到期日可以不填，合计对不上要确认；补登现有库存则必须有到期日、不能超过
     editDiff: 0,
     rows: [] // 每行：units 每件多少瓶、custom 是自己填的（不是点选的）、touched 改过件数或散瓶
   },
@@ -132,7 +137,10 @@ Component({
           unknownQty: d.stock === null ? 0 : d.unknown_qty,
           unknownText2: formatQty(d.unknown_qty),
           inbounds: d.inbounds.map(x => helper.inboundView(x, day)),
-          packSizes: d.pack_sizes || []
+          packSizes: d.pack_sizes || [],
+          category: d.category_name || '',
+          suppliers: d.suppliers || [],
+          lastSupplier: d.last_supplier || ''
         })
       } catch (_) {
         if (seq === this._seq) this.setData({ failed: true })
@@ -188,9 +196,45 @@ Component({
         editTotal: x.kind === 'fix' && x.source_key ? 0 : x.qty,
         editTotalText: `${x.kind === 'fix' ? '到期日未知' : '入库'} ${formatQty(x.qty)}`,
         editExact: x.kind !== 'fix',
+        // 没登记过的默认选这个商品上次的供应商
+        supplier: x.batches.length ? x.supplier || '' : this.data.lastSupplier,
+        supplierNew: false,
         editCanIgnore: x.kind === 'op' && !x.batches.length && !x.ignored
       })
       this._setRows(rows.length ? rows : [this._rowFor(x.qty)])
+    },
+
+    // ---- 供应商 ----
+    // 再点一下取消
+    onPickSupplier(e) {
+      const { name } = e.currentTarget.dataset
+      this.setData({ supplier: !this.data.supplierNew && name === this.data.supplier ? '' : name, supplierNew: false })
+    },
+
+    onNewSupplier() {
+      if (!this.data.supplierNew) this.setData({ supplier: '', supplierNew: true })
+    },
+
+    onSupplierInput(e) {
+      this.setData({ supplier: e.detail.value })
+    },
+
+    onRemoveSupplier(e) {
+      const { name } = e.currentTarget.dataset
+      wx.showModal({
+        title: '去掉供应商',
+        content: `${this.data.category}以后不再列出「${name}」，以前登记的不变`,
+        confirmText: '去掉',
+        success: async res => {
+          if (!res.confirm) return
+          try {
+            await api.removeSupplier(this.data.category, name)
+            this.setData(Object.assign({ suppliers: this.data.suppliers.filter(x => x !== name) }, this.data.supplier === name && { supplier: '' }))
+          } catch (_) {
+            // 失败原因 performWebRequest 已经提示
+          }
+        }
+      })
     },
 
     _newRow(from) {
@@ -261,18 +305,25 @@ Component({
     },
 
     async onSaveEdit() {
-      const { rows, editKey } = this.data
+      const { rows, editKey, editExact, editTotal, editFilled } = this.data
       // 原来登记过的，把行都删掉再保存就是清掉登记
       const clearing = !rows.length && !!editKey
-      const problem = clearing ? '' : helper.editProblem(rows, { qty: this.data.editTotal, exact: this.data.editExact })
+      const problem = clearing ? '' : helper.editProblem(rows, { qty: editTotal, exact: editExact })
       if (problem) return toast(problem)
-      await this._saveBatches({ source_key: editKey, items: helper.saveItems(rows) }, clearing ? '已清掉登记' : '已保存')
+      const body = Object.assign({ source_key: editKey, items: helper.saveItems(rows) }, editExact && { supplier: this.data.supplier.trim() })
+      const mismatch = !clearing && editExact ? helper.mismatchText(editFilled, editTotal) : ''
+      if (mismatch) {
+        const res = await new Promise(resolve => wx.showModal({ title: '数量对不上', content: mismatch, confirmText: '确认保存', cancelText: '回去改', success: resolve, fail: () => resolve({}) }))
+        if (!res.confirm) return
+        body.allow_mismatch = true
+      }
+      await this._saveBatches(body, clearing ? '已清掉登记' : '已保存')
     },
 
     onIgnore() {
       wx.showModal({
         title: '不是进货',
-        content: '这次只是改总数、没有进货的话，不用设到期日，以后也不再提醒',
+        content: '这次只是改总数、没有进货的话，不用登记，以后也不再提醒',
         confirmText: '不是进货',
         success: res => { if (res.confirm) this._saveBatches({ source_key: this.data.editKey, ignored: true, items: [] }, '不再提醒') }
       })

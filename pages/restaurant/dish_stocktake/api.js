@@ -55,6 +55,9 @@ module.exports = {
   saveBatches(payload) {
     return util.performWebRequest(buildUrl('SaveDishBatches'), payload)
   },
+  removeSupplier(categoryName, name) {
+    return util.performWebRequest(buildUrl('RemoveDishSupplier'), { category_name: categoryName, name })
+  },
   saveShortNames(payload) {
     return util.performWebRequest(buildUrl('SaveDishShortNames'), payload)
   }

@@ -108,7 +108,8 @@ test('盘点表：显示最近到期日和提醒，登记后只换到期日，�
 test('登记：几种每件数量混着入库，自动带出的数量重新拆，自己填过的不动', async () => {
   const saves = []
   const toasts = []
-  global.wx = { showToast: o => toasts.push(o.title) }
+  const modals = []
+  global.wx = { showToast: o => toasts.push(o.title), showModal: o => { modals.push(o.content); o.success({ confirm: false }) } }
   const detail = { stock: 61, lots: [], unknown_qty: 61, pack_sizes: [12, 24], inbounds: [{ source_key: 'op:1', kind: 'op', time: '2026-12-28 16:38:46', qty: 61, unknown_left: 61, ignored: false, batches: [] }] }
   const c = withApi({ getDishExpiry: async () => detail, saveBatches: async p => saves.push(p) }, () => loadComponent(DIR + 'expiry/index.js', {}))
   const open = () => c.openEdit({ dish_code: 'a', dish_tag: 't', dish_name: '可口可乐' }, 'op:1')
@@ -123,7 +124,8 @@ test('登记：几种每件数量混着入库，自动带出的数量重新拆�
   c.onRowInput(change({ index: 0, field: 'loose' }, ''))
   c.onRowDate(change({ index: 0, field: 'expire' }, '2027-06-01'))
   await c.onSaveEdit()
-  assert.equal(toasts.pop(), '还差 13，合计要等于入库数 61')
+  assert.match(modals.pop(), /入库是 61 瓶，你填了 48 瓶，少 13 瓶/)
+  assert.deepEqual([saves.length, c.data.view], [0, 'edit']) // 没确认就不存
   c.onAddRow()
   c.onPickUnits(tap({ index: 1, units: 12 }))
   assert.deepEqual([row(1), c.data.editDiff], [['12', false, '1', '1', 13], 0])
@@ -153,7 +155,8 @@ test('登记：一种都没设时直接填，生产日期加保质期、数量�
   const saves = []
   const toasts = []
   let fail = false
-  global.wx = { showToast: o => toasts.push(o.title), showModal: o => o.success({ confirm: true }) }
+  let agree = false
+  global.wx = { showToast: o => toasts.push(o.title), showModal: o => { toasts.push(o.content); o.success({ confirm: agree }) } }
   const inbound = more => Object.assign({ source_key: 'op:1', kind: 'op', time: '2026-12-28 16:38:46', operator_name: '收银员', qty: 108, unknown_left: 108, ignored: false, batches: [] }, more)
   let detail = { stock: 128, lots: [], unknown_qty: 128, inbounds: [inbound()], pack_sizes: [] }
   const ats = []
@@ -172,8 +175,6 @@ test('登记：一种都没设时直接填，生产日期加保质期、数量�
 
   c.onRowInput(change({ index: 0, field: 'packs' }, '3'))
   c.onRowInput(change({ index: 0, field: 'loose' }, '12'))
-  await c.onSaveEdit()
-  assert.equal(toasts.pop(), '请选到期日')
   c.onRowDate(change({ index: 0, field: 'expire' }, '2027-05-20'))
   c.onAddRow()
   assert.deepEqual([c.data.rows[1].packs, c.data.rows[1].loose, c.data.editDiff], ['5', '', 0]) // 新的一行默认是剩下的 60
@@ -187,10 +188,10 @@ test('登记：一种都没设时直接填，生产日期加保质期、数量�
   c.onRowInput(change({ index: 1, field: 'packs' }, '4'))
   c.onRowInput(change({ index: 1, field: 'loose' }, '11'))
   await c.onSaveEdit()
-  assert.equal(toasts.pop(), '还差 1，合计要等于入库数 108')
+  assert.match(toasts.pop(), /少 1 瓶/)
   c.onRowInput(change({ index: 1, field: 'loose' }, '14'))
   await c.onSaveEdit()
-  assert.equal(toasts.pop(), '多填了 2，不能超过 108')
+  assert.match(toasts.pop(), /多 2 瓶/)
   assert.equal(saves.length, 0)
   c.onRowInput(change({ index: 1, field: 'loose' }, '12'))
   fail = true
@@ -198,7 +199,7 @@ test('登记：一种都没设时直接填，生产日期加保质期、数量�
   assert.deepEqual([c.data.view, c.data.saving, c.data.rows.length], ['edit', false, 2])
   fail = false
   await c.onSaveEdit()
-  assert.deepEqual(saves.pop(), { dish_code: 'a', dish_tag: 't', source_key: 'op:1', items: [
+  assert.deepEqual(saves.pop(), { dish_code: 'a', dish_tag: 't', source_key: 'op:1', supplier: '', items: [
     { pack_count: 3, units_per_pack: 12, loose_qty: 12, expire_date: '2027-05-20' },
     { pack_count: 4, units_per_pack: 12, loose_qty: 12, production_date: '2026-12-10', shelf_months: 6 }] })
   assert.deepEqual([c.data.view, c.events.map(e => e.name)], ['', ['changed']])
@@ -224,6 +225,7 @@ test('登记：一种都没设时直接填，生产日期加保质期、数量�
   detail = Object.assign({}, detail, { inbounds: [inbound()] })
   await c.loadDish()
   c.onEditInbound(tap({ index: 0 }))
+  agree = true
   await c.onIgnore()
   await new Promise(r => setTimeout(r, 5))
   assert.deepEqual(saves.pop(), { dish_code: 'a', dish_tag: 't', source_key: 'op:1', ignored: true, items: [] })
@@ -233,6 +235,74 @@ test('登记：一种都没设时直接填，生产日期加保质期、数量�
   assert.deepEqual([ats.pop(), c.data.isNow], ['2026-12-27 21:30:59', false])
   c.onNow()
   assert.equal(ats.pop(), '')
+})
+
+test('入库登记：选供应商、到期日不填、数量对不上确认后照实存', async () => {
+  const saves = [], removed = [], modals = []
+  let agree = true
+  global.wx = { showToast() {}, showModal: o => { modals.push(o.content); o.success({ confirm: agree }) } }
+  const inbound = { source_key: 'op:1', kind: 'op', time: '2026-12-30 12:15:59', qty: 118, unknown_left: 118, ignored: false, batches: [] }
+  const detail = { stock: 128, lots: [], unknown_qty: 128, pack_sizes: [24], category_name: '饮料', suppliers: ['老李', '老王商贸'], last_supplier: '老王商贸', inbounds: [inbound] }
+  const c = withApi({ getDishExpiry: async () => detail, saveBatches: async p => saves.push(p), removeSupplier: async (cat, n) => removed.push(cat + n) }, () => loadComponent(DIR + 'expiry/index.js', {}))
+  const open = () => c.openEdit({ dish_code: 'a', dish_tag: 't', dish_name: '可口可乐' }, 'op:1')
+  await open()
+  assert.equal(c.data.supplier, '老王商贸') // 默认上次的
+  c.onRowInput(change({ index: 0, field: 'packs' }, '5'))
+  c.onRowInput(change({ index: 0, field: 'loose' }, ''))
+  await c.onSaveEdit()
+  assert.match(modals.pop(), /入库是 118 瓶，你填了 120 瓶，多 2 瓶/)
+  assert.deepEqual(saves.pop(), { dish_code: 'a', dish_tag: 't', source_key: 'op:1', supplier: '老王商贸', allow_mismatch: true, items: [{ pack_count: 5, units_per_pack: 24, loose_qty: 0 }] })
+
+  await open()
+  c.onPickSupplier(tap({ name: '老王商贸' })) // 再点取消
+  assert.equal(c.data.supplier, '')
+  c.onPickSupplier(tap({ name: '老李' }))
+  c.onNewSupplier()
+  c.onSupplierInput(change({}, ' 新来的 '))
+  await c.onSaveEdit() // 数量没动过，正好，不用确认
+  assert.deepEqual([saves.pop().supplier, modals.length], ['新来的', 0])
+
+  await open()
+  agree = false
+  c.onRemoveSupplier(tap({ name: '老李' }))
+  assert.deepEqual(removed, [])
+  agree = true
+  c.onRemoveSupplier(tap({ name: '老王商贸' }))
+  await new Promise(r => setTimeout(r, 5))
+  assert.deepEqual([removed, c.data.suppliers, c.data.supplier], [['饮料老王商贸'], ['老李'], ''])
+  c.onBack()
+
+  // 登记过的显示件数和供应商，没到期日的不显示日期；没选过供应商的改的时候不自动带
+  inbound.batches = [{ pack_count: 4, units_per_pack: 24, loose_qty: 22, qty: 118, expire_date: '' }]
+  await c.openDish({ dish_code: 'a', dish_tag: 't', dish_name: '可口可乐' })
+  assert.deepEqual([c.data.inbounds[0].lines[0].label, c.data.inbounds[0].lines[0].level], ['4件×24 散 22', ''])
+  c.onEditInbound(tap({ index: 0 }))
+  assert.equal(c.data.supplier, '')
+  // 补登现有库存还是必须有到期日，不带供应商
+  c.onBack()
+  c.onFix()
+  const before = saves.length
+  await c.onSaveEdit()
+  assert.equal(saves.length, before)
+})
+
+test('盘点表点入库数：一次直接登记，几次打开明细，没有入库不动；颜色分登记没登记', async () => {
+  global.getApp = () => ({ globalData: {} })
+  global.wx = { showToast() {} }
+  const a = { source_key: 'op:1', registered: false }, b = { source_key: 'op:2', registered: true }
+  const items = [dish('a', { lots: [], unknown_qty: 1 }, { inbounds: [a] }), dish('b', { lots: [], unknown_qty: 1 }, { inbounds: [b, a] }), dish('c', null, { inbounds: [] }), dish('d', null, { inbounds: [b] })]
+  const page = withApi({ getSnapshot: async () => ({ expiry_on: true, as_of_time: '2026-12-29 12:00:00', places: [{ id: 1, name: '餐柜' }], items }), getDishExpiry: async () => ({ inbounds: [] }), getDishHistory: async () => ({ events: [] }) }, () => loadPage(DIR + 'index.js', {}))
+  const opened = []
+  page.selectComponent = () => ({ openEdit: (d, key) => opened.push([d.dish_code, key]) })
+  await page.loadSnapshot(false)
+  assert.deepEqual(page.data.allItems.map(r => r.inMark), ['todo', 'todo', '', 'done'])
+  for (const k of ['a', 'c', 'd']) page.onTapInbound(tap({ key: k + '__t' }))
+  assert.deepEqual([opened, page.data.dishHistoryVisible], [[['a', 'op:1'], ['d', 'op:2']], false])
+  await page.onTapInbound(tap({ key: 'b__t' }))
+  assert.deepEqual([opened.length, page.data.dishHistoryKey], [2, 'b__t'])
+  a.registered = true
+  await page.onExpiryChanged()
+  assert.deepEqual(page.data.allItems.map(r => r.inMark), ['done', 'done', '', 'done'])
 })
 
 test('临期商品：全部商品按到期日排，点进去再返回还在列表；加载失败能重试', async () => {

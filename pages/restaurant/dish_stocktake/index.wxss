@@ -212,6 +212,8 @@
 .diff-actual { color: #222; font-weight: 700; }
 
 /* 到期日：后端开关打开才有 */
+.in-todo { border-radius: 6rpx; background: #fff7e6; color: #b45309; font-weight: 700; text-decoration: underline; }
+.in-done { color: #0052d9; text-decoration: underline; }
 .exp-entry { margin-top: 10rpx; padding: 10rpx 0; font-size: 25rpx; color: #0052d9; }
 .exp-entry .exp-soon, .exp-entry .exp-over { margin-left: 16rpx; font-size: 23rpx; }
 .exp-soon { color: #b45309; }

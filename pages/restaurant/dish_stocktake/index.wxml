@@ -71,7 +71,7 @@
     <view wx:for="{{visibleItems}}" wx:key="key" id="row{{index}}" class="tr {{item.confirmed ? 'tr--confirmed' : ''}}" style="{{places.length > 3 ? 'width:' + (488 + 66 * places.length) + 'rpx' : ''}}">
       <view class="td td-name td-link" data-key="{{item.key}}" bindtap="onOpenDishHistory"><view><view wx:if="{{item.stock_in_qty < 0}}" class="warn-icon"></view>{{item.showName}}<view wx:if="{{item.specShort}}" class="name-spec">{{item.specShort}}</view><view wx:if="{{item.countText}}" class="name-spec">{{item.countText}}</view><view wx:if="{{item.expText}}" class="name-spec {{item.expLevel ? 'exp-' + item.expLevel : ''}}">{{item.expText}}</view></view></view>
       <text class="td td-num td-num--row">{{item.openingText}}</text>
-      <text class="td td-num td-num--row">{{item.inText}}</text>
+      <view class="td td-num td-num--row" data-key="{{item.key}}" bindtap="onTapInbound"><text class="{{item.inMark ? 'in-' + item.inMark : ''}}">{{item.inText}}</text></view>
       <text class="td td-num td-num--row">{{item.saleText}}</text>
       <text class="td td-num td-num--row {{item.diffNum > 0 ? 'text-plus' : item.diffNum < 0 ? 'text-warn' : ''}}">{{item.diffText}}</text>
       <view wx:for="{{item.cells}}" wx:for-item="slot" wx:for-index="placeIndex" wx:key="id" class="td td-place td-place--row place-bg{{placeIndex % 4}}">
@@ -123,7 +123,7 @@
           <view class="dish-hist-title">
             <text class="modal-title">{{dishHistoryTitle}}</text>
             <view class="dish-short-btn" bindtap="onOpenSettings">商品设置</view>
-            <view wx:if="{{expiryOn}}" class="dish-short-btn" bindtap="onOpenDishExpiry">到期日</view>
+            <view wx:if="{{expiryOn}}" class="dish-short-btn" bindtap="onOpenDishExpiry">入库登记</view>
           </view>
           <text class="dish-hist-sub">{{dishHistorySub}}</text>
         </view>
@@ -148,9 +148,10 @@
               </view>
               <view wx:if="{{item.subText}}" class="ev-sub">{{item.subText}}</view>
               <block wx:if="{{expiryOn && opExpiry[item.setTime]}}">
-                <view wx:for="{{opExpiry[item.setTime].lines}}" wx:for-item="line" wx:key="key" class="ev-sub {{line.level ? 'exp-' + line.level : ''}}">{{line.dateText}} 到期 {{line.qtyText}}</view>
+                <view wx:for="{{opExpiry[item.setTime].lines}}" wx:for-item="line" wx:key="key" class="ev-sub {{line.level ? 'exp-' + line.level : ''}}">{{line.label}}</view>
+                <view wx:if="{{opExpiry[item.setTime].supplier}}" class="ev-sub">供应商：{{opExpiry[item.setTime].supplier}}</view>
                 <view wx:if="{{opExpiry[item.setTime].ignored}}" class="ev-sub">不是进货</view>
-                <view class="exp-prompt" data-time="{{item.setTime}}" bindtap="onOpenOpExpiry">{{opExpiry[item.setTime].lines.length ? '修改到期日' : '设到期日'}}</view>
+                <view class="exp-prompt" data-time="{{item.setTime}}" bindtap="onOpenOpExpiry">{{opExpiry[item.setTime].lines.length ? '修改登记' : '入库登记'}}</view>
               </block>
               <view wx:if="{{item.orders.length}}" class="ev-toggle" data-index="{{dayIndex}}" bindtap="onToggleDayOrders">{{item.open ? '收起订单' : '订单 ' + item.orders.length + ' 单'}} {{item.open ? '▴' : '▾'}}</view>
             </view>

@@ -57,11 +57,12 @@
       <view wx:for="{{inbounds}}" wx:key="source_key" class="exp-in">
         <view class="exp-in-head">
           <view class="exp-main"><text class="exp-in-title">{{item.timeText}} {{item.title}}</text><text wx:if="{{item.operator_name}}" class="exp-left"> {{item.operator_name}}</text></view>
-          <view wx:if="{{isNow}}" class="dish-short-btn" data-index="{{index}}" bindtap="onEditInbound">{{item.lines.length ? '修改' : '设到期日'}}</view>
+          <view wx:if="{{isNow}}" class="dish-short-btn" data-index="{{index}}" bindtap="onEditInbound">{{item.lines.length ? '修改' : '登记'}}</view>
         </view>
         <view wx:for="{{item.lines}}" wx:for-item="line" wx:key="key" class="exp-line">
-          <text class="exp-main">{{line.dateText}} 到期{{line.text ? ' · ' + line.text : ''}}</text><text class="exp-qty">{{line.qtyText}}</text>
+          <text class="exp-main">{{line.label}}</text><text class="exp-qty">{{line.qtyText}}</text>
         </view>
+        <view wx:if="{{item.supplier}}" class="exp-left">供应商：{{item.supplier}}</view>
         <view wx:if="{{item.ignored}}" class="exp-left">不是进货{{item.staff_name ? '（' + item.staff_name + '）' : ''}}</view>
         <view wx:elif="{{item.restText}}" class="exp-left">{{item.restText}}</view>
       </view>
@@ -70,14 +71,23 @@
   <view class="sort-footer"><view class="sort-btn sort-btn--cancel" bindtap="onBack">返回</view></view>
 </view>
 
-<!-- 登记到期日 -->
+<!-- 入库登记；也用来给现有库存补登到期日 -->
 <view wx:if="{{view === 'edit'}}" class="sort-overlay" catchtouchmove="noop">
   <view class="sort-header">
-    <view class="exp-head"><text class="sort-title exp-head-name">设到期日 · {{name}}</text></view>
-    <text class="sort-sub">{{editTitle}}。每种每件数量、每个到期日各填一行，按瓶算，不改库存</text>
+    <view class="exp-head"><text class="sort-title exp-head-name">{{editExact ? '入库登记' : '补登到期日'}} · {{name}}</text></view>
+    <text class="sort-sub">{{editTitle}}。{{editExact ? '每件数量或到期日不同的各填一行' : '每个到期日各填一行'}}，按瓶算，不改库存</text>
     <view class="exp-fill {{editTotal && editFilled === editTotal ? 'exp-fill--ok' : ''}}">已填 {{editFilled}} 瓶{{editTotal ? ' / ' + editTotalText + (editFilled === editTotal ? '，正好' : '') : ''}}</view>
   </view>
   <scroll-view scroll-y class="sort-list">
+    <view wx:if="{{editExact}}" class="exp-in">
+      <view class="exp-form exp-form--wrap">
+        <text class="exp-label">供应商</text>
+        <view wx:for="{{suppliers}}" wx:key="*this" class="exp-chip {{!supplierNew && supplier === item ? 'exp-chip--on' : ''}}" data-name="{{item}}" bindtap="onPickSupplier" bindlongpress="onRemoveSupplier">{{item}}</view>
+        <view class="exp-chip {{supplierNew ? 'exp-chip--on' : ''}}" bindtap="onNewSupplier">+ 新增</view>
+      </view>
+      <input wx:if="{{supplierNew}}" class="exp-input exp-input--wide" maxlength="30" cursor-spacing="100" focus="{{true}}" placeholder="填供应商名字，保存后下次可以直接选" value="{{supplier}}" bindinput="onSupplierInput" />
+      <view class="exp-left">{{category ? '只列' + category + '的供应商，' : ''}}可以不选{{suppliers.length ? '；长按名字可以从名单里去掉' : ''}}</view>
+    </view>
     <view wx:for="{{rows}}" wx:key="key" class="exp-in">
       <view class="exp-form exp-form--wrap">
         <text class="exp-label">每件</text>
@@ -99,7 +109,7 @@
       </view>
       <view wx:if="{{!item.byMade}}" class="exp-form">
         <text class="exp-label">到期日</text>
-        <picker mode="date" class="exp-main" value="{{item.expire || today}}" data-index="{{index}}" data-field="expire" bindchange="onRowDate"><view class="exp-pick {{item.expire ? '' : 'exp-pick--empty'}}">{{item.expire || '点这里选'}}</view></picker>
+        <picker mode="date" class="exp-main" value="{{item.expire || today}}" data-index="{{index}}" data-field="expire" bindchange="onRowDate"><view class="exp-pick {{item.expire ? '' : 'exp-pick--empty'}}">{{item.expire || (editExact ? '可不填' : '点这里选')}}</view></picker>
       </view>
       <block wx:else>
         <view class="exp-form">
@@ -115,8 +125,8 @@
       <view class="exp-switch" data-index="{{index}}" bindtap="onToggleMade">{{item.byMade ? '改为直接填到期日' : '包装上只有生产日期？'}}</view>
     </view>
     <view class="place-add" bindtap="onAddRow">+ 加一行</view>
-    <view wx:if="{{editDiff > 0}}" class="exp-tip exp-tip--warn">多填了 {{editDiff}} 瓶，{{editExact ? '各行合计要等于入库数才能保存' : '不能超过到期日未知的数量'}}</view>
-    <view wx:elif="{{editDiff < 0 && editExact}}" class="exp-tip exp-tip--warn">还差 {{-editDiff}} 瓶，各行合计要等于入库数才能保存</view>
+    <view wx:if="{{editDiff > 0}}" class="exp-tip exp-tip--warn">多填了 {{editDiff}} 瓶，{{editExact ? '保存时要再确认一次' : '不能超过到期日未知的数量'}}</view>
+    <view wx:elif="{{editDiff < 0 && editExact}}" class="exp-tip exp-tip--warn">比入库数少 {{-editDiff}} 瓶，保存时要再确认一次</view>
     <view wx:elif="{{editDiff < 0}}" class="exp-tip">没填完也能保存，差的还算到期日未知</view>
   </scroll-view>
   <view class="sort-footer">

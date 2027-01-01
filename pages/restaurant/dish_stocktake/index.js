@@ -38,7 +38,7 @@ Page({
     allItems: [],
     visibleItems: [],
     places: [],
-    expiryOn: false, // 到期日功能，由后端开关决定；没开时到期日相关的都不显示
+    expiryOn: false, // 入库登记和到期日，由后端开关决定；没开时相关的都不显示
     expirySummary: {},
     summary: { totalCount: 0, trackedCount: 0, balanceSumText: '0', enteredCount: 0, diffCount: 0 },
     remark: '',
@@ -62,7 +62,7 @@ Page({
     dishHistoryTitle: '',
     dishHistorySub: '',
     dishHistoryDays: [],
-    opExpiry: {}, // 明细里每次设置总数登记的到期日，按时间找
+    opExpiry: {}, // 明细里每次设置总数登记的内容，按时间找
     sortPlace: 0, // 列表按哪个位置的顺序排；0 只在后端还不支持按位置排、或没有位置时用
     sortPlaceOn: false, // 后端支持各位置单独排序
     sortTarget: 0, // 弹层里正在调整哪一套
@@ -252,6 +252,7 @@ Page({
     theoreticalText: helper.formatQty(it.theoretical_qty),
     openingText: helper.formatQty(it.opening_qty),
     inText: helper.formatQty(it.stock_in_qty),
+    inMark: expiry.inboundMark(it),
     saleText: helper.formatQty(it.sale_qty),
     countText: it.count_time ? String(it.count_time).slice(11, 16) + ' 盘' : ''
   }) },
@@ -732,7 +733,15 @@ Page({
     this.selectComponent('#expiry').openList()
   },
 
-  // 明细里有入库的「设置总数」才有按钮，登记那次入库的到期日
+  // 点盘点表里的入库数：只有一次入库就直接登记，几次的打开明细选
+  onTapInbound(e) {
+    const item = this.data.allItems.find(x => x.key === e.currentTarget.dataset.key)
+    if (!item || !this.data.expiryOn || !(item.inbounds || []).length) return
+    if (item.inbounds.length > 1) return this.onOpenDishHistory(e)
+    this.selectComponent('#expiry').openEdit(item, item.inbounds[0].source_key)
+  },
+
+  // 明细里有入库的「设置总数」才有按钮，登记那次入库
   onOpenOpExpiry(e) {
     const item = this._dishHistoryItem()
     const op = this.data.opExpiry[e.currentTarget.dataset.time]
@@ -754,7 +763,7 @@ Page({
     if (item) this.selectComponent('#expiry').openDish(item)
   },
 
-  // 登记过到期日：只换到期日和每件数量（当场填的会加进商品设置），不重新加载，免得冲掉还没保存的实盘数
+  // 登记过入库：只换登记的标记、到期日和每件数量（当场填的会加进商品设置），不重新加载，免得冲掉还没保存的实盘数
   async onExpiryChanged() {
     if (this.data.dishHistoryVisible) this._loadOpExpiry()
     const seq = this._loadSeq
@@ -771,7 +780,7 @@ Page({
       ;(d.items || []).forEach(it => { rows[this._keyOf(it)] = it })
       const allItems = this.data.allItems.map(row => {
         const it = rows[row.key]
-        return it ? Object.assign({}, row, { expiry: it.expiry, pack_sizes: it.pack_sizes }, expiry.rowFields(it, this._expiryDay)) : row
+        return it ? Object.assign({}, row, { expiry: it.expiry, pack_sizes: it.pack_sizes, inbounds: it.inbounds, inMark: expiry.inboundMark(it) }, expiry.rowFields(it, this._expiryDay)) : row
       })
       this.setData({ allItems, expiryOn: !!d.expiry_on, expirySummary: d.expiry_on ? expiry.soonSummary(allItems, this._expiryDay) : {} })
       this.applyFilter()
