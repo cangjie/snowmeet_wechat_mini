@@ -178,7 +178,6 @@
 .set-unit { flex-shrink: 0; color: #666; }
 .set-names { max-height: 190rpx; margin-bottom: 16rpx; }
 .set-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 12rpx; }
-.set-packs { margin: 0 0 16rpx 132rpx; }
 .set-chip { padding: 8rpx 18rpx; border-radius: 8rpx; background: #f1f5f9; color: #334155; font-size: 25rpx; word-break: break-all; }
 .spec-tip { font-size: 23rpx; color: #888; }
 

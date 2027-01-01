@@ -91,12 +91,13 @@
     <view wx:for="{{rows}}" wx:key="key" class="exp-in">
       <view class="exp-form exp-form--wrap">
         <text class="exp-label">每件</text>
-        <view wx:for="{{packSizes}}" wx:for-item="size" wx:for-index="s" wx:key="*this" class="exp-chip {{!item.custom && item.units == size ? 'exp-chip--on' : ''}}" data-index="{{index}}" data-units="{{size}}" bindtap="onPickUnits">{{size}}</view>
+        <view wx:for="{{packSizes}}" wx:for-item="size" wx:for-index="s" wx:key="*this" class="exp-chip {{!item.custom && item.units == size ? 'exp-chip--on' : ''}}" data-index="{{index}}" data-units="{{size}}" bindtap="onPickUnits" bindlongpress="onRemoveUnits">{{size}}</view>
         <view wx:if="{{packSizes.length}}" class="exp-chip {{item.custom ? 'exp-chip--on' : ''}}" data-index="{{index}}" bindtap="onCustomUnits">其他</view>
         <input wx:if="{{item.custom}}" class="exp-input" type="number" maxlength="4" cursor-spacing="100" placeholder="如 15" value="{{item.units}}" data-index="{{index}}" bindinput="onUnitsInput" />
         <text class="exp-main">瓶</text>
         <view class="sort-mini-btn place-del" data-index="{{index}}" bindtap="onRemoveRow">删除</view>
       </view>
+      <view wx:if="{{index === 0 && packSizes.length}}" class="exp-left">长按数字可以去掉，以后不再列出</view>
       <view class="exp-form">
         <text class="exp-label">数量</text>
         <block wx:if="{{item.units > 0}}">

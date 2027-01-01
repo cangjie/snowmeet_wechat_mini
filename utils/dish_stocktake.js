@@ -33,15 +33,9 @@ const showNameOf = it => it.short_name || it.dish_name || ''
 const specShort = it => [it.product_name, it.bottle_ml ? it.bottle_ml + 'ml' : ''].filter(Boolean).join(' ')
 const specText = it => [specShort(it), (it.pack_sizes || []).length ? `每件 ${it.pack_sizes.join('/')} 瓶` : ''].filter(Boolean).join(' · ')
 
-// 商品设置：弹窗里填的内容和要保存的内容互相转换。packInput 是输入框里还没点「添加」的
-const settingsForm = it => ({ shortName: it.short_name || '', productName: it.product_name || '', ml: String(it.bottle_ml || ''), packs: (it.pack_sizes || []).slice(), packInput: '' })
-function addPack(form) {
-  if (!form.packInput) return { problem: '', form }
-  const n = Number(form.packInput)
-  const problem = !n ? '每件数量不能填 0' : form.packs.includes(n) ? `每件 ${n} 瓶已经有了` : ''
-  return problem ? { problem, form } : { problem, form: Object.assign({}, form, { packs: form.packs.concat(n).sort((a, b) => a - b), packInput: '' }) }
-}
-const settingsOf = form => ({ short_name: form.shortName.trim(), product_name: form.productName.trim(), bottle_ml: Number(form.ml) || null, pack_sizes: form.packs })
+// 商品设置：弹窗里填的内容和要保存的内容互相转换。每件数量在入库登记里填，这里不管
+const settingsForm = it => ({ shortName: it.short_name || '', productName: it.product_name || '', ml: String(it.bottle_ml || '') })
+const settingsOf = form => ({ short_name: form.shortName.trim(), product_name: form.productName.trim(), bottle_ml: Number(form.ml) || null })
 const matchDish = (it, kw) => [it.dish_name, it.short_name, it.product_name, it.dish_code].some(s => String(s || '').toLowerCase().includes(kw))
 
 function filterItems(items, opts = {}) {
@@ -544,4 +538,4 @@ function groupStocktakeDiffs(rows) {
   }))
 }
 
-module.exports = { draftText, groupStocktakeDiffs, showNameOf, specText, specShort, settingsForm, addPack, settingsOf, formatQty, placeCells, countRow, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, orderByPlace, mergeSortRows, sortByNumbers }
+module.exports = { draftText, groupStocktakeDiffs, showNameOf, specText, specShort, settingsForm, settingsOf, formatQty, placeCells, countRow, filterItems, summarizeItems, buildSavePayload, shiftDate, buildDailyHistory, currentBizDate, periodText, naturalNumber, sortRowsOf, orderByPlace, mergeSortRows, sortByNumbers }

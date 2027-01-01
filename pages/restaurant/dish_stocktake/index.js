@@ -93,7 +93,7 @@ Page({
     setVisible: false,
     setSaving: false,
     setName: '',
-    setForm: { packs: [] }, // 商品设置弹窗里填的内容，见 helper.settingsForm
+    setForm: {}, // 商品设置弹窗里填的内容，见 helper.settingsForm
     productNames: [], // 全店用过的商品名
     diffConfirmVisible: false,
     diffRows: [],
@@ -763,7 +763,7 @@ Page({
     if (item) this.selectComponent('#expiry').openDish(item)
   },
 
-  // 登记过入库：只换登记的标记、到期日和每件数量（当场填的会加进商品设置），不重新加载，免得冲掉还没保存的实盘数
+  // 登记过入库：只换登记的标记、到期日和每件数量（当场填的以后可以直接选），不重新加载，免得冲掉还没保存的实盘数
   async onExpiryChanged() {
     if (this.data.dishHistoryVisible) this._loadOpExpiry()
     const seq = this._loadSeq
@@ -875,7 +875,7 @@ Page({
     }
   },
 
-  // 商品设置：明细弹窗里给当前这一个商品设简称、商品名、规格、每件数量，都可以留空
+  // 商品设置：明细弹窗里给当前这一个商品设简称、商品名、规格，都可以留空
   onOpenSettings() {
     const item = this._dishHistoryItem()
     if (item) this.setData({ setVisible: true, setName: item.dish_name, setForm: helper.settingsForm(item) })
@@ -888,29 +888,17 @@ Page({
   onSetInput(e) {
     const { field } = e.currentTarget.dataset
     const value = e.detail.value || ''
-    this.setData({ [`setForm.${field}`]: field === 'ml' || field === 'packInput' ? value.replace(/\D/g, '') : value })
+    this.setData({ [`setForm.${field}`]: field === 'ml' ? value.replace(/\D/g, '') : value })
   },
 
   onPickProductName(e) {
     this.setData({ 'setForm.productName': e.currentTarget.dataset.name })
   },
 
-  // 填了还没点「添加」就保存的，也算上。返回 false 是填得不对
-  onAddPack() {
-    const { problem, form } = helper.addPack(this.data.setForm)
-    if (problem) wx.showToast({ title: problem, icon: 'none' })
-    else this.setData({ setForm: form })
-    return !problem
-  },
-
-  onRemovePack(e) {
-    this.setData({ 'setForm.packs': this.data.setForm.packs.filter((_, i) => i !== Number(e.currentTarget.dataset.index)) })
-  },
-
   async onSaveSettings() {
     if (this.data.setSaving) return
     const item = this._dishHistoryItem()
-    if (!item || !this.onAddPack()) return
+    if (!item) return
     const { setForm } = this.data
     if (setForm.ml && !Number(setForm.ml)) {
       wx.showToast({ title: '规格不能填 0', icon: 'none' })

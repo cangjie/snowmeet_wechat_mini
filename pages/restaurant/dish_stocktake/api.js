@@ -44,7 +44,7 @@ module.exports = {
   savePlaces(payload) {
     return util.performWebRequest(buildUrl('SaveDishPlaces'), payload)
   },
-  // 简称、商品名、规格、每件数量一起存
+  // 简称、商品名、规格一起存，每件数量不传就不动
   saveSettings(payload) {
     return util.performWebRequest(buildUrl('SaveDishSettings'), payload)
   },
@@ -57,6 +57,9 @@ module.exports = {
   },
   removeSupplier(categoryName, name) {
     return util.performWebRequest(buildUrl('RemoveDishSupplier'), { category_name: categoryName, name })
+  },
+  removePackSize(dishCode, dishTag, units) {
+    return util.performWebRequest(buildUrl('RemoveDishPackSize'), { dish_code: dishCode, dish_tag: dishTag || '', units_per_pack: units })
   },
   saveShortNames(payload) {
     return util.performWebRequest(buildUrl('SaveDishShortNames'), payload)

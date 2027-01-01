@@ -286,6 +286,37 @@ test('入库登记：选供应商、到期日不填、数量对不上确认后�
   assert.equal(saves.length, before)
 })
 
+test('入库登记：长按每件数量去掉，先确认；新选的取消选中，原来登记过的数字留着', async () => {
+  const removed = []
+  let agree = false, asked = '', fail = false, changed = 0
+  global.wx = { showToast() {}, showModal: o => { asked = o.content; o.success({ confirm: agree }) } }
+  const inbound = { source_key: 'op:1', kind: 'op', time: '2026-12-30 12:15:59', qty: 48, unknown_left: 48, ignored: false, batches: [] }
+  const detail = { stock: 48, lots: [], unknown_qty: 48, pack_sizes: [8, 24], suppliers: [], inbounds: [inbound] }
+  const c = withApi({ getDishExpiry: async () => detail, removePackSize: async (...a) => { if (fail) throw 1; removed.push(a) } }, () => loadComponent(DIR + 'expiry/index.js', {}))
+  c.triggerEvent = name => { if (name === 'changed') changed++ }
+  const open = () => c.openEdit({ dish_code: 'a', dish_tag: 't', dish_name: '椰子水' }, 'op:1')
+  const row = () => { const r = c.data.rows[0]; return [r.units, r.custom, r.packs, r.loose, r.qty] }
+  const hold = async units => { c.onRemoveUnits(tap({ index: 0, units })); await new Promise(r => setTimeout(r, 5)) }
+  await open()
+  c.onPickUnits(tap({ index: 0, units: 8 }))
+  await hold(8)
+  assert.deepEqual([asked, removed, c.data.packSizes], ['「椰子水」以后不再列出每件 8 瓶，以前登记的不变', [], [8, 24]])
+  agree = fail = true
+  await hold(8)
+  assert.deepEqual([c.data.packSizes, row()[0]], [[8, 24], '8']) // 没去掉成功，不变
+  fail = false
+  await hold(8)
+  assert.deepEqual([removed, c.data.packSizes, row()], [[['a', 't', 8]], [24], ['', false, '', '48', 48]])
+  await hold(24)
+  assert.deepEqual([c.data.packSizes, row()[1]], [[], true]) // 一种都没有了，直接填
+  c.onBack()
+  assert.equal(changed, 1)
+  inbound.batches = [{ pack_count: 2, units_per_pack: 24, loose_qty: 0, qty: 48, expire_date: '' }]
+  await open()
+  await hold(24)
+  assert.deepEqual([c.data.packSizes, row()], [[8], ['24', true, '2', '', 48]])
+})
+
 test('盘点表点入库数：一次直接登记，几次打开明细，没有入库不动；颜色分登记没登记', async () => {
   global.getApp = () => ({ globalData: {} })
   global.wx = { showToast() {} }

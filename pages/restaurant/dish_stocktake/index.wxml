@@ -371,16 +371,7 @@
           <input class="place-input" type="number" maxlength="5" cursor-spacing="100" placeholder="如 300" value="{{setForm.ml}}" data-field="ml" bindinput="onSetInput" />
           <text class="set-unit">毫升/瓶</text>
         </view>
-        <view class="spec-row">
-          <text class="spec-label">每件数量</text>
-          <input class="place-input" type="number" maxlength="4" cursor-spacing="100" placeholder="如 24" value="{{setForm.packInput}}" data-field="packInput" bindinput="onSetInput" />
-          <text>瓶/件</text>
-          <view class="dish-short-btn" bindtap="onAddPack">+ 添加</view>
-        </view>
-        <view wx:if="{{setForm.packs.length}}" class="set-chips set-packs">
-          <view wx:for="{{setForm.packs}}" wx:key="*this" class="set-chip" data-index="{{index}}" bindtap="onRemovePack">{{item}} ✕</view>
-        </view>
-        <view class="spec-tip">每件数量可以加几种，入库时选。罐装、盒装也按“瓶”填；都可以留空</view>
+        <view class="spec-tip">都可以留空。每件多少瓶在入库登记时填</view>
       </view>
       <view class="dialog-actions">
         <view class="sort-btn sort-btn--cancel {{setSaving ? 'disabled' : ''}}" bindtap="onCloseSettings">取消</view>

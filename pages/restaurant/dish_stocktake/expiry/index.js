@@ -26,7 +26,7 @@ Component({
     unknownQty: 0,
     unknownText2: '',
     inbounds: [],
-    packSizes: [], // 商品设置里每件多少瓶，可以有几种
+    packSizes: [], // 以前登记用过的每件多少瓶，可以有几种
     category: '',
     suppliers: [], // 这个分类可选的供应商，最近用过的在前
     lastSupplier: '', // 这个商品上次登记的
@@ -183,6 +183,7 @@ Component({
       if (!x || this.data.loading) return
       const sizes = this.data.packSizes
       this._rowSeq = 0
+      this._oldUnits = x.batches.map(b => String(b.units_per_pack || ''))
       const rows = x.batches.map(b => this._newRow(Object.assign({
         byMade: !!b.production_date, expire: b.expire_date, made: b.production_date || '', months: String(b.shelf_months || ''),
         packs: String(b.pack_count || ''), loose: String(b.loose_qty || ''), touched: true,
@@ -268,6 +269,32 @@ Component({
     onPickUnits(e) {
       const units = String(e.currentTarget.dataset.units)
       this._setUnits(e, units === this.data.rows[e.currentTarget.dataset.index].units ? '' : units, false)
+    },
+
+    // 长按：以后不再列出。这次入库原来就按它登记的，数字留着不动；新选的取消选中
+    onRemoveUnits(e) {
+      const size = Number(e.currentTarget.dataset.units)
+      wx.showModal({
+        title: '去掉每件数量',
+        content: `「${this.data.name}」以后不再列出每件 ${size} 瓶，以前登记的不变`,
+        confirmText: '去掉',
+        success: async res => {
+          if (!res.confirm) return
+          try {
+            await api.removePackSize(this._dish.dish_code, this._dish.dish_tag, size)
+            this._changed = true
+            const packSizes = this.data.packSizes.filter(x => x !== size)
+            this.setData({ packSizes })
+            this._setRows(this.data.rows.map(r => {
+              if (r.custom || r.units !== String(size)) return packSizes.length ? r : Object.assign({}, r, { custom: true })
+              if (this._oldUnits.includes(r.units)) return Object.assign({}, r, { custom: true })
+              return Object.assign({}, r, { units: '', custom: !packSizes.length }, !r.touched && helper.splitQty(r.qty, 0))
+            }))
+          } catch (_) {
+            // 失败原因 performWebRequest 已经提示
+          }
+        }
+      })
     },
 
     onCustomUnits(e) {

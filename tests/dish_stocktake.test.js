@@ -634,7 +634,7 @@ test('设置简称：有简称显示简称，清空恢复全称，只提交改�
   assert.equal(helper.buildSavePayload({ items: page.data.allItems }).lines[0].dish_name, '【山姆】奇异果汁')
 })
 
-test('商品设置：简称、商品名、规格、多种每件数量一起存，失败保留输入，没改不请求，不冲掉实盘数', async () => {
+test('商品设置：简称、商品名、规格一起存，不动每件数量，失败保留输入，没改不请求，不冲掉实盘数', async () => {
   const { loadPage, tap } = require('./reception_harness.js')
   const apiPath = require.resolve('../pages/restaurant/dish_stocktake/api.js')
   const saves = []
@@ -645,7 +645,7 @@ test('商品设置：简称、商品名、规格、多种每件数量一起存�
   const old = require.cache[apiPath]
   const item = (code, more) => Object.assign({ dish_code: code, dish_tag: 't', dish_name: '可口可乐【经典】' + code, category_name: '饮料', unit_name: '份', tracked: true, theoretical_qty: 6 }, more)
   require.cache[apiPath] = { id: apiPath, filename: apiPath, loaded: true, exports: {
-    getSnapshot: async () => ({ product_names: ['可口可乐'], places: [{ id: 1, name: '餐柜' }], items: [item('a', { pack_sizes: [] }), item('b', { short_name: '易拉罐', product_name: '可口可乐', bottle_ml: 350, pack_sizes: [15, 24] })] }),
+    getSnapshot: async () => ({ product_names: ['可口可乐'], places: [{ id: 1, name: '餐柜' }], items: [item('a', { pack_sizes: [8] }), item('b', { short_name: '易拉罐', product_name: '可口可乐', bottle_ml: 350, pack_sizes: [15, 24] })] }),
     getDishHistory: async () => ({ tracked: true, current_stock: 6, events: [] }),
     saveSettings: async p => { if (fail) throw 404; saves.push(p) }
   } }
@@ -660,7 +660,7 @@ test('商品设置：简称、商品名、规格、多种每件数量一起存�
   await page.onOpenDishHistory(tap({ key: 'b__t' }))
   assert.deepEqual(head(), ['易拉罐', '可口可乐【经典】b · 饮料 · 份 · 可口可乐 350ml · 每件 15/24 瓶 · 当前结余 6'])
   await page.onOpenDishHistory(tap({ key: 'a__t' }))
-  assert.deepEqual(head(), ['可口可乐【经典】a', '饮料 · 份 · 当前结余 6'])
+  assert.deepEqual(head(), ['可口可乐【经典】a', '饮料 · 份 · 每件 8 瓶 · 当前结余 6'])
   page.onOpenSettings()
   assert.deepEqual([page.data.setName, page.data.productNames], ['可口可乐【经典】a', ['可口可乐']])
   type('shortName', ' 摩登罐 ')
@@ -669,23 +669,12 @@ test('商品设置：简称、商品名、规格、多种每件数量一起存�
   await page.onSaveSettings()
   assert.deepEqual([toasts.pop(), page.data.setVisible], ['规格不能填 0', true])
   type('ml', '3a00')
-  type('packInput', '24')
-  page.onAddPack()
-  type('packInput', '24')
-  await page.onSaveSettings() // 没点添加的也算，重复了不让存
-  assert.deepEqual([toasts.pop(), saves.length], ['每件 24 瓶已经有了', 0])
-  type('packInput', '0')
-  assert.equal(page.onAddPack(), false)
-  type('packInput', '6')
-  page.onAddPack()
-  page.onRemovePack(tap({ index: 0 }))
-  type('packInput', '12')
   await page.onSaveSettings()
-  assert.deepEqual([page.data.setVisible, page.data.setForm.shortName, page.data.setForm.packs, page.data.setSaving], [true, ' 摩登罐 ', [12, 24], false])
+  assert.deepEqual([page.data.setVisible, page.data.setForm.shortName, page.data.setSaving], [true, ' 摩登罐 ', false])
   fail = false
   await page.onSaveSettings()
-  assert.deepEqual(saves, [{ dish_code: 'a', dish_tag: 't', short_name: '摩登罐', product_name: '可口可乐', bottle_ml: 300, pack_sizes: [12, 24] }])
-  assert.deepEqual([page.data.setVisible, ...head()], [false, '摩登罐', '可口可乐【经典】a · 饮料 · 份 · 可口可乐 300ml · 每件 12/24 瓶 · 当前结余 6'])
+  assert.deepEqual(saves, [{ dish_code: 'a', dish_tag: 't', short_name: '摩登罐', product_name: '可口可乐', bottle_ml: 300 }])
+  assert.deepEqual([page.data.setVisible, ...head()], [false, '摩登罐', '可口可乐【经典】a · 饮料 · 份 · 可口可乐 300ml · 每件 8 瓶 · 当前结余 6'])
   assert.deepEqual([listed(), page.data.visibleItems[0].cells[0].str], [['摩登罐|可口可乐 300ml', '易拉罐|可口可乐 350ml'], '3'])
   page.onOpenSettings()
   await page.onSaveSettings()
@@ -695,10 +684,8 @@ test('商品设置：简称、商品名、规格、多种每件数量一起存�
   type('shortName', '')
   type('productName', '雪碧')
   type('ml', '')
-  page.onRemovePack(tap({ index: 1 }))
-  page.onRemovePack(tap({ index: 0 }))
   await page.onSaveSettings()
-  assert.deepEqual(saves[1], { dish_code: 'a', dish_tag: 't', short_name: '', product_name: '雪碧', bottle_ml: null, pack_sizes: [] })
+  assert.deepEqual(saves[1], { dish_code: 'a', dish_tag: 't', short_name: '', product_name: '雪碧', bottle_ml: null })
   assert.deepEqual([listed()[0], page.data.productNames], ['可口可乐【经典】a|雪碧', ['可口可乐', '雪碧']])
   // 按商品名搜
   page.onKeywordInput({ detail: { value: '雪碧' } })
