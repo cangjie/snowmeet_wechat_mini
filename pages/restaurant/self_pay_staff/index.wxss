@@ -17,6 +17,7 @@ page{background:#f4f7f9;color:#192b35}.page{padding:28rpx}.card{background:#fff;
 .tile-amount{flex:1;font-size:20rpx;line-height:26rpx;font-weight:600;white-space:nowrap}
 .tile-tag{font-size:19rpx;line-height:22rpx;white-space:nowrap;overflow:hidden}
 .tile--unpaid{background:#dd5a3c;color:#fff}
+.tile--mtSettled{background:#f08a24;color:#331800}
 .tile--paid{background:#fcc42e;color:#3d2f00}
 .tile--picked{border-color:#38b6ff}
 .board-custom{margin-top:16rpx}
@@ -24,7 +25,7 @@ page{background:#f4f7f9;color:#192b35}.page{padding:28rpx}.card{background:#fff;
 .board-legend{display:flex;flex-wrap:wrap;gap:8rpx 26rpx;margin-top:16rpx;font-size:22rpx;color:#dfe6ea}
 .legend{display:flex;align-items:center}
 .dot{width:18rpx;height:18rpx;border-radius:4rpx;margin-right:8rpx}
-.dot--empty{background:#fff}.dot--unpaid{background:#dd5a3c}.dot--paid{background:#fcc42e}
+.dot--empty{background:#fff}.dot--unpaid{background:#dd5a3c}.dot--mtSettled{background:#f08a24}.dot--paid{background:#fcc42e}
 .table-list-toggle{margin-left:14rpx;font-size:23rpx;font-weight:400;color:#647781}
 .table-list-row{display:flex;align-items:center;gap:14rpx;padding:16rpx 0;border-top:1rpx solid #eef2f6}
 .table-list-no{min-width:150rpx;font-size:29rpx;font-weight:600}

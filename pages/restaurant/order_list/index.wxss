@@ -37,6 +37,37 @@
 .meituan-expand-error { color: #c63333; font-size: 22rpx; padding: 8rpx 4rpx; text-align: center; }
 .empty { text-align: center; color: #7e8a9b; padding: 80rpx 0; font-size: 26rpx; }
 
+/* 订单状态配色：整张卡片一个色块，颜色深 = 还有钱没收，颜色浅 = 已了结 */
+.tone--unpaid { background: #fcd9cf; }
+.chip--unpaid { background: #c8452a; color: #fff; }
+.tone--no-code { background: #fef1ed; }
+.chip--no-code { background: #fbd5ca; color: #96301a; }
+.tone--partial { background: #ffe3cb; }
+.chip--partial { background: #b65000; color: #fff; }
+.tone--meituan-settled { background: #ffb970; }
+.chip--meituan-settled { background: #f08a24; color: #331800; }
+.order-card.tone--meituan-settled .row-label, .order-card.tone--meituan-settled .order-seat { color: #3f3428; }
+.order-card.tone--meituan-settled .row-value--link { color: #004a70; border-bottom-color: #004a70; }
+.tone--meituan-open { background: #fdeab0; }
+.chip--meituan-open { background: #fcc42e; color: #3d2f00; }
+.tone--done { background: #e9f7ee; }
+.chip--done { background: #c9ead6; color: #17683a; }
+.tone--free { background: #f4ece0; }
+.chip--free { background: #e2d2b8; color: #634318; }
+.tone--account { background: #cfe2f7; }
+.chip--account { background: #1f66b0; color: #fff; }
+.tone--account-done { background: #edf5fc; }
+.chip--account-done { background: #cfe2f5; color: #17508c; }
+.tone--entertain { background: #f3effe; }
+.chip--entertain { background: #ddd3fb; color: #5b21b6; }
+.tone--refund { background: #fdeef4; }
+.chip--refund { background: #f8d3e0; color: #9d1c54; }
+.tone--closed { background: #eef0f3; }
+.chip--closed { background: #d9dee5; color: #4d5765; }
+/* 有底色后，浅灰的字和分隔线加深一点才看得清 */
+.order-card .order-header { border-bottom-color: rgba(21, 36, 59, 0.1); }
+.order-card .row-label, .order-card .order-seat { color: #4f5c70; }
+
 .on-account-tag { font-size: 20rpx; padding: 2rpx 0; border-radius: 4rpx; text-align: center; background: #fff4e5; color: #c76b00; }
 .proxy-tag { font-size: 20rpx; padding: 2rpx 0; border-radius: 4rpx; text-align: center; background: #fce7f3; color: #be185d; }
 .discount-tag { font-size: 20rpx; padding: 2rpx 0; border-radius: 4rpx; text-align: center; background: #e0f2fe; color: #0369a1; }

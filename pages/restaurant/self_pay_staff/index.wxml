@@ -37,6 +37,7 @@
     <view class="board-legend">
       <view class="legend"><view class="dot dot--empty"></view>没有账单 {{tileCount.empty}}</view>
       <view class="legend"><view class="dot dot--unpaid"></view>未收款 {{tileCount.unpaid}}</view>
+      <view class="legend"><view class="dot dot--mtSettled"></view>未收款，美团已结账 {{tileCount.mtSettled}}</view>
       <view class="legend"><view class="dot dot--paid"></view>已收款，美团未结账 {{tileCount.paid}}</view>
     </view>
   </view>

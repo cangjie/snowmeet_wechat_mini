@@ -81,8 +81,8 @@
     </view>
     <list-pager page="{{page}}" total-pages="{{totalPages}}" page-size="{{pageSize}}" disabled="{{querying}}" bind:change="onPagerChange" />
   </view>
-  <view wx:for="{{orders}}" wx:key="id" class="order-card" data-id="{{item.id}}" bindtap="gotoDetail">
-    <view class="order-header"><view class="order-identity"><text class="order-code">{{item.code || ('#' + item.id)}}</text><text class="order-seat">座位 {{item.tableNoStr}}</text></view><text class="status-chip">{{item.orderStatus || '--'}}</text></view>
+  <view wx:for="{{orders}}" wx:key="id" class="order-card tone--{{item.statusTone}}" data-id="{{item.id}}" bindtap="gotoDetail">
+    <view class="order-header"><view class="order-identity"><text class="order-code">{{item.code || ('#' + item.id)}}</text><text class="order-seat">座位 {{item.tableNoStr}}</text></view><text class="status-chip chip--{{item.statusTone}}">{{item.orderStatus || '--'}}</text></view>
     <view class="order-body">
       <view class="icon-column"><text wx:if="{{item.is_test == 1}}" class="test-tag">测</text><text wx:if="{{item.hasProxyPay}}" class="proxy-tag">代</text><text wx:if="{{item.isOnAccount}}" class="on-account-tag">挂</text><text wx:if="{{item.haveEntertain}}" class="entertain-tag">招</text><text wx:if="{{item.hasDiscount}}" class="discount-tag">减</text><text wx:if="{{item.hasRefund}}" class="refund-tag">退</text><text wx:if="{{item.meituanHasGift}}" class="gift-tag">赠</text><text wx:if="{{item.hasVoucher}}" class="voucher-tag">券</text></view>
       <view class="order-rows">

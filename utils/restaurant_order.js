@@ -1,8 +1,14 @@
 const util = require('./util.js')
 const REFUND_METHODS = ['微信支付', '支付宝', '现金', 'POS机刷卡', '京东收银']
 
+// 列表上订单状态的配色（用户 2027-01-02 定）：还有钱没收的用实色，已经了结的用浅色；没列到的保持原来的蓝灰
+const STATUS_TONES = { 待支付: 'unpaid', 待生成: 'no-code', 部分支付: 'partial', 支付成功: 'done', 已下单: 'free',
+  挂账: 'account', 挂账未结: 'account', 挂账部分结: 'account', 挂账已结: 'account-done', 已招待: 'entertain',
+  部分退款: 'refund', 全额退款: 'refund', 订单关闭: 'closed' }
+
 function display(order) {
   const result = Object.assign({}, order)
+  result.statusTone = STATUS_TONES[order.orderStatus] || 'other'
   const payments = (order.availablePayments || []).filter(p => p && p.status === '支付成功' && p.paid_date)
     .map(p => new Date(p.paid_date)).filter(d => !Number.isNaN(d.getTime()))
     .sort((a, b) => b.getTime() - a.getTime())
@@ -98,6 +104,10 @@ function display(order) {
   result.meituanHasGift = !!(ms && ms.hasGift)
   result.meituanOrderNoStr = ms && ms.orderNos && ms.orderNos.length ? ms.orderNos.join('、') : ''
   result.meituanStatusStr = (ms && ms.firstStatusName) || ''
+  // 小程序收讫、美团还没结账：黄色，和自助收款的桌台格子一个意思（用户 2027-01-02）
+  if (result.statusTone === 'done' && result.meituanStatusStr === '待结账') result.statusTone = 'meituan-open'
+  // 美团已经结账、小程序还没收到钱：另一种橙色，比部分支付的深
+  if (['待支付', '待生成'].includes(order.orderStatus) && result.meituanStatusStr === '已结账') result.statusTone = 'meituan-settled'
   result.meituanReceivableStr = ms ? util.showAmount(Number(ms.totalReceivable) || 0) : ''
   result.meituanPayedStr = ms ? util.showAmount(Number(ms.totalPayed) || 0) : ''
   // 美团那一行的金额：还没结账的显示没结的，结过的显示实收

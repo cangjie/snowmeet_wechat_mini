@@ -521,6 +521,24 @@ test('桌台格子：未收款红、已收款美团未结账黄、没账单白�
   assert.equal(page.data.bill, '')
 })
 
+test('桌台格子：美团已结账、小程序没付款的用橙色，同桌又有新单时以未收款为准，点开是订单详情', async () => {
+  const settled = (no, table, id) => ({ ...unpaid(no, 383, table), status: 300, statusName: '已结账', orderId: id, orderState: '未支付', orderTime: todayAt('18:45') })
+  const { page, created, navigated } = staffPage({}, null, async () => ({ collectorOnline: true, linkedOrders: [], olderOrders: [],
+    orders: [unpaid('A', 60, '卡1')], settledUnpaidOrders: [settled('S1', '卡3', 31), settled('S2', '卡1', 32)] }))
+  await settle()
+  const tile = name => page.data.tiles.find(t => t.name === name)
+  assert.deepEqual([tile('卡3').state, tile('卡3').amountStr, tile('卡3').tag], ['mtSettled', '¥383.00', '美团已结账'])
+  assert.deepEqual([tile('卡1').state, tile('卡1').amountStr], ['unpaid', '¥60.00'])
+  assert.deepEqual([page.data.tileCount.unpaid, page.data.tileCount.mtSettled, page.data.tileCount.paid], [1, 1, 0])
+  assert.match(page.data.pendingTables.find(r => r.orderNo === 'S1').note, /18:45 开单 · 美团已结账/)
+  page.tileTap(tap({ name: '卡3' }))
+  assert.match(navigated[0], /order_detail\/index\?id=31$/)
+  assert.equal(created.length, 0)
+  const wxss = fs.readFileSync(path.join(__dirname, '../pages/restaurant/self_pay_staff/index.wxss'), 'utf8')
+  assert.match(wxss, /\.tile--mtSettled\{/)
+  assert.match(wxss, /\.dot--mtSettled\{/)
+})
+
 test('页面开着时每分钟更新桌台状态，不触发抓取，离开就停', async t => {
   t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() })
   const calls = []
@@ -669,4 +687,17 @@ test('桌台列表：手动刷新会让后端即时抓取；查不到时留着�
   page.onHide(); page.onShow(); await settle()
   assert.equal(calls.length, 4)
   assert.equal(page.data.listWarning, '')
+})
+
+test('后端拦下出码时，原因留在页面上', async () => {
+  const reason = '这张美团单已有测试订单 QJ_CY_270102_00012，请先关闭或删除'
+  for (const [err, shown] of [[reason, reason], [{ errMsg: '' }, '出码失败，请重新生成']]) {
+    const order = {}
+    Object.defineProperty(order, 'id', { enumerable: true, get() { throw err } })
+    const { page, select } = staffPage({ '卡2': [unpaid('0003', 135)] }, order)
+    await select('卡', 2)
+    assert.equal(page.data.message, shown)
+    assert.equal(page.data.qr, '')
+    assert.equal(page.data.loading, false)
+  }
 })

@@ -36,7 +36,7 @@ function sortByTable(rows, layout) {
     .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2] || (a.r.tableNo < b.r.tableNo ? -1 : a.r.tableNo > b.r.tableNo ? 1 : a.r.at < b.r.at ? 1 : -1))
     .map(x => x.r)
 }
-// 桌台格子（用户 2026-12-31 定，照收银机的桌台页）：红色未收款，黄色小程序已收款、美团还没结账，白色没有未结账单。
+// 桌台格子（用户 2026-12-31 定，照收银机的桌台页）：红色未收款，橙色美团已结账、小程序还没收到钱（翻台前一直显示），黄色小程序已收款、美团还没结账，白色没有未结账单。
 // 同一桌有几张单时，只要有没收的就是红色；名单里没有、但有账单的桌补在最后
 function buildTiles(pending, settled, layout) {
   const names = []
@@ -47,11 +47,12 @@ function buildTiles(pending, settled, layout) {
   }
   const rows = pending.concat(settled)
   for (const r of rows) { const name = normalizeTableNo(r.tableNo); if (name && !names.includes(name)) names.push(name) }
-  const count = { empty: 0, unpaid: 0, paid: 0 }
+  const count = { empty: 0, unpaid: 0, mtSettled: 0, paid: 0 }
   const tiles = names.map(name => {
     const mine = r => normalizeTableNo(r.tableNo) === name
-    const unpaid = pending.filter(mine), list = unpaid.length ? unpaid : settled.filter(mine)
-    const state = unpaid.length ? 'unpaid' : list.length ? 'paid' : 'empty'
+    const waiting = pending.filter(mine), unpaid = waiting.filter(r => !r.mtSettled)
+    const list = unpaid.length ? unpaid : waiting.length ? waiting : settled.filter(mine)
+    const state = unpaid.length ? 'unpaid' : waiting.length ? 'mtSettled' : list.length ? 'paid' : 'empty'
     count[state]++
     return { name, state, orderNos: list.map(r => r.orderNo), amountStr: list.length ? util.showAmount(round2(list.reduce((s, r) => s + r.amount, 0))) : '',
       tag: list.length > 1 ? list.length + ' 张单' : list.length ? list[0].tag : '' }
@@ -60,7 +61,7 @@ function buildTiles(pending, settled, layout) {
 }
 // 美团上还没结账的桌台：没收钱的在前；小程序已经收过、只差在收银机结账的单独一组，免得重复收
 const SETTLED = ['已支付', '已挂账', '已招待', '已完成']
-function buildTableList(recent, older, today, layout) {
+function buildTableList(recent, older, today, layout, mtSettled = []) {
   const row = (item, isOlder) => {
     const order = restaurantOrder.formatMeituanOrder(item)
     const at = String(item.orderTime || item.businessDate || '')
@@ -71,7 +72,9 @@ function buildTableList(recent, older, today, layout) {
       tag: state === '已挂账' || state === '已招待' ? state : settled ? '已收款' : state === '部分支付' ? '没收齐' : '未收款',
       older: isOlder, at, settled, orderId: order.orderId, detailOnly: settled || state === '部分支付' || state === '已关闭' }
   }
-  const rows = sortByTable(recent.map(o => row(o, false)).concat(older.map(o => row(o, true))), layout)
+  // 美团已结账的不能再按美团单匹配出码，点开订单详情去收
+  const unpaidRow = o => { const r = row(o, false); return { ...r, mtSettled: true, detailOnly: true, note: r.note + ' · 美团已结账', tag: '美团已结账' } }
+  const rows = sortByTable(recent.map(o => row(o, false)).concat(mtSettled.map(unpaidRow), older.map(o => row(o, true))), layout)
   return { pendingTables: rows.filter(r => !r.settled), settledTables: rows.filter(r => r.settled) }
 }
 // 要出二维码的收款方式；其余（jd 京东收银、cash 现金、staff 店员代付、account 挂账）由 restaurant-collect 组件收
@@ -89,7 +92,7 @@ Page({
   // 本页只选一桌（data.tables 最多一项），桌号和应付金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是顾客应付金额（美团应收减去优惠，店员可改）；issued 是当前这个码记下的金额，空串表示没有码
   // 选好桌号后自动填入这桌美团未结账单的应收（_autoBill 记着自动填的值，店员自己填过、改过就不再覆盖），autoBillNote 是提示
-  data: { ...picker.initialData(), pendingTables: [], settledTables: [], tiles: [], tileCount: { empty: 0, unpaid: 0, paid: 0 }, listOpen: true, listLoaded: false, waiting: '', waitSeconds: 0, listSyncedAt: '', listWarning: '', bill: '', billError: false, issued: '', channels: CHANNELS, proxyPay: false, proxyBusy: false, payChannel: 'wechat', sessionId: 0, qr: '', sharing: false, loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], meituanOlderOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: ''},
+  data: { ...picker.initialData(), pendingTables: [], settledTables: [], tiles: [], tileCount: { empty: 0, unpaid: 0, mtSettled: 0, paid: 0 }, listOpen: true, listLoaded: false, waiting: '', waitSeconds: 0, listSyncedAt: '', listWarning: '', bill: '', billError: false, issued: '', channels: CHANNELS, proxyPay: false, proxyBusy: false, payChannel: 'wechat', sessionId: 0, qr: '', sharing: false, loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], meituanOlderOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: ''},
   ...picker.methods,
   onLoad() {
     this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = ''; this._meituanOrderNo = ''; this._issuedMeituanOrderNo = ''; this._meituanReceivable = null; this._unpaidAllCache = null; this._preloadInFlight = null; this._olderOrders = []; this._pickedOlder = ''
@@ -498,7 +501,7 @@ Page({
           this.setData({ listLoaded: true, listWarning: '暂时查不到美团账单' })
           return
         }
-        this.setData({ ...buildTableList((res.orders || []).concat(res.linkedOrders || []), res.olderOrders || [], util.formatDate(new Date()), this.tableLayout()),
+        this.setData({ ...buildTableList((res.orders || []).concat(res.linkedOrders || []), res.olderOrders || [], util.formatDate(new Date()), this.tableLayout(), res.settledUnpaidOrders || []),
           listLoaded: true, listSyncedAt: res.lastRoundAt || '', listWarning: res.message || (res.refreshPending ? '' : res.refreshWarning) || '' })
         this.showTiles()
         this._serverNow = res.serverNow || ''
@@ -800,7 +803,7 @@ Page({
       this.setData({ qr, loading: false, message: msg, preOrderId: view.orderId || null, preOrderCode: view.orderCode || '' })
       if (this.data.payChannel !== 'alipay') cover.warm(this, this._coverInfo())
       this._timer = setInterval(() => this.poll(version), 1500)
-    } catch (_) { if (version === this._version) this.setData({ loading: false, message: qrPay ? '出码失败，请重新生成' : '没有准备好，请重试' }) }
+    } catch (err) { if (version === this._version) this.setData({ loading: false, message: typeof err === 'string' && err ? err : qrPay ? '出码失败，请重新生成' : '没有准备好，请重试' }) } // 后端拦下的原因留在页面上，提示框一闪就没了
   },
   async poll(version) {
     try {
