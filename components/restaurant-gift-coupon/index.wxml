@@ -1,0 +1,43 @@
+<view wx:if="{{ready && (canGive || gifts.length)}}" class="card">
+  <view class="head"><text>赠券</text><button wx:if="{{canGive}}" class="give" bindtap="open">赠券</button></view>
+  <view wx:for="{{gifts}}" wx:key="batchId" class="gift">
+    <view class="gift-head">
+      <view class="gift-text">
+        <view class="gift-name">{{item.name}} × {{item.total}}</view>
+        <view class="gift-meta">{{item.progress}}　{{item.staffName}}　{{item.time}}</view>
+      </view>
+      <button wx:if="{{item.open}}" class="give" data-id="{{item.batchId}}" bindtap="showQr">二维码</button>
+    </view>
+    <view wx:for="{{item.tickets}}" wx:for-item="ticket" wx:key="code" class="ticket">
+      <view class="ticket-who"><view>{{ticket.who}}</view><view class="gift-meta">{{ticket.time}}<text wx:if="{{ticket.transferText}}">　{{ticket.transferText}}</text></view></view>
+      <text class="ticket-status {{ticket.used ? 'ticket-status--used' : ''}}">{{ticket.status}}</text>
+    </view>
+  </view>
+</view>
+<van-popup show="{{show}}" position="center" round bind:close="close" close-on-click-overlay="{{!busy}}">
+  <view class="box">
+    <view class="title">赠券</view>
+    <scroll-view scroll-y class="list">
+      <view wx:for="{{templates}}" wx:key="id" class="opt {{templateId === item.id ? 'opt--on' : ''}}" data-id="{{item.id}}" bindtap="pickTemplate">
+        <text class="opt-name">{{item.name}}</text><text class="opt-type">{{item.type}}</text>
+      </view>
+      <view wx:if="{{!templates.length}}" class="empty">没有可以赠送的券</view>
+    </scroll-view>
+    <view class="line"><text>张数</text>
+      <view class="stepper"><view class="step" data-by="-1" bindtap="step">－</view><input class="num" type="number" maxlength="2" value="{{count}}" bindinput="countInput" cursor-spacing="120" /><view class="step" data-by="1" bindtap="step">＋</view></view>
+    </view>
+    <view class="opt {{way === 'qr' ? 'opt--on' : ''}}" data-way="qr" bindtap="pickWay"><text class="opt-name">出二维码，每人扫码领 1 张</text></view>
+    <view wx:if="{{memberText}}" class="opt {{way === 'member' ? 'opt--on' : ''}}" data-way="member" bindtap="pickWay"><text class="opt-name">全部发给会员 {{memberText}}</text></view>
+    <view class="foot"><button bindtap="close" disabled="{{busy}}">取消</button><button class="ok" bindtap="submit" loading="{{busy}}" disabled="{{busy}}">{{way === 'qr' ? '出二维码' : '确认发券'}}</button></view>
+  </view>
+</van-popup>
+<van-popup show="{{!!qr}}" position="center" round bind:close="closeQr">
+  <view wx:if="{{qr}}" class="box box--qr">
+    <view class="title">{{qr.name}}</view>
+    <view class="tip">请顾客微信扫码领券，每人 1 张</view>
+    <image wx:if="{{qr.url}}" class="qr" src="{{qr.url}}" mode="aspectFit" binderror="qrError" />
+    <view wx:else class="qr qr--none">{{qr.failed ? '二维码生成失败，请关闭后重试' : '正在生成二维码…'}}</view>
+    <view class="progress">{{qr.progress}}</view>
+    <view class="foot"><button wx:if="{{qr.open}}" class="stop" bindtap="stopQr" disabled="{{busy}}">停用</button><button class="ok" bindtap="closeQr">关闭</button></view>
+  </view>
+</van-popup>

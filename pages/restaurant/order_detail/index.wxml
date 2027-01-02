@@ -11,6 +11,7 @@
       <view class="date-time-item"><text class="date-time-label">{{order.isOnAccount && order.onAccountRemaining > 0 ? '消费时间' : '支付时间'}}</text><text>{{order.paidTimeStr}}</text></view>
     </view>
   </view>
+  <restaurant-gift-coupon wx:if="{{order}}" order-id="{{order.id}}" />
   <view wx:if="{{order && order.isOnAccount}}" class="card on-account-card">
     <view class="card-heading"><text>挂账信息</text><text class="oa-status-badge">{{order.orderStatus || '--'}}</text></view>
     <view class="row"><text class="label">确认状态</text><text class="value">{{order.onAccountConfirmStatus === 'confirmed' ? '已确认挂账' : order.onAccountStaff ? '店员已登记，顾客没有扫码确认' : '未确认（美团直抓）'}}</text></view>
