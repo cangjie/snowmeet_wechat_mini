@@ -37,7 +37,8 @@ Component({
         tickets: (g.tickets || []).map(t => ({ code: t.code, who: person(t), time: t.time + ' 领取', used: t.status === '已使用',
           status: t.status + (t.usedTime ? ' ' + t.usedTime : ''), transferText: t.transferredTo ? '已转赠给 ' + person(t.transferredTo) : '' })),
         progress: g.way === 'member' ? '已发给会员' : '已领 ' + g.claimed + ' / ' + g.total + (g.stopped ? '，已停用' : '') }))
-      const patch = { ready: true, canGive: state.canGive, templates: state.templates || [], gifts,
+      // 停用了又没人领过的不显示；正开着的二维码仍按完整记录更新状态
+      const patch = { ready: true, canGive: state.canGive, templates: state.templates || [], gifts: gifts.filter(g => !g.stopped || g.claimed > 0),
         memberText: m ? person(m) : '' }
       if (!m) patch.way = 'qr'
       const shown = this.data.qr && gifts.find(g => g.batchId === this.data.qr.batchId)

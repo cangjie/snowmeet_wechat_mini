@@ -79,3 +79,12 @@ test('列出每张券是谁领的、几时领的、用了没有；转赠的写�
     ['张三（尾号 0001）', '01-02 19:05 领取', '未使用', false, '已转赠给 李四（尾号 0002）']])
   assert.deepEqual(c.data.gifts[1].tickets, [])
 })
+
+test('停用且没人领过的不显示；二维码开着时被别人停用，弹窗仍显示已停用', async t => {
+  let gifts = [gift(), gift({ batchId: 6, open: false, stopped: true }), gift({ batchId: 5, open: false, stopped: true, claimed: 1 }), gift({ batchId: 4 })]
+  const { c } = await setup(t, () => state(gifts))
+  assert.deepEqual(c.data.gifts.map(x => x.batchId), [7, 5, 4])
+  c.showQr(tap({ id: 7 }))
+  gifts = [gift({ open: false, stopped: true })]; await c.load()
+  assert.deepEqual([c.data.gifts, c.data.qr.progress, c.data.qr.open, c._timer], [[], '已领 0 / 4，已停用', false, null])
+})
