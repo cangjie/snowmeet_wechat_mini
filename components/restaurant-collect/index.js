@@ -57,7 +57,7 @@ Component({
         const found = await this.request('FindPayFor', { phone })
         if (seq !== this._seq) return
         const patch = { memberText: found.memberId ? '会员：' + (found.name || '未填姓名') : '没有这个手机号的会员，会自动新建' }
-        if (this.data.method === 'account' && (!this.data.name.trim() || this.data.name === this._nameFilled)) {
+        if (!this.data.name.trim() || this.data.name === this._nameFilled) {
           patch.name = this._nameFilled = found.name || ''
         }
         this.setData(patch)
@@ -107,16 +107,15 @@ Component({
       const payMethod = PAY_METHOD[this.data.method], amount = this.checkAmount()
       if (!amount || !await this.confirmDiff(amount, '收到')) return
       const res = await this.request('Collect', Object.assign(this.target(), { payMethod, amount }))
+      if (res.settled) return this.settled(res)
       this.triggerEvent('done', { orderId: res.orderId, payMethod, amount, remaining: res.remaining })
     },
     async staffPay() {
-      const amount = this.checkAmount(), phone = this.data.phone
+      const amount = this.checkAmount()
       if (!amount) return
-      if (phone && !PHONE.test(phone)) return toast('手机号格式不对')
       if (!await this.confirmDiff(amount, '代付')) return
-      const body = Object.assign(this.target(), { amount })
-      if (phone) body.phone = phone
-      const res = await this.request('StaffPay', body)
+      const res = await this.request('StaffPay', Object.assign(this.target(), { amount }))
+      if (res.settled) return this.settled(res)
       let paid = false
       try {
         const params = await util.performWebRequest(app.globalData.requestPrefix + 'Order/WechatPayByOrderPayment/' + res.paymentId
@@ -127,6 +126,12 @@ Component({
       if (!paid) return this.triggerEvent('unpaid', { orderId: res.orderId })
       await this.waitPaid(res.sessionId)
       this.triggerEvent('done', { orderId: res.orderId, payMethod: '店员代付', amount })
+    },
+    // 上一笔微信其实付成了，后端刚核实补记：这次没有再收，页面按最新的应付刷新
+    async settled(res) {
+      await new Promise(resolve => wx.showModal({ title: '上一笔已经付成功', showCancel: false, confirmText: '知道了',
+        content: '微信支付 ¥' + res.settled + ' 已到账，刚刚补记上。这次没有再收款' + (res.remaining > 0 ? '，还差 ¥' + res.remaining + '。' : '。'), complete: resolve }))
+      this.triggerEvent('done', { orderId: res.orderId, payMethod: '微信支付', amount: res.settled, remaining: res.remaining })
     },
     requestPayment(p) {
       return new Promise(resolve => wx.requestPayment({

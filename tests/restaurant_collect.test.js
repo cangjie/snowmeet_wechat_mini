@@ -71,17 +71,28 @@ test('店员代付：点确认直接拉起微信支付，付成才算；取消�
   const x = setup(t, action => action.startsWith('Order/WechatPayByOrderPayment') ? { prepay_id: 'p', nonce: 'n', sign: 's', timestamp: '1' }
     : action.endsWith('StaffStatus') ? { paymentSucceeded: true, orderReady: true } : { orderId: 5, sessionId: 6, paymentId: 7 },
   { requestPayment(o) { params.push(o.package); pay === 'ok' ? o.success() : o.fail({ errMsg: 'requestPayment:fail cancel' }) } })
-  const c = collect({ method: 'staff', sessionId: 9 })
+  // 订单上有顾客手机号也不带过去：代付不填手机号，订单会员不变
+  const c = collect({ method: 'staff', sessionId: 9, contactPhone: PHONE })
   await c.submit()
   assert.deepEqual(x.of('RestaurantSelfPay/StaffPay'), [{ id: 9, due: 100, amount: 100 }])
   assert.ok(x.calls.some(k => k[0] === 'Order/WechatPayByOrderPayment/7'))
   assert.deepEqual([params, named(c, 'done')], [['prepay_id=p'], [{ orderId: 5, payMethod: '店员代付', amount: 100 }]])
   pay = 'cancel'
-  c.phoneInput(type('123')); await c.submit()
-  assert.equal(x.of('RestaurantSelfPay/StaffPay').length, 1)
-  c.phoneInput(type(PHONE)); await c.submit()
-  assert.equal(x.of('RestaurantSelfPay/StaffPay')[1].phone, PHONE)
+  await c.submit()
+  assert.deepEqual(x.of('RestaurantSelfPay/StaffPay')[1], { id: 9, due: 100, amount: 100 })
   assert.deepEqual([named(c, 'done').length, named(c, 'unpaid')], [1, [{ orderId: 5 }]])
+})
+
+test('上一笔微信其实付成了：提示已补记，不再拉起付款，也不再收一次', async t => {
+  const x = setup(t, () => ({ orderId: 5, settled: 1, remaining: 2 }), { requestPayment() { assert.fail('不能再付一次') } })
+  const modals = []
+  global.wx.showModal = o => { modals.push(o.content); o.complete({ confirm: true }) }
+  for (const method of ['staff', 'cash']) {
+    const c = collect({ method, orderId: 5 })
+    await c.submit()
+    assert.deepEqual([named(c, 'done'), named(c, 'unpaid')], [[{ orderId: 5, payMethod: '微信支付', amount: 1, remaining: 2 }], []])
+  }
+  assert.deepEqual([x.calls.length, modals[0]], [2, '微信支付 ¥1 已到账，刚刚补记上。这次没有再收款，还差 ¥2。'])
 })
 
 test('挂账：姓名电话必填，订单上有的先带出来，填手机号带出会员姓名', async t => {

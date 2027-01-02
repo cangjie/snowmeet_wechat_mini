@@ -15,11 +15,11 @@
     <text class="rc-label">顾客姓名</text>
     <input class="rc-input" maxlength="50" placeholder="必填" value="{{name}}" bindinput="nameInput"/>
   </view>
-  <view wx:if="{{method === 'account' || method === 'staff'}}" class="rc-row">
+  <view wx:if="{{method === 'account'}}" class="rc-row">
     <text class="rc-label">顾客手机</text>
-    <input class="rc-input" type="number" maxlength="11" placeholder="{{method === 'staff' ? '选填，订单归这位顾客' : '必填'}}" value="{{phone}}" bindinput="phoneInput"/>
+    <input class="rc-input" type="number" maxlength="11" placeholder="必填" value="{{phone}}" bindinput="phoneInput"/>
   </view>
-  <view wx:if="{{memberText && (method === 'account' || method === 'staff')}}" class="rc-member">{{memberText}}</view>
+  <view wx:if="{{memberText && method === 'account'}}" class="rc-member">{{memberText}}</view>
   <view wx:if="{{method === 'account'}}" class="rc-row">
     <text class="rc-label">备注</text>
     <input class="rc-input" maxlength="100" placeholder="选填" value="{{memo}}" bindinput="memoInput"/>
