@@ -8,5 +8,7 @@
 .pay-col-amount { flex: 0 0 auto; text-align: right; font-weight: 600; white-space: nowrap; }
 .pay-col-amount--pay { color: #2ea6d0; }
 .pay-col-amount--refund, .pay-table-row--proxy .pay-col-date, .pay-table-row--proxy .pay-col-time, .pay-table-row--proxy .pay-col-method, .pay-table-row--proxy .pay-col-cell, .pay-table-row--proxy .pay-col-amount { color: #e64340; }
+/* 店员代付用紫色，和他人代付的红色分开 */
+.pay-table-row--staff .pay-col-date, .pay-table-row--staff .pay-col-time, .pay-table-row--staff .pay-col-method, .pay-table-row--staff .pay-col-cell, .pay-table-row--staff .pay-col-amount { color: #7c3aed; }
 .refund-note { color: #65738a; font-size: 22rpx; line-height: 1.5; padding: 6rpx 0 12rpx; word-break: break-all; }
 .pay-empty { color: #999; font-size: 26rpx; text-align: center; padding: 20rpx 0; }

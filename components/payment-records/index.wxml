@@ -3,7 +3,7 @@
     <text class="pay-col-date">日期</text><text class="pay-col-time">时间</text><text class="pay-col-method">支付方式</text><text class="pay-col-cell">手机号</text><text class="pay-col-amount">金额</text>
   </view>
   <block wx:for="{{payRows}}" wx:key="id">
-    <view class="pay-table-row {{item._isProxy ? 'pay-table-row--proxy' : ''}}">
+    <view class="pay-table-row {{item._isStaffPaid ? 'pay-table-row--staff' : item._isProxy ? 'pay-table-row--proxy' : ''}}">
       <text class="pay-col-date">{{item.paid_dateDateStr || '—'}}</text><text class="pay-col-time">{{item.paid_dateTimeStr || ''}}</text>
       <text class="pay-col-method">{{item.pay_method || '—'}}</text>
       <view class="pay-col-cell"><text>{{item._proxyCellMasked}}</text><phone-copy wx:if="{{item._isProxy}}" phone="{{item._proxyCellMasked}}" /></view>

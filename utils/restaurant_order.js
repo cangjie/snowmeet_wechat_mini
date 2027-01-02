@@ -60,7 +60,7 @@ function display(order) {
     return { id: payment.id, _time: validDate ? date.getTime() : null, method: payment.pay_method || '--', dateStr: validDate ? util.formatDate(date) : '--',
       timeStr: validDate ? util.formatTimeStr(date) : '--', amountStr: util.showAmount(Number(payment.amount) || 0),
       pay_method: payment.pay_method || '--', paid_dateDateStr: validDate ? util.formatDate(date) : '—',
-      paid_dateTimeStr: validDate ? util.formatTimeStr(date) : '', _isProxy: isProxy,
+      paid_dateTimeStr: validDate ? util.formatTimeStr(date) : '', _isProxy: isProxy, _isStaffPaid: isProxy && Number(payment.is_staff_paid) === 1,
       _proxyCellMasked: isProxy ? (payment.cell == null || String(payment.cell).trim() === '' ? '—' : String(payment.cell).trim()) : '' }
   })
   // 有一笔成功的付款是别人代付的，列表左侧显示「代」
