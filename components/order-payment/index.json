@@ -1,7 +1,7 @@
 {
   "component": true,
   "usingComponents": {
-    "pay-for-member": "/components/pay-for-member/index",
+    "restaurant-collect": "/components/restaurant-collect/index",
     "van-icon": "@vant/weapp/icon/index"
   }
 }

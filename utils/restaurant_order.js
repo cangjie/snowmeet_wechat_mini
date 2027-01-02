@@ -45,7 +45,7 @@ function display(order) {
     ? String(confirmedLine.on_account_confirmed_at).replace('T', ' ').slice(0, 16) : ''
   result.onAccountSummaryText = onAccountConfirmStatus === 'confirmed'
     ? ('已确认' + (confirmedMemberName ? ' · ' + confirmedMemberName : ''))
-    : ('未确认' + (onAccountName ? ' · 美团挂账人: ' + onAccountName : ''))
+    : ('未确认' + (onAccountName ? (order.onAccountStaff || order.contact_num ? ' · 挂账人: ' : ' · 美团挂账人: ') + onAccountName : ''))
   const tables = (order.restaurantLines || []).map(line => line && line.table_no).filter(Boolean)
   result.tableNoStr = tables.length ? [...new Set(tables)].join('、') : (order.restaurantInfo && order.restaurantInfo.table_no) || '--'
   result.paidDateStr = latest ? util.formatDate(latest) : '--'

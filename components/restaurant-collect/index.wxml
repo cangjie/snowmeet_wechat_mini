@@ -1,0 +1,28 @@
+<view class="rc">
+  <block wx:if="{{method === 'jd'}}">
+    <image wx:if="{{jdQr}}" class="rc-qr" src="{{jdQr}}" mode="aspectFit" binderror="jdQrError" bindtap="previewJdQr"/>
+    <view wx:else class="rc-qr rc-qr--empty">{{jdQrFailed ? '京东收银二维码没有显示出来' : '正在加载二维码'}}</view>
+    <view class="rc-hint">请顾客扫京东收银的码付款，收到后填写金额点确认</view>
+  </block>
+  <view wx:elif="{{method === 'staff'}}" class="rc-hint">用你自己的微信付款，点按钮直接支付</view>
+  <view wx:elif="{{method === 'account'}}" class="rc-hint">挂账 ¥{{due}}，会记下是你点的挂账</view>
+
+  <view wx:if="{{method !== 'account'}}" class="rc-row">
+    <text class="rc-label">{{method === 'staff' ? '代付金额' : '收到金额'}}</text>
+    <input class="rc-input rc-input--amount" type="digit" maxlength="11" placeholder="金额" value="{{amount}}" bindinput="amountInput"/>
+  </view>
+  <view wx:if="{{method === 'account'}}" class="rc-row">
+    <text class="rc-label">顾客姓名</text>
+    <input class="rc-input" maxlength="50" placeholder="必填" value="{{name}}" bindinput="nameInput"/>
+  </view>
+  <view wx:if="{{method === 'account' || method === 'staff'}}" class="rc-row">
+    <text class="rc-label">顾客手机</text>
+    <input class="rc-input" type="number" maxlength="11" placeholder="{{method === 'staff' ? '选填，订单归这位顾客' : '必填'}}" value="{{phone}}" bindinput="phoneInput"/>
+  </view>
+  <view wx:if="{{memberText && (method === 'account' || method === 'staff')}}" class="rc-member">{{memberText}}</view>
+  <view wx:if="{{method === 'account'}}" class="rc-row">
+    <text class="rc-label">备注</text>
+    <input class="rc-input" maxlength="100" placeholder="选填" value="{{memo}}" bindinput="memoInput"/>
+  </view>
+  <button class="rc-btn {{method === 'staff' ? 'rc-btn--wechat' : ''}} {{busy || loading ? 'rc-btn--disabled' : ''}}" disabled="{{busy || loading}}" bindtap="submit">{{busy ? '处理中…' : loading ? '正在准备…' : method === 'staff' ? '微信支付' : method === 'account' ? '确认挂账' : '确认收款'}}</button>
+</view>

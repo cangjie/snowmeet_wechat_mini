@@ -1085,10 +1085,6 @@ const setRestaurantDiscountsPromise = function (orderId, lineId, expectedAmount,
   const url = app.globalData.requestPrefix + 'RestaurantOrder/SetDiscounts/' + orderId + '/' + lineId + '?sessionKey=' + encodeURIComponent(sessionKey || '')
   return util.performWebRequest(url, { expectedAmount, discounts })
 }
-const markRestaurantOrderOnAccountPromise = function (orderId, onAccountName, memo, sessionKey) {
-  const url = app.globalData.requestPrefix + 'RestaurantSelfPay/MarkOrderOnAccount?sessionKey=' + encodeURIComponent(sessionKey || '')
-  return util.performWebRequest(url, { orderId, onAccountName, memo })
-}
 const updateRentItemPromise = function(rentItem, scene, sessionKey){
   var updateUrl = app.globalData.requestPrefix + 'Rent/UpdateRentItemByStaff?scene=' + encodeURIComponent(scene) + '&sessionKey=' + sessionKey
   return util.performWebRequest(updateUrl, rentItem)
@@ -2402,7 +2398,6 @@ module.exports = {
   revokeRestaurantVoucherPromise,
   deleteRestaurantLinePromise,
   setRestaurantDiscountsPromise,
-  markRestaurantOrderOnAccountPromise,
   updateRentalPromise,
   updateRentalGuarantyPromise,
   updateCarePromise,

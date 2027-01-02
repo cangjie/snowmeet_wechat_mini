@@ -596,7 +596,7 @@ test('逐笔退款包含线下支付时要求先线下退款', async t => {
 // 详情页改优惠：后端用一个小账本模拟，存什么下次就读到什么
 function discountPage(t, extra = {}) {
   const env = setup(t)
-  const state = { discounts: [], saved: [], onAccount: [], fail: null, order: {} }
+  const state = { discounts: [], saved: [], fail: null, order: {} }
   const total = () => state.discounts.reduce((s, d) => s + d.amount, 0)
   const page = loadPage('pages/restaurant/order_detail/index.js', {
     getOrderByStaffPromise: async () => ({ id: 55, type: '餐饮', paidAmount: 0, refundAmount: 0, closed: 0, availablePayments: [], discounts: state.discounts, ...state.order }),
@@ -607,8 +607,7 @@ function discountPage(t, extra = {}) {
       if (state.fail) throw state.fail
       state.saved.push({ orderId, lineId, expected, discounts })
       state.discounts = discounts.map((d, i) => ({ id: i + 1, valid: 1, sub_biz_type: 'mini_selfpay', biz_type: d.type, amount: d.amount, memo: d.reason }))
-    },
-    markRestaurantOrderOnAccountPromise: async (...args) => { state.onAccount.push(args); state.order = { pay_option: '挂账' } }
+    }
   })
   return { env, page, state }
 }
@@ -650,10 +649,6 @@ test('详情页：只填实减、招待、整单招待和挂账', async t => {
   await page.confirmFullEntertain()
   assert.equal(page.data.bill, '0')
   assert.equal(page.data.discountLineId, 7)
-  page.onAccountNameInput({ detail: { value: ' 张三 ' } })
-  await page.confirmMarkOnAccount()
-  assert.deepEqual(state.onAccount, [[55, '张三', '', 'sk']])
-  assert.equal(page.data.discountLineId, 0)
 })
 
 test('详情页：保存失败提示原因并恢复成服务器上的优惠', async t => {

@@ -46,9 +46,6 @@
     <view class="proxy-tip proxy-tip--foot">也可以由店员直接收款：</view>
   </view>
 
-  <!-- 店员代付：目前只有餐饮 -->
-  <pay-for-member wx:if="{{isRestaurant && !isZeroAmount && payMethod !== 'other'}}" phone="{{payFor.phone}}" name="{{payFor.name}}" isNew="{{payFor.isNew}}" orderMemberId="{{order.member_id || 0}}" bind:change="onPayForChange"/>
-
   <!-- 二维码 -->
   <view wx:if="{{!isZeroAmount && (payMethod === 'wechat' || payMethod === 'alipay')}}" class="qr-card">
     <view class="qr-frame">
@@ -59,9 +56,13 @@
     </view>
     <view class="qr-tip">
       <van-icon name="scan" size="16px" color="#4aa9e9"/>
-      <text>请{{payFor.on ? '店员' : '顾客'}}扫描二维码支付</text>
+      <text>请顾客扫描二维码支付</text>
     </view>
     <view wx:if="{{isCare && payMethod === 'wechat'}}" class="care-pay-hint">请订单会员本人的微信扫码支付</view>
+    <view class="proxy-pay {{proxyPay ? 'proxy-pay--on' : ''}}" bindtap="onProxyPayTap" wx:if="{{isRestaurant && qrCodeUrl}}">
+      <view class="proxy-pay-box">{{proxyPay ? '✓' : ''}}</view>
+      <text>他人代付</text>
+    </view>
     <view class="qr-meta">
       <text class="qr-meta-label">支付状态</text>
       <view class="qr-meta-status qr-meta-status--{{payStage}}">
@@ -96,13 +97,48 @@
       </view>
       <van-icon name="{{payMethod === 'alipay' ? 'checked' : 'circle'}}" size="20px" color="{{payMethod === 'alipay' ? '#4aa9e9' : '#bfc7d1'}}"/>
     </view>
+    <block wx:if="{{isRestaurant}}">
+      <view class="pay-row {{payMethod === 'jd' ? 'pay-row--active' : ''}}" data-method="jd" bindtap="onMethodTap">
+        <view class="pay-row-left">
+          <view class="pay-icon pay-icon--jd"><van-icon name="qr" size="14px" color="#ffffff"/></view>
+          <text class="pay-row-text">京东收银</text>
+        </view>
+        <van-icon name="{{payMethod === 'jd' ? 'checked' : 'circle'}}" size="20px" color="{{payMethod === 'jd' ? '#4aa9e9' : '#bfc7d1'}}"/>
+      </view>
+      <view class="pay-row {{payMethod === 'cash' ? 'pay-row--active' : ''}}" data-method="cash" bindtap="onMethodTap">
+        <view class="pay-row-left">
+          <view class="pay-icon pay-icon--cash"><van-icon name="gold-coin-o" size="14px" color="#ffffff"/></view>
+          <text class="pay-row-text">现金</text>
+        </view>
+        <van-icon name="{{payMethod === 'cash' ? 'checked' : 'circle'}}" size="20px" color="{{payMethod === 'cash' ? '#4aa9e9' : '#bfc7d1'}}"/>
+      </view>
+      <view class="pay-row {{payMethod === 'staff' ? 'pay-row--active' : ''}}" data-method="staff" bindtap="onMethodTap">
+        <view class="pay-row-left">
+          <view class="pay-icon pay-icon--wechat"><van-icon name="friends" size="14px" color="#ffffff"/></view>
+          <text class="pay-row-text">店员代付（用自己的微信付）</text>
+        </view>
+        <van-icon name="{{payMethod === 'staff' ? 'checked' : 'circle'}}" size="20px" color="{{payMethod === 'staff' ? '#4aa9e9' : '#bfc7d1'}}"/>
+      </view>
+      <view wx:if="{{canOnAccount}}" class="pay-row {{payMethod === 'account' ? 'pay-row--active' : ''}}" data-method="account" bindtap="onMethodTap">
+        <view class="pay-row-left">
+          <view class="pay-icon pay-icon--other"><van-icon name="notes-o" size="14px" color="#ffffff"/></view>
+          <text class="pay-row-text">挂账</text>
+        </view>
+        <van-icon name="{{payMethod === 'account' ? 'checked' : 'circle'}}" size="20px" color="{{payMethod === 'account' ? '#4aa9e9' : '#bfc7d1'}}"/>
+      </view>
+    </block>
     <view class="pay-row {{payMethod === 'other' ? 'pay-row--active' : ''}}" data-method="other" bindtap="onMethodTap">
       <view class="pay-row-left">
         <view class="pay-icon pay-icon--other"><van-icon name="card" size="14px" color="#ffffff"/></view>
-        <text class="pay-row-text">其他支付（现金 / 刷卡）</text>
+        <text class="pay-row-text">{{isRestaurant ? '其他支付（刷卡等）' : '其他支付（现金 / 刷卡）'}}</text>
       </view>
       <van-icon name="{{payMethod === 'other' ? 'checked' : 'circle'}}" size="20px" color="{{payMethod === 'other' ? '#4aa9e9' : '#bfc7d1'}}"/>
     </view>
+  </view>
+
+  <!-- 餐饮：京东收银、现金、店员代付、挂账 -->
+  <view wx:if="{{isRestaurant && !isZeroAmount && paymentStatus !== 'paid' && (payMethod === 'jd' || payMethod === 'cash' || payMethod === 'staff' || payMethod === 'account')}}" class="other-panel">
+    <restaurant-collect method="{{payMethod}}" due="{{order.paying_amount}}" orderId="{{order.id}}" contactName="{{collectContact.name}}" contactPhone="{{collectContact.phone}}" bind:done="onCollectDone" bind:unpaid="loadOrder"/>
   </view>
 
   <!-- 养护·他人储值支付入口 -->

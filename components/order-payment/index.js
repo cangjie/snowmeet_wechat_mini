@@ -3,6 +3,7 @@
 // 支持：微信支付（二维码 + WebSocket）、支付宝（暂时复用微信二维码 mock）、其他（现金/POS/京东 → 弹 modal 确认）。
 const app = getApp()
 const util = require('../../utils/util.js')
+const confirmProxyPay = require('../../utils/proxy_pay_confirm.js')
 const data = require('../../utils/data.js')
 const localQrImage = require('../../utils/local_qr_image.js')
 const depositPart = require('../../utils/care_deposit_part.js')
@@ -13,7 +14,7 @@ Component({
     orderId: Number
   },
   data: {
-    payMethod: '',                 // 'wechat' | 'alipay' | 'other'
+    payMethod: '',                 // 'wechat' | 'alipay' | 'other'，餐饮还有 'jd' | 'cash' | 'staff' | 'account'
     order: null,
     payingAmountStr: '',
     qrCodeUrl: '',
@@ -30,7 +31,9 @@ Component({
     isZeroAmount: false,
     isCare: false,            // 养护订单
     isRestaurant: false,      // 餐饮接待单
-    payFor: { on: false, phone: '', name: '', isNew: false }, // 店员代付：订单归这个手机号的会员
+    collectContact: { name: '', phone: '' }, // 餐饮挂账：先填上订单已有的顾客姓名电话
+    proxyPay: false,          // 餐饮「他人代付」：只在这笔付款上记一下
+    canOnAccount: false,      // 餐饮还没收过款、不是挂账的单才能挂账
     careWriteoff: false,      // 养护核销单（储值/卡券，无需外部支付）→ 微信核验会员本人 + 核销
     careDepositPart: false,   // 养护单勾了储值但余额不够整单：先「储值抵扣」一部分，其余另付
     depositPartAmount: 0,     // 这次要抵扣的储值金额（= 会员可用余额）
@@ -56,7 +59,7 @@ Component({
         that.loadOrder()
         data.GetUnCommonPayMethodPromise && data.GetUnCommonPayMethodPromise().then(function (methods) {
           if (methods && methods.length) {
-            that.setData({ othersPayMethods: methods })
+            that.setData({ othersPayMethods: that._otherMethods(methods) })
           }
         }).catch(function () {})
       })
@@ -141,6 +144,12 @@ Component({
           return
         }
         if (!careWriteoff) { patch.isZeroAmount = true }
+      }
+      if (patch.isRestaurant) {
+        var member = order.member || {}
+        patch.collectContact = { name: order.contact_name || member.real_name || '', phone: order.contact_num || member.cell || '' }
+        patch.canOnAccount = String(order.pay_option || '').trim() !== '挂账' && !(Number(order.paidAmount) > 0)
+        patch.othersPayMethods = that._otherMethods(that.data.othersPayMethods, true)
       }
       that.setData(patch)
       if (patch.proxyPending) that.triggerEvent('proxy', { pending: true, token: order.careProxyDeposit.token, remaining: order.paying_amount, order: order })
@@ -340,11 +349,32 @@ Component({
       var method = e.currentTarget.dataset.method
       if (method !== this.data.payMethod) this._startMethod(method)
     },
-    // 设好代付直接出码（还没选收款方式的用微信）；取消代付也要换码，旧码作废
-    onPayForChange(e) {
-      if (e.detail.phone === this.data.payFor.phone) return
-      this.setData({ payFor: e.detail })
-      this._startMethod(this.data.payMethod || 'wechat')
+    // 餐饮的京东收银、现金单独有一行，「其他支付」里不重复列
+    _otherMethods(methods, restaurant) {
+      return restaurant || this.data.isRestaurant ? methods.filter(function (m) { return m !== '京东收银' && m !== '现金' }) : methods
+    },
+    // 餐饮店员当场收到了（京东收银、现金、店员代付），或挂好了账
+    onCollectDone(e) {
+      var that = this
+      var detail = e.detail, orderId = that.data.order.id
+      var toDetail = function () { wx.redirectTo({ url: '/pages/restaurant/order_detail/index?id=' + orderId }) }
+      if (detail.payMethod === '挂账') {
+        wx.showToast({ title: '已挂账', icon: 'success' })
+        toDetail()
+        return
+      }
+      return data.getOrderByStaffPromise(orderId, app.globalData.sessionKey).then(function (order) {
+        // 没收齐的留在本页，接着收剩下的
+        if (Number(order.paying_amount) > 0) {
+          that.setData({ payMethod: '' })
+          that._renderOrder(order, null)
+          wx.showToast({ title: '已收，还差 ' + util.showAmount(order.paying_amount), icon: 'none' })
+          return
+        }
+        that._paidHandled = true
+        that.setData({ paymentStatus: 'paid', payStage: 'paid', payStageLabel: '已收款' })
+        that.triggerEvent('paid', { orderId: orderId, payMethod: detail.payMethod, order: order })
+      }).catch(toDetail)
     },
     _startMethod(method) {
       var that = this
@@ -401,17 +431,11 @@ Component({
       if (!order) return
       var version = that._paymentQrVersion || 0
       that.setData({ loadingQr: true })
-      var payFor = that.data.payFor.phone
       var body = { orderId: order.id, payChannel: that.data.payMethod }
-      if (payFor) body.payForPhone = payFor
       that._selfPayRequest('CreateForOrder', body).then(function (view) {
         if ((that._paymentQrVersion || 0) !== version) return
-        if (payFor && view.payForPhone !== payFor) {
-          // 后端还是旧版，不认代付：不能出一个归付款人的码
-          that.setData({ payFor: { on: false, phone: '', name: '', isNew: false }, payMethod: '', loadingQr: false })
-          wx.showToast({ title: '暂时不能代付', icon: 'none' })
-          return
-        }
+        that._selfPayId = view.id
+        that.setData({ proxyPay: !!view.proxyPay })
         var qrCodeUrl = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
         // 付款单要等顾客填了金额才有，所以这里不设 paymentId，离开本页也不会取消顾客正在付的款
         that._displayPaymentQr(null, qrCodeUrl, version)
@@ -423,6 +447,18 @@ Component({
       }).catch(function () {
         if ((that._paymentQrVersion || 0) === version) that.setData({ loadingQr: false })
       })
+    },
+    // 不换码，不影响订单归谁；换微信、支付宝时后端会沿用
+    onProxyPayTap() {
+      var that = this, version = that._paymentQrVersion || 0, proxyPay = !that.data.proxyPay
+      if (that._proxyBusy || !that._selfPayId) return
+      that._proxyBusy = true
+      return confirmProxyPay(proxyPay).then(function (ok) {
+        if (!ok || (that._paymentQrVersion || 0) !== version) return
+        return that._selfPayRequest('SetProxyPay', { id: that._selfPayId, proxyPay: proxyPay }).then(function () {
+          if ((that._paymentQrVersion || 0) === version) that.setData({ proxyPay: proxyPay })
+        })
+      }).catch(function () {}).then(function () { that._proxyBusy = false })
     },
     _stopSelfPayPolling() {
       if (this._selfPayTimer) { clearInterval(this._selfPayTimer); this._selfPayTimer = null }

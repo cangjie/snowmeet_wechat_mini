@@ -6,6 +6,7 @@ const shortfall = require('../../../utils/restaurant_shortfall.js')
 const localQrImage = require('../../../utils/local_qr_image.js')
 const { payCard, homeCard } = require('../../../utils/pay_card.js')
 const util = require('../../../utils/util.js')
+const confirmProxyPay = require('../../../utils/proxy_pay_confirm.js')
 const cover = require('../../../utils/pay_card_image.js')
 const restaurantOrder = require('../../../utils/restaurant_order.js')
 const selectionOf = tableNo => [{ tableNo, amount: null }]
@@ -73,6 +74,9 @@ function buildTableList(recent, older, today, layout) {
   const rows = sortByTable(recent.map(o => row(o, false)).concat(older.map(o => row(o, true))), layout)
   return { pendingTables: rows.filter(r => !r.settled), settledTables: rows.filter(r => r.settled) }
 }
+// 要出二维码的收款方式；其余（jd 京东收银、cash 现金、staff 店员代付、account 挂账）由 restaurant-collect 组件收
+const CHANNELS = [['wechat', '微信收款'], ['alipay', '支付宝收款'], ['jd', '京东收银'], ['cash', '现金'], ['staff', '店员代付'], ['account', '挂账']].map(([key, name]) => ({ key, name }))
+const isQr = channel => channel === 'wechat' || channel === 'alipay'
 // 码失效后自动换新的次数上限：活不到 RENEW_WINDOW 就又失效的，连续换这么多次就停，等店员手动重新生成
 const MAX_RENEW = 3, RENEW_WINDOW = 60000
 // 几张单里最早的抓取时间；有一张没有时间就返回空
@@ -85,7 +89,7 @@ Page({
   // 本页只选一桌（data.tables 最多一项），桌号和应付金额都有了立即出码；一单多桌在扫码后的页面加。
   // bill 是顾客应付金额（美团应收减去优惠，店员可改）；issued 是当前这个码记下的金额，空串表示没有码
   // 选好桌号后自动填入这桌美团未结账单的应收（_autoBill 记着自动填的值，店员自己填过、改过就不再覆盖），autoBillNote 是提示
-  data: { ...picker.initialData(), pendingTables: [], settledTables: [], tiles: [], tileCount: { empty: 0, unpaid: 0, paid: 0 }, listOpen: true, listLoaded: false, waiting: '', waitSeconds: 0, listSyncedAt: '', listWarning: '', bill: '', billError: false, issued: '', payChannel: 'wechat', payFor: { on: false, phone: '', name: '', isNew: false }, qr: '', sharing: false, loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], meituanOlderOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '', onAccountBusy: false },
+  data: { ...picker.initialData(), pendingTables: [], settledTables: [], tiles: [], tileCount: { empty: 0, unpaid: 0, paid: 0 }, listOpen: true, listLoaded: false, waiting: '', waitSeconds: 0, listSyncedAt: '', listWarning: '', bill: '', billError: false, issued: '', channels: CHANNELS, proxyPay: false, proxyBusy: false, payChannel: 'wechat', sessionId: 0, qr: '', sharing: false, loading: false, message: '', meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], meituanOlderOrders: [], selectedMeituanOrderNo: '', meituanMeta: null, autoBillNote: '', discountExpanded: false, discountType: '', discountAmountInput: '', discountReasonInput: '', discounts: [], originalBill: '', discountTotalStr: '', activeOrderTool: '', giftedDishKeys: {}, toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: ''},
   ...picker.methods,
   onLoad() {
     this._version = 0; this._meituanReqId = 0; this._timer = null; this._id = null; this._defaultAllocation = true; this._autoBill = ''; this._meituanOrderNo = ''; this._issuedMeituanOrderNo = ''; this._meituanReceivable = null; this._unpaidAllCache = null; this._preloadInFlight = null; this._olderOrders = []; this._pickedOlder = ''
@@ -96,12 +100,14 @@ Page({
     // 从别的页面回来：可能刚收过款，桌台列表重新查
     if (this._hidden) this._unpaidAllCache = null
     this._hidden = false
+    // 微信支付弹出、收起也会走到这里：店员正在付款，不能重新出码
+    if (this._collecting) return this.keepListFresh()
     this.preloadMeituanUnpaid()
     this.keepListFresh()
     if (!this.data.tables.length) return
     this.loadMeituanUnpaid(this.data.tables[0].tableNo, false, false)
-    if (!this._id || !this.data.qr) return this.create()
-    this.watch()
+    if (!this._id || (isQr(this.data.payChannel) && !this.data.qr)) return this.create()
+    if (isQr(this.data.payChannel)) this.watch()
   },
   onHide() { this.pause() },
   onUnload() { this.pause() },
@@ -298,27 +304,6 @@ Page({
       .concat([{ type: '餐饮招待', amount: remaining, reason, _key: 'entertain' }])
     this._applyDiscounts(next)
   },
-  onAccountNameInput(e) { this.setData({ onAccountNameInput: e.detail.value }) },
-  onAccountMemoInput(e) { this.setData({ onAccountMemoInput: e.detail.value }) },
-  async confirmMarkOnAccount() {
-    if (this.data.onAccountBusy) return
-    if (!this._id) {
-      wx.showToast({ title: '请先选桌并生成收款码', icon: 'none' })
-      return
-    }
-    this.setData({ onAccountBusy: true })
-    try {
-      const res = await api.markOnAccount(this._id, (this.data.onAccountNameInput || '').trim(), (this.data.onAccountMemoInput || '').trim())
-      this._unpaidAllCache = null
-      this.stop()
-      wx.showToast({ title: '已转为挂账', icon: 'success' })
-      if (res && res.orderId && typeof wx.navigateTo === 'function') {
-        wx.navigateTo({ url: '/pages/restaurant/order_detail/index?id=' + res.orderId })
-      }
-    } catch (err) {
-      wx.showToast({ title: typeof err === 'string' && err ? err : '转挂账失败，请重试', icon: 'none' })
-    } finally { this.setData({ onAccountBusy: false }) }
-  },
   openPreOrderDetail() {
     if (this.data.preOrderId && typeof wx.navigateTo === 'function') {
       wx.navigateTo({ url: '/pages/restaurant/order_detail/index?id=' + this.data.preOrderId })
@@ -342,15 +327,43 @@ Page({
       this.setData({ payChannel: channel })
       return
     }
+    // 京东收银、现金、店员代付、挂账不用二维码：收起来，不再盯着顾客扫没扫
+    if (!isQr(channel)) {
+      this.stop()
+      this.setData({ payChannel: channel, qr: '', message: '' })
+      return this._id ? this.setData({ loading: false }) : this.create()
+    }
     return this.reissue({ payChannel: channel })
   },
-  // 店员代付：设了手机号，这个码付的款归那位会员；取消就恢复成谁付款归谁
-  payForChange(e) {
-    const payFor = e.detail
-    if (payFor.phone === this.data.payFor.phone) return
-    return this.reissue({ payFor })
+  // 他人代付：只在这笔付款上记一下，不换码、不影响订单归谁。店员没动过的按码上原来的显示
+  async proxyTap() {
+    if (this.data.proxyBusy || this.data.loading || !this._id) return
+    const id = this._id, proxyPay = !this.data.proxyPay
+    this.setData({ proxyBusy: true })
+    try {
+      // 问的时候顾客扫了码、或换了码，就不改了
+      if (!await confirmProxyPay(proxyPay) || this._id !== id) return
+      await api.setProxyPay(id, proxyPay)
+      this._proxyTouched = true
+      this.setData({ proxyPay })
+    } catch (_) {} finally { this.setData({ proxyBusy: false }) }
   },
-  // 收款方式或代付变了，换一个码。顾客如果刚好已经扫了旧码，按已扫码处理
+  // 京东收银、现金、店员代付：收到了，进订单详情（没收齐的那里继续收）；挂账也一样
+  collectDone(e) {
+    const { orderId, payMethod, remaining } = e.detail
+    this._unpaidAllCache = null
+    this.stop()
+    wx.showToast({ title: payMethod === '挂账' ? '已挂账' : remaining > 0 ? '已收，还差 ¥' + remaining : '已收款', icon: remaining > 0 ? 'none' : 'success' })
+    wx.redirectTo({ url: '/pages/restaurant/order_detail/index?id=' + orderId })
+  },
+  // 店员代付没付成：手填金额的刚建了订单，到这张订单的收款页接着收，免得再建一张；匹配了美团单的留在本页
+  collectUnpaid(e) {
+    this._unpaidAllCache = null
+    if (!this._meituanOrderNo) return wx.redirectTo({ url: '/pages/payment/settle/index?orderId=' + e.detail.orderId })
+    return this.create()
+  },
+  collectBusy(e) { this._collecting = e.detail.busy },
+  // 收款方式变了，换一个码。顾客如果刚好已经扫了旧码，按已扫码处理
   async reissue(patch) {
     const table = this.data.tables[0]
     const id = this._id
@@ -381,6 +394,7 @@ Page({
     if (dropAuto) this._autoBill = ''
     if (tableChanged) {
       this._renewCount = 0
+      this._proxyTouched = false
       this._meituanOrderNo = ''
       this._issuedMeituanOrderNo = ''
       this._meituanReceivable = null
@@ -391,7 +405,7 @@ Page({
     const nextData = { tables: tableNo ? [{ tableNo }] : [], ...(tableChanged ? { listOpen: !tableNo } : {}), billError: !!bill && !picker.money(bill),
       issued, qr: '', loading: !!issued, message: issued ? '正在生成二维码' : '' }
     if (dropAuto) Object.assign(nextData, { bill: '', autoBillNote: '' })
-    if (tableChanged) Object.assign(nextData, { payFor: { on: false, phone: '', name: '', isNew: false }, selectedMeituanOrderNo: '', meituanLinkedOrders: [], meituanOlderOrders: [], discountExpanded: false, discountType: '', discounts: [], giftedDishKeys: {}, discountAmountInput: '', discountReasonInput: '', originalBill: '', discountTotalStr: '', activeOrderTool: '', toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '', onAccountNameInput: '', onAccountMemoInput: '' })
+    if (tableChanged) Object.assign(nextData, { proxyPay: false, selectedMeituanOrderNo: '', meituanLinkedOrders: [], meituanOlderOrders: [], discountExpanded: false, discountType: '', discounts: [], giftedDishKeys: {}, discountAmountInput: '', discountReasonInput: '', originalBill: '', discountTotalStr: '', activeOrderTool: '', toolAmountInput: '', toolReasonInput: '', preOrderId: null, preOrderCode: '' })
     if (!tableNo) {
       this._meituanReqId++
       Object.assign(nextData, { meituanLoading: false, meituanRefreshing: false, meituanOrders: [], meituanLinkedOrders: [], selectedMeituanOrderNo: '', meituanMeta: null })
@@ -755,33 +769,38 @@ Page({
     const bill = this.data.bill
     if (!picker.money(bill)) { this.setData({ issued: '', qr: '', loading: false, message: '' }); return }
     this._issuedMeituanOrderNo = this._meituanOrderNo || ''
-    this.setData({ issued: bill, qr: '', loading: true, message: '正在生成二维码' })
-    const payFor = this.data.payFor.phone
+    const channel = this.data.payChannel, qrPay = isQr(channel)
+    this.setData({ issued: bill, qr: '', sessionId: 0, loading: true, message: qrPay ? '正在生成二维码' : '' })
     try {
       await app.loginPromiseNew
-      const view = await api.create(selectionOf(table.tableNo), 'first', Number(bill), this.data.payChannel, this._meituanOrderNo || undefined, serializeDiscounts(this.data.discounts), this._meituanReceivable, payFor || undefined)
+      const view = await api.create(selectionOf(table.tableNo), 'first', Number(bill), qrPay ? channel : 'wechat', this._meituanOrderNo || undefined, serializeDiscounts(this.data.discounts), this._meituanReceivable)
       // 选桌时会连着出两次码，前一次即使作废，建好的也是本页的单：先记下来，免得接着查美团时误报“已关联”
       const current = this.data.tables[0]
       if (view && view.orderId && current && current.tableNo === table.tableNo) this.setData({ preOrderId: view.orderId, preOrderCode: view.orderCode || '' })
       if (version !== this._version) return
-      if (payFor && view.payForPhone !== payFor) {
-        // 后端还是旧版，不认代付：不能出一个归付款人的码
-        this.setData({ payFor: { on: false, phone: '', name: '', isNew: false }, loading: false, message: '暂时不能代付，请重新生成二维码' })
-        return
-      }
       this._id = view.id
       this._issuedAt = Date.now()
       this._neverExpires = !!view.neverExpires
       this._code = view.code
+      this.setData({ sessionId: view.id })
+      if (!qrPay) {
+        if (view.orderId) this._unpaidAllCache = null
+        this.setData({ loading: false, preOrderId: view.orderId || null, preOrderCode: view.orderCode || '' })
+        return
+      }
+      // 换了新码（改金额、换微信支付宝），店员勾过的带过去，记好了再显示二维码
+      if (this._proxyTouched && !!view.proxyPay !== this.data.proxyPay) await api.setProxyPay(view.id, this.data.proxyPay)
+      else this.setData({ proxyPay: !!view.proxyPay })
+      if (version !== this._version) return
       const url = app.globalData.requestPrefix + 'MediaHelper/GetQRCode?qrCodeText=' + encodeURIComponent(view.qrText)
       const qr = localQrImage.isLocalUrl(url) ? await localQrImage.load(url) : url
       if (version !== this._version) return
-      const msg = `请${payFor ? '店员' : '顾客'}用${this.data.payChannel === 'alipay' ? '支付宝' : '微信'}扫码，支付成功后自动打开订单详情`
+      const msg = `请顾客用${this.data.payChannel === 'alipay' ? '支付宝' : '微信'}扫码，支付成功后自动打开订单详情`
       if (view && view.orderId) this._unpaidAllCache = null
       this.setData({ qr, loading: false, message: msg, preOrderId: view.orderId || null, preOrderCode: view.orderCode || '' })
       if (this.data.payChannel !== 'alipay') cover.warm(this, this._coverInfo())
       this._timer = setInterval(() => this.poll(version), 1500)
-    } catch (_) { if (version === this._version) this.setData({ loading: false, message: '出码失败，请重新生成' }) }
+    } catch (_) { if (version === this._version) this.setData({ loading: false, message: qrPay ? '出码失败，请重新生成' : '没有准备好，请重试' }) }
   },
   async poll(version) {
     try {

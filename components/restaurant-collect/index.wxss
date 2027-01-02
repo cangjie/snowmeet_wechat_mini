@@ -1,0 +1,13 @@
+.rc { padding-top: 20rpx; text-align: left; }
+.rc-qr { display: block; width: 420rpx; height: 420rpx; margin: 0 auto 16rpx; }
+.rc-qr--empty { display: flex; align-items: center; justify-content: center; border-radius: 14rpx; background: #f4f7f9; color: #647781; font-size: 25rpx; }
+.rc-hint { margin-bottom: 20rpx; font-size: 25rpx; color: #647781; text-align: center; }
+.rc-row { display: flex; align-items: center; gap: 18rpx; margin-bottom: 18rpx; }
+.rc-label { width: 124rpx; flex-shrink: 0; font-size: 27rpx; color: #415663; }
+.rc-input { flex: 1; min-width: 0; height: 84rpx; min-height: 84rpx; box-sizing: border-box; padding: 0 22rpx; border: 1rpx solid #d9e2ec; border-radius: 12rpx; background: #f8fafc; font-size: 30rpx; }
+.rc-input--amount { font-size: 36rpx; font-weight: 700; }
+.rc-member { margin: -6rpx 0 18rpx 142rpx; font-size: 24rpx; color: #166534; }
+.rc-btn { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 88rpx; margin: 8rpx 0 0; padding: 0; border: 0; border-radius: 14rpx; background: #006495; color: #fff; font-size: 30rpx; font-weight: 600; line-height: normal; }
+.rc-btn::after { border: 0; }
+.rc-btn--wechat { background: #07c160; }
+.rc-btn.rc-btn--disabled { background: #dce7eb; color: #8fa3ac; }

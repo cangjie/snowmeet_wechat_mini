@@ -1,4 +1,4 @@
-<!-- 已设优惠、招待、挂账（打折是上面的 discount-table 组件），自助收款页和订单详情页共用；事件处理函数由页面提供 -->
+<!-- 已设优惠、招待（打折是上面的 discount-table 组件），自助收款页和订单详情页共用；事件处理函数由页面提供 -->
 <template name="discountPanel">
   <view class="mt-discount-panel">
     <view wx:if="{{discounts && discounts.length}}" class="mt-applied-box">
@@ -12,7 +12,6 @@
     </view>
     <view class="mt-tool-bar">
       <view class="mt-tool-btn {{activeOrderTool === 'entertain' ? 'mt-tool-btn--active' : ''}}" data-tool="entertain" bindtap="orderToolTap">招待</view>
-      <view class="mt-tool-btn {{activeOrderTool === 'on_account' ? 'mt-tool-btn--active' : ''}}" data-tool="on_account" bindtap="orderToolTap">挂账</view>
     </view>
     <view wx:if="{{activeOrderTool === 'entertain'}}" class="mt-tool-sub">
       <view class="mt-tool-inputs">
@@ -21,14 +20,6 @@
         <view class="mt-tool-confirm" bindtap="confirmPartialEntertain">部分招待</view>
       </view>
       <view class="mt-full-entertain" bindtap="confirmFullEntertain">整单招待（实收变 ¥0）</view>
-    </view>
-    <view wx:elif="{{activeOrderTool === 'on_account'}}" class="mt-tool-sub">
-      <view class="mt-tool-inputs">
-        <input class="mt-tool-input" placeholder="挂账人姓名（选填）" maxlength="50" value="{{onAccountNameInput}}" bindinput="onAccountNameInput"/>
-        <input class="mt-tool-input" placeholder="挂账备注（选填）" maxlength="100" value="{{onAccountMemoInput}}" bindinput="onAccountMemoInput"/>
-        <view class="mt-tool-confirm" bindtap="confirmMarkOnAccount">{{onAccountBusy ? '处理中…' : '确认挂账'}}</view>
-      </view>
-      <view class="auto-bill-note">无需顾客确认；转挂账后可在订单详情出示收款码让顾客支付平账</view>
     </view>
   </view>
 </template>

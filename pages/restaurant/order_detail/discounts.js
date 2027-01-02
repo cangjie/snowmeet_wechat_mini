@@ -1,7 +1,7 @@
-// 订单详情页的赠菜、打折、招待、挂账（和自助收款页同一套操作）。每次改完直接存到订单，再重新加载。
+// 订单详情页的赠菜、打折、招待（和自助收款页同一套操作）。每次改完直接存到订单，再重新加载。
 const tools = require('../discount_tools.js')
-const toolReset = { activeOrderTool: '', toolAmountInput: '', toolReasonInput: '', onAccountNameInput: '', onAccountMemoInput: '' }
-const initialData = () => ({ discountLineId: 0, discountMeituan: [], discounts: [], giftedDishKeys: {}, originalBill: '', discountTotalStr: '', bill: '', discountBusy: false, onAccountBusy: false, ...toolReset })
+const toolReset = { activeOrderTool: '', toolAmountInput: '', toolReasonInput: '' }
+const initialData = () => ({ discountLineId: 0, discountMeituan: [], discounts: [], giftedDishKeys: {}, originalBill: '', discountTotalStr: '', bill: '', discountBusy: false, ...toolReset })
 const toast = title => wx.showToast({ title, icon: 'none' })
 const confirm = (title, content) => new Promise(resolve => wx.showModal({ title, content, success: r => resolve(!!r.confirm), fail: () => resolve(false) }))
 
@@ -73,19 +73,6 @@ const methods = (data, app) => ({
   async confirmFullEntertain() {
     if (this.data.discountBusy || !await confirm('整单招待', '应付会变成 ¥0，已经收的钱要退给顾客。确认招待？')) return
     return this.changeDiscounts((list, base) => tools.entertainAll(list, base))
-  },
-  onAccountNameInput(e) { this.setData({ onAccountNameInput: e.detail.value }) },
-  onAccountMemoInput(e) { this.setData({ onAccountMemoInput: e.detail.value }) },
-  async confirmMarkOnAccount() {
-    if (this.data.onAccountBusy || this.data.discountBusy || !this.data.discountLineId) return
-    this.setData({ onAccountBusy: true })
-    try {
-      if (!await confirm('转为挂账', '转挂账后不能再改优惠。确认转为挂账？')) return
-      await data.markRestaurantOrderOnAccountPromise(this._orderId, this.data.onAccountNameInput.trim(), this.data.onAccountMemoInput.trim(), app.globalData.sessionKey)
-      wx.showToast({ title: '已转为挂账', icon: 'success' })
-      await this.loadOrder()
-    } catch (err) { toast(typeof err === 'string' && err ? err : '转挂账失败，请重试') }
-    finally { this.setData({ onAccountBusy: false }) }
   }
 })
 // 多收的钱：美团没结账时是预付余额，结了账就是该退的

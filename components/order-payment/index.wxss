@@ -143,6 +143,8 @@
 }
 .pay-icon--wechat { background: #09b83e; }
 .pay-icon--alipay { background: #1677ff; }
+.pay-icon--jd     { background: #e1251b; }
+.pay-icon--cash   { background: #e6942a; }
 .pay-icon--other  { background: var(--secondary, #545f73); }
 .pay-row-text { font-size: 13px; font-weight: 600; color: var(--on-surface, #0b1c30); }
 
@@ -254,3 +256,8 @@
                    font-size: 28rpx; line-height: 1.2; display: flex; align-items: center; justify-content: center; }
 .proxy-plain-btn::after { border: none; }
 .proxy-entry { margin-top: 16rpx; }
+
+.proxy-pay { display: flex; align-items: center; justify-content: center; gap: 14rpx; padding: 18rpx 0 6rpx; font-size: 28rpx; color: #415663; }
+.proxy-pay--on { color: #006495; font-weight: 600; }
+.proxy-pay-box { width: 38rpx; height: 38rpx; box-sizing: border-box; border: 2rpx solid #9fb0ba; border-radius: 8rpx; font-size: 28rpx; line-height: 34rpx; text-align: center; color: #fff; }
+.proxy-pay--on .proxy-pay-box { border-color: #006495; background: #006495; }

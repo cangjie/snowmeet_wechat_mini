@@ -13,8 +13,10 @@
   </view>
   <view wx:if="{{order && order.isOnAccount}}" class="card on-account-card">
     <view class="card-heading"><text>挂账信息</text><text class="oa-status-badge">{{order.orderStatus || '--'}}</text></view>
-    <view class="row"><text class="label">确认状态</text><text class="value">{{order.onAccountConfirmStatus === 'confirmed' ? '已确认挂账' : '未确认（美团直抓）'}}</text></view>
-    <view wx:if="{{order.onAccountName}}" class="row"><text class="label">美团挂账人</text><text class="value">{{order.onAccountName}}</text></view>
+    <view class="row"><text class="label">确认状态</text><text class="value">{{order.onAccountConfirmStatus === 'confirmed' ? '已确认挂账' : order.onAccountStaff ? '店员已登记，顾客没有扫码确认' : '未确认（美团直抓）'}}</text></view>
+    <view wx:if="{{order.onAccountName}}" class="row"><text class="label">{{order.onAccountStaff ? '挂账人' : '美团挂账人'}}</text><text class="value">{{order.onAccountName}}</text></view>
+    <view wx:if="{{order.onAccountStaff && order.contact_num}}" class="row"><text class="label">电话</text><text class="value">{{order.contact_num}}<phone-copy phone="{{order.contact_num}}" /></text></view>
+    <view wx:if="{{order.onAccountStaff}}" class="row"><text class="label">挂账店员</text><text class="value">{{order.onAccountStaff}}</text></view>
     <view wx:if="{{order.onAccountConfirmStatus === 'confirmed' && order.onAccountConfirmedAtStr}}" class="row"><text class="label">确认时间</text><text class="value">{{order.onAccountConfirmedAtStr}}</text></view>
     <view class="row"><text class="label">待冲抵金额</text><text class="value oa-remaining">{{order.onAccountRemainingStr}}</text></view>
     <view wx:if="{{order.onAccountRemaining <= 0}}" class="oa-settled-tip">已收到冲抵款，请记得在美团 POS 同步核销该笔挂账。</view>
@@ -82,7 +84,7 @@
             </view>
             <meituan-bill wx:for="{{meituanByLine[line.id]}}" wx:for-item="mt" wx:key="linkId" bill="{{mt}}" detail gifted-keys="{{giftedDishKeys}}" giftable="{{line.id === discountLineId}}" bind:gift="toggleDishGift"/>
             <discount-table wx:if="{{line.id === discountLineId}}" base="{{originalBill}}" discounts="{{discounts}}" orders="{{discountMeituan}}" bind:change="rateTableChange"/>
-            <template wx:if="{{line.id === discountLineId}}" is="discountPanel" data="{{discounts, originalBill, discountTotalStr, bill, activeOrderTool, toolAmountInput, toolReasonInput, onAccountNameInput, onAccountMemoInput, onAccountBusy}}"/>
+            <template wx:if="{{line.id === discountLineId}}" is="discountPanel" data="{{discounts, originalBill, discountTotalStr, bill, activeOrderTool, toolAmountInput, toolReasonInput}}"/>
           </view>
         </view>
       </view>
